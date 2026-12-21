@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
-import { LOADOUT, OBSTACLES, WAVES, WORLD } from '../config/balance';
+import { ENEMY_MIX, LOADOUT, OBSTACLES, WAVES, WORLD } from '../config/balance';
 import { Kiwi } from '../entities/Kiwi';
-import { Enemy } from '../entities/Enemy';
-import { Rat } from '../entities/Rat';
+import type { Enemy, EnemyHost } from '../entities/Enemy';
+import { newKindsInWave } from '../systems/behaviours';
 import { Bullet } from '../weapons/Bullet';
 import type { Weapon } from '../weapons/Weapon';
 import { BulletWeapon } from '../weapons/BulletWeapon';
@@ -19,12 +19,13 @@ import type { GameOverData } from './GameOverScene';
 
 const MAP_SEED = 2026;
 
-export class GameScene extends Phaser.Scene {
+export class GameScene extends Phaser.Scene implements EnemyHost {
   private kiwi!: Kiwi;
   private weapons!: Weapon[];
   private slot = 0;
   private weaponBar!: WeaponBar;
   private bullets!: Phaser.Physics.Arcade.Group;
+  private enemyShots!: Phaser.Physics.Arcade.Group;
   private enemies!: Phaser.Physics.Arcade.Group;
   private obstacles!: Phaser.Physics.Arcade.StaticGroup;
   private spawner!: Spawner;
@@ -67,19 +68,22 @@ export class GameScene extends Phaser.Scene {
     );
     this.slot = 0;
 
-    this.enemies = this.physics.add.group({ classType: Rat, maxSize: 60, runChildUpdate: false });
-    this.spawner = new Spawner(this.enemies, this.obstacles, createRng(Date.now()));
+    this.enemyShots = this.physics.add.group({ classType: Bullet, maxSize: 60, runChildUpdate: false });
+    this.enemies = this.physics.add.group({ runChildUpdate: false });
+    this.spawner = new Spawner(this, this.enemies, this.obstacles, createRng(Date.now()));
     this.waves = new WaveManager({
       spawnPack: (size, spec) => this.spawner.spawnPack(size, spec, this.kiwi),
       aliveCount: () => this.enemies.countActive(true),
     });
 
     this.physics.add.collider(this.kiwi, this.obstacles);
-    this.physics.add.collider(this.enemies, this.obstacles);
+    this.physics.add.collider(this.enemies, this.obstacles, (e) => (e as Enemy).onHitObstacle(this.time.now));
     this.physics.add.collider(this.enemies, this.enemies);
     this.physics.add.collider(this.bullets, this.obstacles, (b) => (b as Bullet).kill());
     this.physics.add.overlap(this.bullets, this.enemies, (b, e) => this.onBulletHitsEnemy(b as Bullet, e as Enemy));
     this.physics.add.overlap(this.kiwi, this.enemies, (_k, e) => this.onEnemyTouchesKiwi(e as Enemy));
+    this.physics.add.collider(this.enemyShots, this.obstacles, (s) => (s as Bullet).kill());
+    this.physics.add.overlap(this.kiwi, this.enemyShots, (_k, s) => this.onShotHitsKiwi(s as Bullet));
 
     this.cameras.main.setBounds(0, 0, WORLD.width, WORLD.height);
     this.cameras.main.startFollow(this.kiwi, true, 0.12, 0.12);
@@ -112,7 +116,7 @@ export class GameScene extends Phaser.Scene {
 
     for (const ev of this.waves.update(time)) this.onWaveEvent(ev);
     for (const e of this.enemies.getChildren() as Enemy[]) {
-      if (e.active) e.chase(this.kiwi, time);
+      if (e.active) e.tick(this.kiwi, time);
     }
 
     this.hud.update(this.kiwi, this.weapon, this.waves, this.score, time);
@@ -150,7 +154,9 @@ export class GameScene extends Phaser.Scene {
   private onWaveEvent(ev: WaveEvent): void {
     if (ev.type === 'waveStarted') {
       const spec = this.waves.spec!;
-      this.hud.announce(`Wave ${ev.wave}`, `${spec.count} predators`);
+      const fresh = newKindsInWave(ev.wave, ENEMY_MIX).filter((m) => m.hint);
+      if (fresh.length) this.hud.announce(`Wave ${ev.wave}: new predator!`, fresh.map((m) => m.hint).join('  '), 2600);
+      else this.hud.announce(`Wave ${ev.wave}`, `${spec.count} predators`);
     } else {
       const bonus = WAVES.clearBonusPerWave * ev.wave;
       this.score += bonus;
@@ -171,7 +177,21 @@ export class GameScene extends Phaser.Scene {
     if (this.over || !enemy.active) return;
     const now = this.time.now;
     if (!enemy.contact.tryUse(now)) return;
-    if (this.kiwi.takeHit(enemy.stats.contactDamage, now)) this.gameOver();
+    if (this.kiwi.takeHit(enemy.contactDamage, now)) this.gameOver();
+  }
+
+  private onShotHitsKiwi(shot: Bullet): void {
+    if (this.over || !shot.active) return;
+    const damage = shot.damage;
+    shot.kill();
+    if (this.kiwi.takeHit(damage, this.time.now)) this.gameOver();
+  }
+
+  /** EnemyHost: possums throw through this. */
+  fireEnemyShot(x: number, y: number, angle: number, speed: number, range: number, damage: number): void {
+    if (this.over) return;
+    const shot = this.enemyShots.get(x, y) as Bullet | null;
+    shot?.fire(x, y, angle, speed, range, damage, 'pebble');
   }
 
   private gameOver(): void {

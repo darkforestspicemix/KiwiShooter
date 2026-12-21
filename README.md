@@ -31,6 +31,17 @@ npm run build    # production build into dist/
 
 Each weapon keeps its own cooldown, so switching never resets it.
 
+## Predators
+
+| Predator | From wave | Behaviour | How to beat it |
+|---|---|---|---|
+| Rat | 1 | Fast, weak, arrives in packs | Fern, or Mortar on the pack |
+| Cat | 2 | Stalks, crouches (**!**), then pounces where you were | Sidestep during the crouch |
+| Possum | 3 | Keeps its distance, strafes, throws pebbles | Use trees and logs as cover, then close in |
+| Dog | 4 | Tough, hard to push; charges in a straight line (**!**) | Get a tree between you: it hits the tree and is dazed |
+
+Enemies that attack show **!** first, so every hit can be avoided.
+
 ## How it plays
 
 Predators come in waves. Each wave has more of them, arriving faster and in bigger packs; every 3 waves they get tougher. Clearing a wave gives a score bonus and some health back. Your best score is saved in the browser.
@@ -44,7 +55,7 @@ Predators come in waves. Each wave has more of them, arriving faster and in bigg
 | M2 First enemy (rats), health, game over | ✅ |
 | M3 Waves, score, HUD | ✅ |
 | M4 Kauri Scatter + Moa Egg Mortar, weapon switching | ✅ |
-| M5 Cat, Possum, Dog | ⏳ |
+| M5 Cat, Possum, Dog | ✅ |
 | M6 Kiwi Call special + dodge | ⏳ |
 | M7 Wild Boar boss | ⏳ |
 | M8 Polish pass | ⏳ |

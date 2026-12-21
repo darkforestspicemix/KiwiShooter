@@ -1,20 +1,40 @@
 import Phaser from 'phaser';
-import { SPAWNER, WORLD } from '../config/balance';
+import { ENEMY_MIX, SPAWNER, WORLD, type EnemyKind } from '../config/balance';
 import type { Enemy } from '../entities/Enemy';
+import { Rat } from '../entities/Rat';
+import { Cat } from '../entities/Cat';
+import { Possum } from '../entities/Possum';
+import { Dog } from '../entities/Dog';
 import type { Vec2 } from './movement';
 import { pickSpawnPoint } from './spawnPoint';
+import { pickEnemyKind } from './behaviours';
 import type { WaveSpec } from './waves';
 
-/** Places packs of enemies away from the kiwi and clear of obstacles. Timing is the WaveManager's job. */
+const FACTORIES: Record<EnemyKind, (scene: Phaser.Scene) => Enemy> = {
+  rat: (s) => new Rat(s),
+  cat: (s) => new Cat(s),
+  possum: (s) => new Possum(s),
+  dog: (s) => new Dog(s),
+};
+
+/** Places enemies away from the kiwi and clear of obstacles, reusing pooled ones per kind. */
 export class Spawner {
+  private pools: Record<EnemyKind, Enemy[]> = { rat: [], cat: [], possum: [], dog: [] };
+
   constructor(
+    private scene: Phaser.Scene,
     private group: Phaser.Physics.Arcade.Group,
     private obstacles: Phaser.Physics.Arcade.StaticGroup,
     private rng: () => number,
   ) {}
 
-  /** Spawns up to `size` enemies around one point. Returns how many were placed. */
+  /**
+   * Spawns the next arrival: a pack of up to `size` rats, or a single other predator.
+   * Returns how many enemies were placed.
+   */
   spawnPack(size: number, spec: WaveSpec, kiwi: Vec2): number {
+    const kind = pickEnemyKind(spec.wave, this.rng, ENEMY_MIX);
+    const count = kind === 'rat' ? size : 1;
     const centre = pickSpawnPoint(
       this.rng,
       { width: WORLD.width, height: WORLD.height, margin: 40 },
@@ -25,15 +45,23 @@ export class Spawner {
     if (!centre) return 0;
 
     let placed = 0;
-    for (let i = 0; i < size; i++) {
+    for (let i = 0; i < count; i++) {
       const p = i === 0 ? centre : this.nearby(centre);
       if (!p) continue;
-      const enemy = this.group.get(p.x, p.y) as Enemy | null;
-      if (!enemy) break; // pool exhausted
-      enemy.spawn(p.x, p.y, spec.healthMul, spec.speedMul);
+      this.obtain(kind).spawn(p.x, p.y, spec.healthMul, spec.speedMul, this.scene.time.now);
       placed++;
     }
     return placed;
+  }
+
+  private obtain(kind: EnemyKind): Enemy {
+    const pool = this.pools[kind];
+    const free = pool.find((e) => !e.active);
+    if (free) return free;
+    const enemy = FACTORIES[kind](this.scene);
+    this.group.add(enemy, true);
+    pool.push(enemy);
+    return enemy;
   }
 
   private nearby(c: Vec2): Vec2 | null {

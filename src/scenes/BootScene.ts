@@ -33,6 +33,49 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0x6a9a2a).fillEllipse(6, 4, 8, 4);
     g.generateTexture('seed', 16, 8);
 
+    // Cat (faces right): orange tabby with stripes, ears, tail.
+    g.clear();
+    g.lineStyle(4, 0xd9822b).beginPath().moveTo(2, 12).lineTo(12, 16).strokePath();
+    g.fillStyle(0xe08a2e).fillEllipse(24, 16, 28, 18);
+    g.fillStyle(0xb8651c).fillRect(16, 8, 3, 16).fillRect(23, 7, 3, 18);
+    g.fillStyle(0xe8963a).fillCircle(37, 16, 8);
+    g.fillStyle(0xe08a2e).fillTriangle(36, 6, 42, 9, 37, 11).fillTriangle(36, 26, 42, 23, 37, 21);
+    g.fillStyle(0x2a5d1a).fillCircle(41, 13, 1.8).fillCircle(41, 19, 1.8);
+    g.generateTexture('cat', 46, 32);
+
+    // Possum (faces right): grey-brown, big dark eyes, bushy dark tail.
+    g.clear();
+    g.fillStyle(0x3b302a).fillEllipse(8, 16, 16, 12);
+    g.fillStyle(0x6d5f55).fillEllipse(22, 16, 24, 20);
+    g.fillStyle(0x857568).fillCircle(34, 16, 8);
+    g.fillStyle(0x5a4c43).fillCircle(32, 8, 4).fillCircle(32, 24, 4);
+    g.fillStyle(0x000000).fillCircle(38, 12, 2.5).fillCircle(38, 20, 2.5);
+    g.fillStyle(0xe8b4b8).fillCircle(42, 16, 2);
+    g.generateTexture('possum', 46, 32);
+
+    // Dog (faces right): big brown body, floppy ears, collar.
+    g.clear();
+    g.lineStyle(5, 0x7a4d24).beginPath().moveTo(2, 20).lineTo(12, 20).strokePath();
+    g.fillStyle(0x8b5a2b).fillEllipse(26, 20, 36, 26);
+    g.fillStyle(0xc0392b).fillRect(38, 11, 4, 18);
+    g.fillStyle(0x9c6a35).fillEllipse(48, 20, 18, 16);
+    g.fillStyle(0x5e3a18).fillEllipse(44, 8, 10, 6).fillEllipse(44, 32, 10, 6);
+    g.fillStyle(0x1a1a1a).fillCircle(56, 20, 3);
+    g.fillStyle(0x000000).fillCircle(50, 15, 1.8).fillCircle(50, 25, 1.8);
+    g.generateTexture('dog', 60, 40);
+
+    // Possum shot (a thrown pebble).
+    g.clear();
+    g.fillStyle(0x9a948c).fillCircle(6, 6, 6);
+    g.fillStyle(0x6f6a64).fillCircle(4, 4, 2.5);
+    g.generateTexture('pebble', 12, 12);
+
+    // Telegraph marker shown over an enemy about to attack.
+    g.clear();
+    g.fillStyle(0xffd23f).fillTriangle(10, 0, 20, 18, 0, 18);
+    g.fillStyle(0x000000).fillRect(9, 5, 2, 7).fillRect(9, 14, 2, 2);
+    g.generateTexture('alert', 20, 18);
+
     // Kauri seed pellet (scatter).
     g.clear();
     g.fillStyle(0xc89a58).fillCircle(5, 5, 5);

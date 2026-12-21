@@ -94,7 +94,10 @@ export const OBSTACLES = {
   spawnClearRadius: 200, // keep the spawn point free
 };
 
+export type EnemyKind = 'rat' | 'cat' | 'possum' | 'dog';
+
 export interface EnemyStats {
+  kind: EnemyKind;
   name: string;
   maxHealth: number;
   speed: number;
@@ -102,10 +105,12 @@ export interface EnemyStats {
   contactDamage: number;
   contactIntervalMs: number;
   score: number;
+  knockbackTaken: number; // 1 = full Scatter knockback, 0 = immovable
 }
 
-export const ENEMIES: Record<'rat', EnemyStats> = {
+export const ENEMIES: Record<EnemyKind, EnemyStats> = {
   rat: {
+    kind: 'rat',
     name: 'Rat',
     maxHealth: 20, // 2 Fern Flinger hits
     speed: 150,
@@ -113,8 +118,95 @@ export const ENEMIES: Record<'rat', EnemyStats> = {
     contactDamage: 6,
     contactIntervalMs: 700,
     score: 10,
+    knockbackTaken: 1,
+  },
+  cat: {
+    kind: 'cat',
+    name: 'Cat',
+    maxHealth: 40,
+    speed: 125,
+    radius: 14,
+    contactDamage: 8, // pounce hits harder: see CAT.pounceDamage
+    contactIntervalMs: 700,
+    score: 25,
+    knockbackTaken: 0.8,
+  },
+  possum: {
+    kind: 'possum',
+    name: 'Possum',
+    maxHealth: 30,
+    speed: 115,
+    radius: 14,
+    contactDamage: 5,
+    contactIntervalMs: 700,
+    score: 25,
+    knockbackTaken: 1,
+  },
+  dog: {
+    kind: 'dog',
+    name: 'Dog',
+    maxHealth: 100,
+    speed: 105,
+    radius: 18,
+    contactDamage: 12, // charge hits harder: see DOG.chargeDamage
+    contactIntervalMs: 800,
+    score: 50,
+    knockbackTaken: 0.25,
   },
 };
+
+/** Wind-up → lunge → recover cycle shared by the cat's pounce and the dog's charge. */
+export interface LungeConfig {
+  triggerRange: number; // start winding up when the kiwi is this close
+  windupMs: number; // telegraph: the enemy stops and shows "!"
+  lungeMs: number; // safety cap; normally the lunge ends by distance (see below)
+  overshootPx: number; // lunge this far past where the kiwi was at wind-up
+  maxLungePx: number;
+  recoverMs: number;
+  cooldownMs: number; // after recovering, before the next wind-up
+}
+
+export const CAT = {
+  lunge: { triggerRange: 230, windupMs: 450, lungeMs: 700, overshootPx: 70, maxLungePx: 320, recoverMs: 550, cooldownMs: 1800 } satisfies LungeConfig,
+  pounceSpeed: 620,
+  pounceDamage: 16,
+};
+
+export const DOG = {
+  lunge: { triggerRange: 380, windupMs: 700, lungeMs: 1500, overshootPx: 160, maxLungePx: 560, recoverMs: 600, cooldownMs: 2600 } satisfies LungeConfig,
+  chargeSpeed: 540,
+  chargeDamage: 20,
+  wallStunMs: 1400, // charging into a tree or log dazes the dog
+};
+
+export const POSSUM = {
+  minRange: 260, // backs off when closer
+  maxRange: 400, // closes in when further
+  strafeSpeedMul: 0.6,
+  strafeFlipMs: 1800,
+  throwRange: 480,
+  throwIntervalMs: 2200,
+  throwWindupMs: 350,
+  shotSpeed: 330,
+  shotRange: 560,
+  shotDamage: 9,
+};
+
+export interface EnemyMixEntry {
+  kind: EnemyKind;
+  fromWave: number;
+  weight: number; // relative chance when first available
+  weightPerWave: number; // added for every wave after fromWave
+  hint?: string; // shown the first time this enemy appears
+}
+
+/** Which predators each wave draws from. Rats arrive in packs; the others arrive alone. */
+export const ENEMY_MIX: EnemyMixEntry[] = [
+  { kind: 'rat', fromWave: 1, weight: 10, weightPerWave: 0 },
+  { kind: 'cat', fromWave: 2, weight: 3, weightPerWave: 0.6, hint: 'Cats crouch, then pounce. Sidestep!' },
+  { kind: 'possum', fromWave: 3, weight: 3, weightPerWave: 0.5, hint: 'Possums throw from range. Use the trees as cover.' },
+  { kind: 'dog', fromWave: 4, weight: 1.5, weightPerWave: 0.5, hint: 'Dogs charge in a line. Make them hit a tree!' },
+];
 
 export const SPAWNER = {
   minDistanceFromKiwi: 520, // spawn off-screen-ish

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { OBSTACLES, WEAPONS, WORLD } from '../config/balance';
+import { OBSTACLES, WAVES, WEAPONS, WORLD } from '../config/balance';
 import { Kiwi } from '../entities/Kiwi';
 import { Enemy } from '../entities/Enemy';
 import { Rat } from '../entities/Rat';
@@ -9,6 +9,8 @@ import { Hud } from '../ui/Hud';
 import { createRng } from '../systems/rng';
 import { aimAngle } from '../systems/movement';
 import { Spawner } from '../systems/Spawner';
+import { WaveManager, type WaveEvent } from '../systems/waves';
+import { recordBest } from '../systems/bestScore';
 import type { GameOverData } from './GameOverScene';
 
 const MAP_SEED = 2026;
@@ -20,6 +22,7 @@ export class GameScene extends Phaser.Scene {
   private enemies!: Phaser.Physics.Arcade.Group;
   private obstacles!: Phaser.Physics.Arcade.StaticGroup;
   private spawner!: Spawner;
+  private waves!: WaveManager;
   private crosshair!: Phaser.GameObjects.Image;
   private hud!: Hud;
   private score = 0;
@@ -55,6 +58,10 @@ export class GameScene extends Phaser.Scene {
 
     this.enemies = this.physics.add.group({ classType: Rat, maxSize: 60, runChildUpdate: false });
     this.spawner = new Spawner(this.enemies, this.obstacles, createRng(Date.now()));
+    this.waves = new WaveManager({
+      spawnPack: (size, spec) => this.spawner.spawnPack(size, spec, this.kiwi),
+      aliveCount: () => this.enemies.countActive(true),
+    });
 
     this.physics.add.collider(this.kiwi, this.obstacles);
     this.physics.add.collider(this.enemies, this.obstacles);
@@ -71,6 +78,8 @@ export class GameScene extends Phaser.Scene {
     this.input.mouse?.disableContextMenu();
 
     this.hud = new Hud(this);
+    this.waves.start(this.time.now);
+    this.hud.announce('Defend the bush!', 'Rats incoming');
   }
 
   update(time: number): void {
@@ -88,12 +97,24 @@ export class GameScene extends Phaser.Scene {
       this.weapon.tryFire(time, muzzle, aimAngle(muzzle, aim));
     }
 
-    this.spawner.update(time, this.kiwi);
+    for (const ev of this.waves.update(time)) this.onWaveEvent(ev);
     for (const e of this.enemies.getChildren() as Enemy[]) {
       if (e.active) e.chase(this.kiwi, time);
     }
 
-    this.hud.update(this.kiwi, this.weapon, this.score, time);
+    this.hud.update(this.kiwi, this.weapon, this.waves, this.score, time);
+  }
+
+  private onWaveEvent(ev: WaveEvent): void {
+    if (ev.type === 'waveStarted') {
+      const spec = this.waves.spec!;
+      this.hud.announce(`Wave ${ev.wave}`, `${spec.count} predators`);
+    } else {
+      const bonus = WAVES.clearBonusPerWave * ev.wave;
+      this.score += bonus;
+      this.kiwi.health.heal(WAVES.healOnClear);
+      this.hud.announce('Wave cleared!', `+${bonus} bonus · +${WAVES.healOnClear} health`, 1800);
+    }
   }
 
   private onBulletHitsEnemy(bullet: Bullet, enemy: Enemy): void {
@@ -117,8 +138,8 @@ export class GameScene extends Phaser.Scene {
     this.physics.pause();
     this.kiwi.setTint(0x888888).setAlpha(1);
     this.crosshair.setVisible(false);
-    this.hud.update(this.kiwi, this.weapon, this.score, this.time.now);
-    const data: GameOverData = { score: this.score, kills: this.kills };
+    this.hud.update(this.kiwi, this.weapon, this.waves, this.score, this.time.now);
+    const data: GameOverData = { score: this.score, kills: this.kills, wave: this.waves.wave, ...recordBest(this.score) };
     this.scene.launch('GameOver', data);
   }
 

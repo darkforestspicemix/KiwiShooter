@@ -3,6 +3,9 @@ import Phaser from 'phaser';
 export interface GameOverData {
   score: number;
   kills: number;
+  wave: number;
+  best: number;
+  newBest: boolean;
 }
 
 /** Overlay shown on top of the frozen Game scene. Click or press R to restart. */
@@ -13,21 +16,18 @@ export class GameOverScene extends Phaser.Scene {
 
   create(data: GameOverData): void {
     const { width, height } = this.scale;
+    const cx = width / 2;
+    const cy = height / 2;
+    const text = (y: number, s: string, size: number, color = '#ffffff') =>
+      this.add.text(cx, y, s, { fontFamily: 'sans-serif', fontSize: `${size}px`, color }).setOrigin(0.5);
+
     this.input.setDefaultCursor('default');
     this.add.rectangle(0, 0, width, height, 0x000000, 0.6).setOrigin(0, 0);
-    this.add
-      .text(width / 2, height / 2 - 50, 'The kiwi has fallen', { fontFamily: 'sans-serif', fontSize: '40px', color: '#ffffff' })
-      .setOrigin(0.5);
-    this.add
-      .text(width / 2, height / 2 + 5, `Score ${data.score}  ·  Predators stopped ${data.kills}`, {
-        fontFamily: 'sans-serif',
-        fontSize: '20px',
-        color: '#cfe8b8',
-      })
-      .setOrigin(0.5);
-    this.add
-      .text(width / 2, height / 2 + 55, 'Click or press R to try again', { fontFamily: 'sans-serif', fontSize: '18px', color: '#ffffff' })
-      .setOrigin(0.5);
+    text(cy - 70, 'The kiwi has fallen', 40);
+    text(cy - 15, `Reached wave ${data.wave}  ·  Predators stopped ${data.kills}`, 20, '#cfe8b8');
+    const isBest = data.newBest;
+    text(cy + 20, `Score ${data.score}  ·  ${isBest ? 'New best!' : `Best ${data.best}`}`, 20, isBest ? '#ffe27a' : '#cfe8b8');
+    text(cy + 70, 'Click or press R to try again', 18);
 
     const restart = () => {
       this.scene.stop();

@@ -20,6 +20,10 @@ npm run build    # production build into dist/
 - **Hold left click**: fire
 - **R or click** on the game-over screen: restart
 
+## How it plays
+
+Predators come in waves. Each wave has more of them, arriving faster and in bigger packs; every 3 waves they get tougher. Clearing a wave gives a score bonus and some health back. Your best score is saved in the browser.
+
 ## Status
 
 | Milestone | Status |
@@ -27,7 +31,7 @@ npm run build    # production build into dist/
 | M0 Setup (Vite, TypeScript, Phaser, Pages deploy) | ✅ |
 | M1 Movement, aiming, shooting, camera, obstacles | ✅ |
 | M2 First enemy (rats), health, game over | ✅ |
-| M3 Waves, score, HUD | ⏳ |
+| M3 Waves, score, HUD | ✅ |
 | M4 Kauri Scatter + Moa Egg Mortar, weapon switching | ⏳ |
 | M5 Cat, Possum, Dog | ⏳ |
 | M6 Kiwi Call special + dodge | ⏳ |
@@ -37,7 +41,8 @@ npm run build    # production build into dist/
 ## Layout
 
 - `src/config/balance.ts`: all gameplay numbers
-- `src/scenes/`: Boot (placeholder textures), Game
+- `src/scenes/`: Boot (placeholder textures), Game, GameOver
+- `src/systems/waves.ts`: difficulty curve and wave loop (no Phaser, fully tested)
 - `src/entities/`, `src/weapons/`, `src/systems/`, `src/ui/`
 - `tests/`: Vitest tests for pure logic
 

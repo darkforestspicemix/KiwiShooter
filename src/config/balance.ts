@@ -63,10 +63,31 @@ export const ENEMIES: Record<'rat', EnemyStats> = {
 };
 
 export const SPAWNER = {
-  intervalMs: 1100,
-  maxAlive: 30,
   minDistanceFromKiwi: 520, // spawn off-screen-ish
   clearanceFromObstacles: 60,
+  packSpreadPx: 45, // how far pack members land from the pack centre
+};
+
+/** Wave pacing. Per-wave values are computed in systems/waves.ts from these. */
+export const WAVES = {
+  firstDelayMs: 2000,
+  intermissionMs: 4000,
+  baseCount: 6,
+  countPerWave: 4,
+  baseSpawnIntervalMs: 1200,
+  spawnIntervalStepMs: 90,
+  minSpawnIntervalMs: 350,
+  baseMaxAlive: 12,
+  maxAlivePerWave: 4,
+  maxAliveCap: 45,
+  maxPackSize: 4,
+  speedPerWave: 0.05, // +5% enemy speed per wave
+  maxSpeedMul: 1.5,
+  // Health goes up in steps, not per wave: with 10-damage shots, any small bump turns 2 hits into 3.
+  healthStepEveryWaves: 3,
+  healthStepMul: 0.5, // waves 1-3: 1x, 4-6: 1.5x, 7-9: 2x ...
+  clearBonusPerWave: 50,
+  healOnClear: 20,
 };
 
 export const FEEL = {

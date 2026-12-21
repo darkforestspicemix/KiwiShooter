@@ -1,32 +1,49 @@
 import Phaser from 'phaser';
 import { SPAWNER, WORLD } from '../config/balance';
 import type { Enemy } from '../entities/Enemy';
-import { Cooldown } from './cooldown';
+import type { Vec2 } from './movement';
 import { pickSpawnPoint } from './spawnPoint';
+import type { WaveSpec } from './waves';
 
-/** Drops enemies into the world on a timer, away from the kiwi and out of obstacles. */
+/** Places packs of enemies away from the kiwi and clear of obstacles. Timing is the WaveManager's job. */
 export class Spawner {
-  private timer = new Cooldown(SPAWNER.intervalMs);
-
   constructor(
     private group: Phaser.Physics.Arcade.Group,
     private obstacles: Phaser.Physics.Arcade.StaticGroup,
     private rng: () => number,
   ) {}
 
-  update(now: number, kiwi: { x: number; y: number }): void {
-    if (this.group.countActive(true) >= SPAWNER.maxAlive) return;
-    if (!this.timer.tryUse(now)) return;
-    const p = pickSpawnPoint(
+  /** Spawns up to `size` enemies around one point. Returns how many were placed. */
+  spawnPack(size: number, spec: WaveSpec, kiwi: Vec2): number {
+    const centre = pickSpawnPoint(
       this.rng,
       { width: WORLD.width, height: WORLD.height, margin: 40 },
       kiwi,
       SPAWNER.minDistanceFromKiwi,
       (pt) => this.isClear(pt.x, pt.y),
     );
-    if (!p) return;
-    const enemy = this.group.get(p.x, p.y) as Enemy | null;
-    enemy?.spawn(p.x, p.y);
+    if (!centre) return 0;
+
+    let placed = 0;
+    for (let i = 0; i < size; i++) {
+      const p = i === 0 ? centre : this.nearby(centre);
+      if (!p) continue;
+      const enemy = this.group.get(p.x, p.y) as Enemy | null;
+      if (!enemy) break; // pool exhausted
+      enemy.spawn(p.x, p.y, spec.healthMul, spec.speedMul);
+      placed++;
+    }
+    return placed;
+  }
+
+  private nearby(c: Vec2): Vec2 | null {
+    const spread = SPAWNER.packSpreadPx;
+    for (let t = 0; t < 6; t++) {
+      const x = Phaser.Math.Clamp(c.x + (this.rng() * 2 - 1) * spread, 40, WORLD.width - 40);
+      const y = Phaser.Math.Clamp(c.y + (this.rng() * 2 - 1) * spread, 40, WORLD.height - 40);
+      if (this.isClear(x, y)) return { x, y };
+    }
+    return null;
   }
 
   private isClear(x: number, y: number): boolean {

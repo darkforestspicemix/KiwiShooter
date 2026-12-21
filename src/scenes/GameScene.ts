@@ -1,0 +1,99 @@
+import Phaser from 'phaser';
+import { OBSTACLES, WEAPONS, WORLD } from '../config/balance';
+import { Kiwi } from '../entities/Kiwi';
+import { Bullet } from '../weapons/Bullet';
+import { Weapon } from '../weapons/Weapon';
+import { Hud } from '../ui/Hud';
+import { createRng } from '../systems/rng';
+import { aimAngle } from '../systems/movement';
+
+export class GameScene extends Phaser.Scene {
+  private kiwi!: Kiwi;
+  private weapon!: Weapon;
+  private bullets!: Phaser.Physics.Arcade.Group;
+  private obstacles!: Phaser.Physics.Arcade.StaticGroup;
+  private crosshair!: Phaser.GameObjects.Image;
+  private hud!: Hud;
+
+  constructor() {
+    super('Game');
+  }
+
+  create(): void {
+    this.physics.world.setBounds(0, 0, WORLD.width, WORLD.height);
+    this.add.tileSprite(0, 0, WORLD.width, WORLD.height, 'ground').setOrigin(0, 0);
+
+    const spawn = { x: WORLD.width / 2, y: WORLD.height / 2 };
+    this.obstacles = this.physics.add.staticGroup();
+    this.placeObstacles(spawn, 2026);
+
+    const kb = this.input.keyboard!;
+    this.kiwi = new Kiwi(this, spawn.x, spawn.y, {
+      up: kb.addKey(Phaser.Input.Keyboard.KeyCodes.W),
+      down: kb.addKey(Phaser.Input.Keyboard.KeyCodes.S),
+      left: kb.addKey(Phaser.Input.Keyboard.KeyCodes.A),
+      right: kb.addKey(Phaser.Input.Keyboard.KeyCodes.D),
+    });
+
+    this.bullets = this.physics.add.group({ classType: Bullet, maxSize: 200, runChildUpdate: false });
+    this.weapon = new Weapon(WEAPONS.fernFlinger, this.bullets);
+
+    this.physics.add.collider(this.kiwi, this.obstacles);
+    this.physics.add.collider(this.bullets, this.obstacles, (b) => (b as Bullet).kill());
+
+    this.cameras.main.setBounds(0, 0, WORLD.width, WORLD.height);
+    this.cameras.main.startFollow(this.kiwi, true, 0.12, 0.12);
+
+    this.input.setDefaultCursor('none');
+    this.crosshair = this.add.image(0, 0, 'crosshair').setDepth(200);
+    this.input.mouse?.disableContextMenu();
+
+    this.hud = new Hud(this);
+  }
+
+  update(time: number): void {
+    const pointer = this.input.activePointer;
+    // Pointer world position must be recomputed each frame, since the camera moves.
+    const aim = pointer.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
+    this.crosshair.setPosition(aim.x, aim.y);
+
+    this.kiwi.updateControl(aim.x, aim.y);
+
+    if (pointer.leftButtonDown()) {
+      const muzzle = this.kiwi.muzzle();
+      this.weapon.tryFire(time, muzzle, aimAngle(muzzle, aim));
+    }
+
+    this.hud.update(this.kiwi, this.weapon, time);
+  }
+
+  /** Scatters trees and logs from a seed, keeping the spawn area clear. */
+  private placeObstacles(spawn: { x: number; y: number }, seed: number): void {
+    const rng = createRng(seed);
+    const margin = 80;
+    const place = (key: string, count: number, bodyScale: number) => {
+      let placed = 0;
+      let attempts = 0;
+      while (placed < count && attempts < count * 20) {
+        attempts++;
+        const x = margin + rng() * (WORLD.width - margin * 2);
+        const y = margin + rng() * (WORLD.height - margin * 2);
+        if (Phaser.Math.Distance.Between(x, y, spawn.x, spawn.y) < OBSTACLES.spawnClearRadius) continue;
+        const obj = this.obstacles.create(x, y, key) as Phaser.Physics.Arcade.Image;
+        if (key === 'log') obj.setAngle(rng() < 0.5 ? 0 : 90);
+        obj.setDepth(key === 'tree' ? 20 : 5); // canopies draw over the kiwi
+        const body = obj.body as Phaser.Physics.Arcade.StaticBody;
+        if (key === 'tree') {
+          // Only the trunk area blocks, not the whole canopy.
+          const r = 40 * bodyScale;
+          body.setCircle(r, 40 - r, 40 - r);
+        } else {
+          obj.refreshBody();
+        }
+        placed++;
+      }
+    };
+    place('tree', OBSTACLES.treeCount, 0.45);
+    place('log', OBSTACLES.logCount, 1);
+  }
+}

@@ -1,0 +1,34 @@
+import Phaser from 'phaser';
+
+/** Pooled projectile. Deactivates itself after travelling its range. */
+export class Bullet extends Phaser.Physics.Arcade.Image {
+  damage = 0;
+  private travelled = 0;
+  private range = 0;
+  private speed = 0;
+
+  constructor(scene: Phaser.Scene, x: number, y: number) {
+    super(scene, x, y, 'seed');
+  }
+
+  fire(x: number, y: number, angle: number, speed: number, range: number, damage: number): void {
+    this.enableBody(true, x, y, true, true);
+    this.setRotation(angle);
+    this.setDepth(9);
+    this.speed = speed;
+    this.range = range;
+    this.damage = damage;
+    this.travelled = 0;
+    this.scene.physics.velocityFromRotation(angle, speed, (this.body as Phaser.Physics.Arcade.Body).velocity);
+  }
+
+  preUpdate(_time: number, delta: number): void {
+    if (!this.active) return;
+    this.travelled += (this.speed * delta) / 1000;
+    if (this.travelled >= this.range) this.kill();
+  }
+
+  kill(): void {
+    this.disableBody(true, true);
+  }
+}

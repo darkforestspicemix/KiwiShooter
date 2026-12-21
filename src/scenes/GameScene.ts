@@ -19,10 +19,16 @@ import { Spawner } from '../systems/Spawner';
 import { WaveManager, type WaveEvent } from '../systems/waves';
 import { recordBest } from '../systems/bestScore';
 import type { GameOverData } from './GameOverScene';
+import { Effects } from '../ui/Effects';
+import { sfx, type SfxName } from '../audio/sfx';
 
 const MAP_SEED = 2026;
 /** Show edge arrows to enemies once this few are left in a wave. */
 const STRAGGLER_ARROWS = 3;
+/** Canopy fades while something is within this distance of a tree's centre. */
+const CANOPY_RADIUS = 44;
+/** Firing sound per weapon, by its short name. */
+const FIRE_SOUND: Record<string, SfxName> = { Fern: 'fern', Scatter: 'scatter', Mortar: 'mortarLaunch' };
 
 export class GameScene extends Phaser.Scene implements EnemyHost {
   private kiwi!: Kiwi;
@@ -41,9 +47,13 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   private waves!: WaveManager;
   private crosshair!: Phaser.GameObjects.Image;
   private hud!: Hud;
+  private fx!: Effects;
+  private trees: Phaser.Physics.Arcade.Image[] = [];
   private score = 0;
   private kills = 0;
   private over = false;
+  /** Game time in ms: advances only while this scene updates, so pausing freezes every timer. */
+  private clock = 0;
 
   constructor() {
     super('Game');
@@ -53,6 +63,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.score = 0;
     this.kills = 0;
     this.boss = null;
+    this.clock = 0;
     this.over = false;
 
     this.physics.world.setBounds(0, 0, WORLD.width, WORLD.height);
@@ -60,6 +71,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 
     const spawn = { x: WORLD.width / 2, y: WORLD.height / 2 };
     this.obstacles = this.physics.add.staticGroup();
+    this.trees = [];
     this.placeObstacles(spawn, MAP_SEED);
 
     const kb = this.input.keyboard!;
@@ -80,7 +92,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 
     this.enemyShots = this.physics.add.group({ classType: Bullet, maxSize: 60, runChildUpdate: false });
     this.enemies = this.physics.add.group({ runChildUpdate: false });
-    this.spawner = new Spawner(this, this.enemies, this.obstacles, createRng(Date.now()));
+    this.spawner = new Spawner(this, this.enemies, this.obstacles, createRng(Date.now()), () => this.now);
     this.waves = new WaveManager({
       spawnPack: (size, spec) => this.spawner.spawnPack(size, spec, this.kiwi),
       spawnBoss: (spec) => {
@@ -94,7 +106,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     });
 
     this.physics.add.collider(this.kiwi, this.obstacles);
-    this.physics.add.collider(this.enemies, this.obstacles, (e) => (e as Enemy).onHitObstacle(this.time.now));
+    this.physics.add.collider(this.enemies, this.obstacles, (e) => (e as Enemy).onHitObstacle(this.now));
     this.physics.add.collider(this.enemies, this.enemies);
     this.physics.add.collider(this.bullets, this.obstacles, (b) => (b as Bullet).kill());
     this.physics.add.overlap(this.bullets, this.enemies, (b, e) => this.onBulletHitsEnemy(b as Bullet, e as Enemy));
@@ -110,6 +122,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.input.mouse?.disableContextMenu();
 
     this.hud = new Hud(this);
+    this.fx = new Effects(this);
     this.callMeter = new ChargeMeter(KIWI_CALL.maxCharge);
     this.callWasFull = false;
     this.slotBar = new SlotBar(this, [
@@ -124,12 +137,15 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.arrows = new OffscreenArrows(this, STRAGGLER_ARROWS);
     this.bindWeaponKeys();
     this.bindAbilityKeys();
-    this.waves.start(this.time.now);
+    this.bindSystemKeys();
+    this.waves.start(this.now);
     this.hud.announce('Defend the bush!', 'Rats incoming');
   }
 
-  update(time: number): void {
+  update(_time: number, delta: number): void {
     if (this.over) return;
+    this.clock += delta;
+    const time = this.clock;
 
     const pointer = this.input.activePointer;
     // Pointer world position must be recomputed each frame, since the camera moves.
@@ -140,7 +156,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 
     if (pointer.leftButtonDown()) {
       const muzzle = this.kiwi.muzzle();
-      this.weapon.tryFire(time, muzzle, aimAngle(muzzle, aim), aim);
+      if (this.weapon.tryFire(time, muzzle, aimAngle(muzzle, aim), aim)) sfx.play(FIRE_SOUND[this.weapon.stats.short] ?? 'fern');
     }
 
     for (const ev of this.waves.update(time)) this.onWaveEvent(ev);
@@ -158,8 +174,17 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         ? (this.enemies.getChildren() as Enemy[]).filter((e) => e.active)
         : [];
     this.arrows.update(stragglers, time);
-    if (this.callMeter.isFull && !this.callWasFull) this.floatText(this.kiwi.x, this.kiwi.y - 40, 'Kiwi Call ready!', '#ffd23f');
+    this.fadeCanopies();
+    if (this.callMeter.isFull && !this.callWasFull) {
+      this.floatText(this.kiwi.x, this.kiwi.y - 40, 'Kiwi Call ready!', '#ffd23f');
+      sfx.play('callReady');
+    }
     this.callWasFull = this.callMeter.isFull;
+  }
+
+  /** Current game time (see clock). */
+  get now(): number {
+    return this.clock;
   }
 
   private get weapon(): Weapon {
@@ -177,15 +202,59 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 
   private bindAbilityKeys(): void {
     const kb = this.input.keyboard!;
-    kb.on('keydown-SPACE', () => !this.over && this.kiwi.tryDodge(this.time.now));
+    kb.on('keydown-SPACE', () => {
+      if (!this.over && this.kiwi.tryDodge(this.now)) sfx.play('dash');
+    });
     kb.on('keydown-E', () => this.useKiwiCall());
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => p.rightButtonDown() && this.useKiwiCall());
+  }
+
+  /** Pause, mute, and unlocking audio on the first input (browsers require a gesture). */
+  private bindSystemKeys(): void {
+    const kb = this.input.keyboard!;
+    const unlock = () => sfx.unlock();
+    this.input.on('pointerdown', unlock);
+    kb.on('keydown', unlock);
+    kb.on('keydown-ESC', () => this.pauseGame());
+    kb.on('keydown-P', () => this.pauseGame());
+    kb.on('keydown-M', () => this.floatText(this.kiwi.x, this.kiwi.y - 40, sfx.toggleMute() ? 'Sound off' : 'Sound on', '#ffffff'));
+    // Pause when the window loses focus, so tabbing away never costs a run.
+    const onBlur = () => this.pauseGame();
+    this.game.events.on(Phaser.Core.Events.BLUR, onBlur);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.BLUR, onBlur));
+  }
+
+  private pauseGame(): void {
+    if (this.over || !this.scene.isActive()) return;
+    this.scene.pause();
+    this.scene.launch('Pause');
+  }
+
+  /** Tree canopies turn see-through while the kiwi or an enemy is underneath. */
+  private fadeCanopies(): void {
+    const movers: { x: number; y: number }[] = [this.kiwi, ...(this.enemies.getChildren() as Enemy[]).filter((e) => e.active)];
+    for (const tree of this.trees) {
+      const under = movers.some((m) => Math.abs(m.x - tree.x) < CANOPY_RADIUS && Math.abs(m.y - tree.y) < CANOPY_RADIUS && Math.hypot(m.x - tree.x, m.y - tree.y) < CANOPY_RADIUS);
+      const target = under ? 0.35 : 1;
+      tree.setAlpha(tree.alpha + (target - tree.alpha) * 0.25);
+    }
+  }
+
+  /** Damages the kiwi, with feedback when it actually hurt. Ends the run if it died. */
+  private hurtKiwi(damage: number): void {
+    const before = this.kiwi.health.current;
+    const died = this.kiwi.takeHit(damage, this.now);
+    if (this.kiwi.health.current < before) {
+      sfx.play('kiwiHurt');
+      this.fx.kiwiHurt();
+    }
+    if (died) this.gameOver();
   }
 
   /** Shockwave: damages, shoves and dazes everything nearby, and clears incoming pebbles. */
   private useKiwiCall(): void {
     if (this.over || !this.callMeter.consume()) return;
-    const now = this.time.now;
+    const now = this.now;
     const { x, y } = this.kiwi;
     const { radius, damage, knockback, minKnockbackTaken, stunMs, invulnerableMs } = KIWI_CALL;
 
@@ -217,6 +286,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     }
     this.cameras.main.shake(180, 0.01);
     this.floatText(x, y - 40, 'KIWI CALL!', '#ffd23f', 26);
+    sfx.play('kiwiCall');
   }
 
   private floatText(x: number, y: number, text: string, color: string, size = 18): void {
@@ -230,6 +300,8 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   /** Mortar landing: damage every active enemy in the blast. */
   private onBlast(x: number, y: number, radius: number, damage: number): void {
     if (this.over) return;
+    sfx.play('boom');
+    this.fx.blast(x, y, radius);
     const active = (this.enemies.getChildren() as Enemy[]).filter((e) => e.active);
     for (const i of withinRadius(active, { x, y }, radius)) this.damageEnemy(active[i], damage);
   }
@@ -238,10 +310,19 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   private damageEnemy(enemy: Enemy, damage: number, charges = true): void {
     if (!enemy.active) return;
     if (charges) this.callMeter.add(Math.min(damage, enemy.health.current) * KIWI_CALL.chargePerDamage);
-    if (enemy.takeHit(damage, this.time.now)) {
+    const { x, y, kind } = enemy;
+    if (enemy.takeHit(damage, this.now)) {
       this.kills++;
       this.score += enemy.stats.score;
-      if (enemy.kind === 'boar') this.hud.announce('Wild Boar defeated!', `+${enemy.stats.score}`, 2000);
+      this.fx.death(x, y, kind);
+      if (kind === 'boar') {
+        sfx.play('bossDie');
+        this.hud.announce('Wild Boar defeated!', `+${enemy.stats.score}`, 2000);
+      } else {
+        sfx.play('enemyDie');
+      }
+    } else {
+      sfx.play('hit');
     }
   }
 
@@ -249,6 +330,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     if (ev.type === 'waveStarted') {
       const spec = this.waves.spec!;
       const fresh = newKindsInWave(ev.wave, ENEMY_MIX).filter((m) => m.hint);
+      sfx.play(spec.boss ? 'bossIntro' : 'waveStart');
       if (spec.boss)
         this.hud.announce(`Wave ${ev.wave}: BOSS`, 'Wild Boar! Step out of the red circle. Make it charge into a tree!', 3000);
       else if (fresh.length) this.hud.announce(`Wave ${ev.wave}: new predator!`, fresh.map((m) => m.hint).join('  '), 2600);
@@ -257,6 +339,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       const bonus = WAVES.clearBonusPerWave * ev.wave;
       this.score += bonus;
       this.kiwi.health.heal(WAVES.healOnClear);
+      sfx.play('waveClear');
       this.hud.announce('Wave cleared!', `+${bonus} bonus · +${WAVES.healOnClear} health`, 1800);
     }
   }
@@ -265,22 +348,23 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     if (!bullet.active || !enemy.active) return;
     const { damage, knockback, stunMs, rotation } = bullet;
     bullet.kill();
+    this.fx.hit(bullet.x, bullet.y);
     this.damageEnemy(enemy, damage);
-    if (knockback > 0) enemy.knock(rotation, knockback, stunMs, this.time.now);
+    if (knockback > 0) enemy.knock(rotation, knockback, stunMs, this.now);
   }
 
   private onEnemyTouchesKiwi(enemy: Enemy): void {
     if (this.over || !enemy.active) return;
-    const now = this.time.now;
+    const now = this.now;
     if (!enemy.contact.tryUse(now)) return;
-    if (this.kiwi.takeHit(enemy.contactDamage, now)) this.gameOver();
+    this.hurtKiwi(enemy.contactDamage);
   }
 
   private onShotHitsKiwi(shot: Bullet): void {
     if (this.over || !shot.active) return;
     const damage = shot.damage;
     shot.kill();
-    if (this.kiwi.takeHit(damage, this.time.now)) this.gameOver();
+    this.hurtKiwi(damage);
   }
 
   /** EnemyHost: the boar's ground-pound. Dodging (dash) avoids it like any other hit. */
@@ -289,15 +373,16 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     const ring = this.add.circle(x, y, radius * 0.4, 0xe0583a, 0.5).setDepth(25);
     this.tweens.add({ targets: ring, scale: 1 / 0.4, alpha: 0, duration: 300, ease: 'Cubic.Out', onComplete: () => ring.destroy() });
     this.cameras.main.shake(200, 0.012);
-    if (Phaser.Math.Distance.Between(x, y, this.kiwi.x, this.kiwi.y) <= radius + KIWI.radius) {
-      if (this.kiwi.takeHit(damage, this.time.now)) this.gameOver();
-    }
+    sfx.play('stomp');
+    this.fx.blast(x, y, radius, false);
+    if (Phaser.Math.Distance.Between(x, y, this.kiwi.x, this.kiwi.y) <= radius + KIWI.radius) this.hurtKiwi(damage);
   }
 
   /** EnemyHost: the boar squeals and rats come running. */
   bossSummon(x: number, y: number, count: number): number {
     if (this.over || !this.waves.spec) return 0;
     this.floatText(x, y - 50, 'SQUEAL!', '#ffd9c9', 22);
+    sfx.play('squeal');
     return this.spawner.spawnAround('rat', { x, y }, count, this.waves.spec);
   }
 
@@ -310,14 +395,16 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     if (this.over) return;
     const shot = this.enemyShots.get(x, y) as Bullet | null;
     shot?.fire(x, y, angle, speed, range, damage, 'pebble');
+    sfx.play('throw');
   }
 
   private gameOver(): void {
     this.over = true;
+    sfx.play('gameOver');
     this.physics.pause();
     this.kiwi.setTint(0x888888).setAlpha(1);
     this.crosshair.setVisible(false);
-    this.hud.update(this.kiwi, this.weapon, this.waves, this.score, this.time.now);
+    this.hud.update(this.kiwi, this.weapon, this.waves, this.score, this.now);
     const data: GameOverData = { score: this.score, kills: this.kills, wave: this.waves.wave, ...recordBest(this.score) };
     this.scene.launch('GameOver', data);
   }
@@ -338,6 +425,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         const texture = key === 'log' && rng() < 0.5 ? 'logV' : key;
         const obj = this.obstacles.create(x, y, texture) as Phaser.Physics.Arcade.Image;
         obj.setDepth(key === 'tree' ? 20 : 5); // canopies draw over the kiwi
+        if (key === 'tree') this.trees.push(obj);
         const body = obj.body as Phaser.Physics.Arcade.StaticBody;
         if (key === 'tree') {
           // Only the trunk blocks, not the whole canopy. reset() applies the offset to the position;

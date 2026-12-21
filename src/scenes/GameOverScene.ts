@@ -27,7 +27,7 @@ export class GameOverScene extends Phaser.Scene {
     text(cy - 15, `Reached wave ${data.wave}  ·  Predators stopped ${data.kills}`, 20, '#cfe8b8');
     const isBest = data.newBest;
     text(cy + 20, `Score ${data.score}  ·  ${isBest ? 'New best!' : `Best ${data.best}`}`, 20, isBest ? '#ffe27a' : '#cfe8b8');
-    text(cy + 70, 'Click or press R to try again', 18);
+    text(cy + 70, 'Click or press R to try again  ·  Esc for the menu', 18);
 
     const restart = () => {
       this.scene.stop();
@@ -37,6 +37,10 @@ export class GameOverScene extends Phaser.Scene {
     this.time.delayedCall(400, () => {
       this.input.once('pointerdown', restart);
       this.input.keyboard?.once('keydown-R', restart);
+      this.input.keyboard?.once('keydown-ESC', () => {
+        this.scene.stop('Game');
+        this.scene.start('Menu');
+      });
     });
   }
 }

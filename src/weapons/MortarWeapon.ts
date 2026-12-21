@@ -50,10 +50,10 @@ export class MortarWeapon extends Weapon<MortarWeaponStats> {
   private burst(x: number, y: number): void {
     const scene = this.scene;
     const r = this.stats.blastRadius;
-    const ring = scene.add.circle(x, y, r * 0.3, 0xffe9b0, 0.9).setDepth(25);
-    scene.tweens.add({ targets: ring, scale: 1 / 0.3, alpha: 0, duration: 260, ease: 'Cubic.Out', onComplete: () => ring.destroy() });
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
+    const ring = scene.add.circle(x, y, r * 0.3).setStrokeStyle(8, 0xffe9b0, 1).setDepth(25);
+    scene.tweens.add({ targets: ring, scale: 1 / 0.3, alpha: 0, duration: 320, ease: 'Cubic.Out', onComplete: () => ring.destroy() });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
       const shard = scene.add.ellipse(x, y, 10, 6, 0xf4ecd8).setDepth(26).setRotation(a);
       scene.tweens.add({
         targets: shard,
@@ -64,6 +64,6 @@ export class MortarWeapon extends Weapon<MortarWeaponStats> {
         onComplete: () => shard.destroy(),
       });
     }
-    scene.cameras.main.shake(90, 0.004);
+    scene.cameras.main.shake(150, 0.008);
   }
 }

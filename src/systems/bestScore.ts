@@ -19,3 +19,12 @@ export function recordBest(
     return { best: score, newBest: false }; // storage blocked (private mode etc.)
   }
 }
+
+/** Best score so far, or 0. Never throws. */
+export function readBest(storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): number {
+  try {
+    return Number(storage?.getItem(KEY) ?? 0) || 0;
+  } catch {
+    return 0;
+  }
+}

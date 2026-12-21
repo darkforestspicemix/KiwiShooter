@@ -8,7 +8,7 @@ A top-down browser shooter: a kiwi defends the New Zealand bush from introduced 
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
+npm run dev      # http://localhost:5173  (add ?play to skip the menu)
 npm test         # unit tests for game logic
 npm run build    # production build into dist/
 ```
@@ -21,6 +21,8 @@ npm run build    # production build into dist/
 - **1 / 2 / 3** or **mouse wheel**: switch weapon
 - **Space**: dodge (short dash; can't be hurt during it)
 - **E** or **right click**: Kiwi Call, once its meter is full
+- **Esc** or **P**: pause (Q in the pause screen quits to the menu). The game also pauses when the window loses focus
+- **M**: sound on/off (remembered)
 - **R or click** on the game-over screen: restart
 
 ## Weapons
@@ -68,7 +70,7 @@ Predators come in waves. Each wave has more of them, arriving faster and in bigg
 | M5 Cat, Possum, Dog | ✅ |
 | M6 Kiwi Call special + dodge | ✅ |
 | M7 Wild Boar boss | ✅ |
-| M8 Polish pass | ⏳ |
+| M8 Polish pass | ✅ |
 
 ## Layout
 
@@ -78,4 +80,4 @@ Predators come in waves. Each wave has more of them, arriving faster and in bigg
 - `src/entities/`, `src/weapons/`, `src/systems/`, `src/ui/`
 - `tests/`: Vitest tests for pure logic
 
-All art is drawn in code as placeholders for now.
+All art is drawn in code as placeholders, and all sound effects are synthesised in code with the Web Audio API (`src/audio/sfx.ts`), so there are no asset files to license.

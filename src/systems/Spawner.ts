@@ -28,6 +28,7 @@ export class Spawner {
     private group: Phaser.Physics.Arcade.Group,
     private obstacles: Phaser.Physics.Arcade.StaticGroup,
     private rng: () => number,
+    private clock: () => number,
   ) {}
 
   /**
@@ -50,7 +51,7 @@ export class Spawner {
     for (let i = 0; i < count; i++) {
       const p = i === 0 ? centre : this.nearby(centre);
       if (!p) continue;
-      this.obtain(kind).spawn(p.x, p.y, spec.healthMul, spec.speedMul, this.scene.time.now);
+      this.obtain(kind).spawn(p.x, p.y, spec.healthMul, spec.speedMul, this.clock());
       placed++;
     }
     return placed;
@@ -67,7 +68,7 @@ export class Spawner {
     );
     if (!p) return null;
     const boar = this.obtain('boar') as Boar;
-    boar.spawn(p.x, p.y, spec.healthMul, 1, this.scene.time.now);
+    boar.spawn(p.x, p.y, spec.healthMul, 1, this.clock());
     return boar;
   }
 
@@ -79,7 +80,7 @@ export class Spawner {
       const x = Phaser.Math.Clamp(centre.x + Math.cos(a) * 75, 40, WORLD.width - 40);
       const y = Phaser.Math.Clamp(centre.y + Math.sin(a) * 75, 40, WORLD.height - 40);
       if (!this.isClear(x, y, -40)) continue; // summons may land close to trees
-      this.obtain(kind).spawn(x, y, spec.healthMul, spec.speedMul, this.scene.time.now);
+      this.obtain(kind).spawn(x, y, spec.healthMul, spec.speedMul, this.clock());
       placed++;
     }
     return placed;

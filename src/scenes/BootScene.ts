@@ -154,7 +154,14 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0xffffff).fillCircle(12, 12, 2);
     g.generateTexture('crosshair', 24, 24);
 
+    // Small soft dot for particles.
+    g.clear();
+    g.fillStyle(0xffffff).fillCircle(4, 4, 4);
+    g.generateTexture('spark', 8, 8);
+
     g.destroy();
-    this.scene.start('Game');
+    // ?play skips the menu (handy when testing).
+    const skipMenu = new URLSearchParams(window.location.search).has('play');
+    this.scene.start(skipMenu ? 'Game' : 'Menu');
   }
 }

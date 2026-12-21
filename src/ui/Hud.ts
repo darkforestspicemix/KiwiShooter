@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { Kiwi } from '../entities/Kiwi';
 import type { Weapon } from '../weapons/Weapon';
 import type { WaveManager } from '../systems/waves';
+import type { Enemy } from '../entities/Enemy';
 
 const FONT = 'sans-serif';
 
@@ -14,6 +15,8 @@ export class Hud {
   private banner: Phaser.GameObjects.Text;
   private subBanner: Phaser.GameObjects.Text;
   private hint: Phaser.GameObjects.Text;
+  private bossBar: Phaser.GameObjects.Graphics;
+  private bossName: Phaser.GameObjects.Text;
 
   constructor(private scene: Phaser.Scene) {
     const fixed = <T extends Phaser.GameObjects.Text | Phaser.GameObjects.Graphics>(o: T) =>
@@ -40,6 +43,12 @@ export class Hud {
         .text(16, 0, 'WASD move · mouse aim · left click fire · 1/2/3 or wheel switch · Space dodge · E or right click Kiwi Call', { fontFamily: FONT, fontSize: '14px', color: '#cfe8b8' })
         .setOrigin(0.5, 1),
     );
+    this.bossBar = fixed(scene.add.graphics());
+    this.bossName = fixed(
+      scene.add
+        .text(0, 52, '', { fontFamily: FONT, fontSize: '16px', color: '#ffd9c9', stroke: '#0b1a08', strokeThickness: 3 })
+        .setOrigin(0.5, 0),
+    );
     // Controls hint: visible at the start of a run, then gets out of the way.
     scene.tweens.add({ targets: this.hint, alpha: 0, delay: 15000, duration: 1500 });
   }
@@ -63,6 +72,25 @@ export class Hud {
     this.banner.setPosition(width / 2, height / 2 - 120);
     this.subBanner.setPosition(width / 2, height / 2 - 75);
     this.hint.setPosition(width / 2, height - 72); // just above the slot bar
+  }
+
+  /** Boss health bar under the wave line; pass null to hide. */
+  updateBoss(boss: (Enemy & { enraged?: boolean }) | null): void {
+    this.bossBar.clear();
+    if (!boss || !boss.active) {
+      this.bossName.setVisible(false);
+      return;
+    }
+    const { width } = this.scene.scale;
+    const w = Math.min(460, width - 300);
+    const x = width / 2 - w / 2;
+    const pct = Phaser.Math.Clamp(boss.health.fraction, 0, 1);
+    this.bossBar.fillStyle(0x000000, 0.55).fillRect(x - 2, 74, w + 4, 16);
+    this.bossBar.fillStyle(boss.enraged ? 0xff3b1f : 0xc0392b).fillRect(x, 76, w * pct, 12);
+    this.bossName
+      .setVisible(true)
+      .setX(width / 2)
+      .setText(boss.enraged ? `${boss.stats.name} — ENRAGED` : boss.stats.name);
   }
 
   /** Big centred message that fades out. */

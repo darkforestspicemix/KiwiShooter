@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { ENEMY_MIX, KIWI_CALL, LOADOUT, OBSTACLES, WAVES, WORLD } from '../config/balance';
+import { ENEMY_MIX, KIWI, KIWI_CALL, LOADOUT, OBSTACLES, WAVES, WORLD } from '../config/balance';
+import type { Boar } from '../entities/Boar';
 import { Kiwi } from '../entities/Kiwi';
 import type { Enemy, EnemyHost } from '../entities/Enemy';
 import { newKindsInWave } from '../systems/behaviours';
@@ -29,6 +30,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   private slot = 0;
   private slotBar!: SlotBar;
   private arrows!: OffscreenArrows;
+  private boss: Boar | null = null;
   private callMeter!: ChargeMeter;
   private callWasFull = false;
   private bullets!: Phaser.Physics.Arcade.Group;
@@ -50,6 +52,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   create(): void {
     this.score = 0;
     this.kills = 0;
+    this.boss = null;
     this.over = false;
 
     this.physics.world.setBounds(0, 0, WORLD.width, WORLD.height);
@@ -80,6 +83,13 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.spawner = new Spawner(this, this.enemies, this.obstacles, createRng(Date.now()));
     this.waves = new WaveManager({
       spawnPack: (size, spec) => this.spawner.spawnPack(size, spec, this.kiwi),
+      spawnBoss: (spec) => {
+        const boar = this.spawner.spawnBoss(spec, this.kiwi);
+        if (!boar) return 0;
+        this.boss = boar;
+        boar.onEnrage = () => this.hud.announce('The boar is enraged!', 'Faster attacks. Keep moving!', 1600);
+        return 1;
+      },
       aliveCount: () => this.enemies.countActive(true),
     });
 
@@ -140,6 +150,8 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 
     this.hud.update(this.kiwi, this.weapon, this.waves, this.score, time);
     this.slotBar.update(time);
+    if (this.boss && !this.boss.active) this.boss = null;
+    this.hud.updateBoss(this.boss);
     // Point at the last few enemies of a wave, so nobody hunts for a straggler.
     const stragglers =
       this.waves.state === 'active' && this.waves.remaining <= STRAGGLER_ARROWS
@@ -229,6 +241,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     if (enemy.takeHit(damage, this.time.now)) {
       this.kills++;
       this.score += enemy.stats.score;
+      if (enemy.kind === 'boar') this.hud.announce('Wild Boar defeated!', `+${enemy.stats.score}`, 2000);
     }
   }
 
@@ -236,7 +249,9 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     if (ev.type === 'waveStarted') {
       const spec = this.waves.spec!;
       const fresh = newKindsInWave(ev.wave, ENEMY_MIX).filter((m) => m.hint);
-      if (fresh.length) this.hud.announce(`Wave ${ev.wave}: new predator!`, fresh.map((m) => m.hint).join('  '), 2600);
+      if (spec.boss)
+        this.hud.announce(`Wave ${ev.wave}: BOSS`, 'Wild Boar! Step out of the red circle. Make it charge into a tree!', 3000);
+      else if (fresh.length) this.hud.announce(`Wave ${ev.wave}: new predator!`, fresh.map((m) => m.hint).join('  '), 2600);
       else this.hud.announce(`Wave ${ev.wave}`, `${spec.count} predators`);
     } else {
       const bonus = WAVES.clearBonusPerWave * ev.wave;
@@ -266,6 +281,28 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     const damage = shot.damage;
     shot.kill();
     if (this.kiwi.takeHit(damage, this.time.now)) this.gameOver();
+  }
+
+  /** EnemyHost: the boar's ground-pound. Dodging (dash) avoids it like any other hit. */
+  bossStomp(x: number, y: number, radius: number, damage: number): void {
+    if (this.over) return;
+    const ring = this.add.circle(x, y, radius * 0.4, 0xe0583a, 0.5).setDepth(25);
+    this.tweens.add({ targets: ring, scale: 1 / 0.4, alpha: 0, duration: 300, ease: 'Cubic.Out', onComplete: () => ring.destroy() });
+    this.cameras.main.shake(200, 0.012);
+    if (Phaser.Math.Distance.Between(x, y, this.kiwi.x, this.kiwi.y) <= radius + KIWI.radius) {
+      if (this.kiwi.takeHit(damage, this.time.now)) this.gameOver();
+    }
+  }
+
+  /** EnemyHost: the boar squeals and rats come running. */
+  bossSummon(x: number, y: number, count: number): number {
+    if (this.over || !this.waves.spec) return 0;
+    this.floatText(x, y - 50, 'SQUEAL!', '#ffd9c9', 22);
+    return this.spawner.spawnAround('rat', { x, y }, count, this.waves.spec);
+  }
+
+  ratsAlive(): number {
+    return (this.enemies.getChildren() as Enemy[]).filter((e) => e.active && e.kind === 'rat').length;
   }
 
   /** EnemyHost: possums throw through this. */

@@ -9,6 +9,12 @@ export type Target = { x: number; y: number };
 /** What enemies may ask of the game scene. */
 export interface EnemyHost {
   fireEnemyShot(x: number, y: number, angle: number, speed: number, range: number, damage: number): void;
+  /** Boss ground-pound: hurts the kiwi if inside the radius. */
+  bossStomp(x: number, y: number, radius: number, damage: number): void;
+  /** Boss calls in rats around a point; returns how many came. */
+  bossSummon(x: number, y: number, count: number): number;
+  /** How many rats are on the map right now. */
+  ratsAlive(): number;
 }
 
 /**
@@ -37,6 +43,11 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   get kind() {
     return this.stats.kind;
+  }
+
+  /** True while winding up an attack (the "!" is showing). */
+  get telegraphing(): boolean {
+    return this.statusIcon.visible && this.statusIcon.texture.key === 'alert';
   }
 
   /** Damage dealt on touching the kiwi; lunging enemies hit harder. */
@@ -121,6 +132,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   // --- for subclasses ---
 
   protected onSpawn(_now: number): void {}
+  protected onDeath(): void {}
   protected onKnocked(_now: number): void {}
 
   /** Default behaviour: run at the target. */
@@ -166,6 +178,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   private die(): void {
+    this.onDeath();
     this.dazedUntil = 0;
     this.statusIcon.setVisible(false);
     const puff = this.scene.add.circle(this.x, this.y, this.stats.radius, 0xdddddd, 0.7).setDepth(7);

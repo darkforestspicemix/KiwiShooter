@@ -14,7 +14,8 @@ describe('waveSpec', () => {
     for (let w = 1; w < 30; w++) {
       const a = waveSpec(w);
       const b = waveSpec(w + 1);
-      expect(b.count).toBeGreaterThan(a.count);
+      // Boss waves are a single boss, so compare regular waves with the last regular wave.
+      if (!b.boss) expect(b.count).toBeGreaterThan(waveSpec(a.boss ? w - 1 : w).count);
       expect(b.spawnIntervalMs).toBeLessThanOrEqual(a.spawnIntervalMs);
       expect(b.packSize).toBeGreaterThanOrEqual(a.packSize);
       expect(b.maxAlive).toBeGreaterThanOrEqual(a.maxAlive);
@@ -22,6 +23,12 @@ describe('waveSpec', () => {
       expect(b.healthMul).toBeGreaterThanOrEqual(a.healthMul);
     }
   });
+  it('makes every 5th wave a boss wave with just the boss', () => {
+    const bossWaves = Array.from({ length: 20 }, (_, i) => i + 1).filter((w) => waveSpec(w).boss);
+    expect(bossWaves).toEqual([5, 10, 15, 20]);
+    expect(waveSpec(5).count).toBe(1);
+  });
+
   it('respects the caps', () => {
     const s = waveSpec(100);
     expect(s.spawnIntervalMs).toBe(WAVES.minSpawnIntervalMs);
@@ -37,13 +44,18 @@ describe('waveSpec', () => {
 
 /** Fake world: spawned enemies are just a counter that the test kills off. */
 function harness(spawnLimit = Infinity) {
-  const world = { alive: 0, spawnedPacks: [] as number[] };
+  const world = { alive: 0, bosses: 0, spawnedPacks: [] as number[] };
   const wm = new WaveManager({
     spawnPack: (size: number, _spec: WaveSpec) => {
       const n = Math.min(size, spawnLimit);
       world.alive += n;
       world.spawnedPacks.push(n);
       return n;
+    },
+    spawnBoss: (_spec: WaveSpec) => {
+      world.alive += 1;
+      world.bosses += 1;
+      return 1;
     },
     aliveCount: () => world.alive,
   });
@@ -88,6 +100,25 @@ describe('WaveManager', () => {
       if (world.alive > 0 && t % 300 === 0) world.alive--; // the player kills one now and then
       expect(t).toBeLessThan(10_000_000); // guard against a stuck wave
     }
+  });
+
+  it('spawns exactly one boss on a boss wave, and clears when it and its rats are dead', () => {
+    const { wm, world } = harness();
+    wm.start(0);
+    let t = 0;
+    while (wm.wave < WAVES.bossEvery) {
+      t += 50;
+      wm.update(t);
+      if (wm.wave < WAVES.bossEvery) world.alive = 0; // clear regular waves instantly
+    }
+    for (let i = 0; i < 100; i++) wm.update((t += 50));
+    expect(world.bosses).toBe(1);
+    expect(world.spawnedPacks.length).toBeGreaterThan(0); // regular waves used packs
+    world.alive += 4; // the boss summoned rats
+    world.alive -= 1; // boss dies, rats still out
+    expect(wm.update((t += 50))).toEqual([]);
+    world.alive = 0;
+    expect(wm.update((t += 50))).toEqual([{ type: 'waveCleared', wave: WAVES.bossEvery }]);
   });
 
   it('retries quickly when a pack cannot be placed', () => {

@@ -41,6 +41,7 @@ Each weapon keeps its own cooldown, so switching never resets it.
 | Cat | 2 | Stalks, crouches (**!**), then pounces where you were | Sidestep during the crouch |
 | Possum | 3 | Keeps its distance, strafes, throws pebbles | Use trees and logs as cover, then close in |
 | Dog | 4 | Tough, hard to push; charges in a straight line (**!**) | Get a tree between you: it hits the tree and is dazed |
+| **Wild Boar** (boss) | 5, 10, 15… | Charges, stomps (red circle), squeals for rats. Enraged below 40% health | Step out of the circle or dodge through it; make it charge into a tree to stun it and deal 1.5× damage |
 
 Enemies that attack show **!** first, so every hit can be avoided.
 
@@ -66,7 +67,7 @@ Predators come in waves. Each wave has more of them, arriving faster and in bigg
 | M4 Kauri Scatter + Moa Egg Mortar, weapon switching | ✅ |
 | M5 Cat, Possum, Dog | ✅ |
 | M6 Kiwi Call special + dodge | ✅ |
-| M7 Wild Boar boss | ⏳ |
+| M7 Wild Boar boss | ✅ |
 | M8 Polish pass | ⏳ |
 
 ## Layout

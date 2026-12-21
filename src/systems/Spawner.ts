@@ -5,6 +5,7 @@ import { Rat } from '../entities/Rat';
 import { Cat } from '../entities/Cat';
 import { Possum } from '../entities/Possum';
 import { Dog } from '../entities/Dog';
+import { Boar } from '../entities/Boar';
 import type { Vec2 } from './movement';
 import { pickSpawnPoint } from './spawnPoint';
 import { pickEnemyKind } from './behaviours';
@@ -15,11 +16,12 @@ const FACTORIES: Record<EnemyKind, (scene: Phaser.Scene) => Enemy> = {
   cat: (s) => new Cat(s),
   possum: (s) => new Possum(s),
   dog: (s) => new Dog(s),
+  boar: (s) => new Boar(s),
 };
 
 /** Places enemies away from the kiwi and clear of obstacles, reusing pooled ones per kind. */
 export class Spawner {
-  private pools: Record<EnemyKind, Enemy[]> = { rat: [], cat: [], possum: [], dog: [] };
+  private pools: Record<EnemyKind, Enemy[]> = { rat: [], cat: [], possum: [], dog: [], boar: [] };
 
   constructor(
     private scene: Phaser.Scene,
@@ -54,6 +56,35 @@ export class Spawner {
     return placed;
   }
 
+  /** Places the wave's boss well away from the kiwi, with extra room around it. Returns it, or null to retry. */
+  spawnBoss(spec: WaveSpec, kiwi: Vec2): Boar | null {
+    const p = pickSpawnPoint(
+      this.rng,
+      { width: WORLD.width, height: WORLD.height, margin: 80 },
+      kiwi,
+      SPAWNER.minDistanceFromKiwi,
+      (pt) => this.isClear(pt.x, pt.y, 40),
+    );
+    if (!p) return null;
+    const boar = this.obtain('boar') as Boar;
+    boar.spawn(p.x, p.y, spec.healthMul, 1, this.scene.time.now);
+    return boar;
+  }
+
+  /** Spawns `count` of `kind` in a ring around a point (boss summons). Returns how many were placed. */
+  spawnAround(kind: EnemyKind, centre: Vec2, count: number, spec: WaveSpec): number {
+    let placed = 0;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + this.rng() * 0.5;
+      const x = Phaser.Math.Clamp(centre.x + Math.cos(a) * 75, 40, WORLD.width - 40);
+      const y = Phaser.Math.Clamp(centre.y + Math.sin(a) * 75, 40, WORLD.height - 40);
+      if (!this.isClear(x, y, -40)) continue; // summons may land close to trees
+      this.obtain(kind).spawn(x, y, spec.healthMul, spec.speedMul, this.scene.time.now);
+      placed++;
+    }
+    return placed;
+  }
+
   private obtain(kind: EnemyKind): Enemy {
     const pool = this.pools[kind];
     const free = pool.find((e) => !e.active);
@@ -74,8 +105,8 @@ export class Spawner {
     return null;
   }
 
-  private isClear(x: number, y: number): boolean {
-    const min = SPAWNER.clearanceFromObstacles;
+  private isClear(x: number, y: number, extra = 0): boolean {
+    const min = SPAWNER.clearanceFromObstacles + extra;
     // Use collision bodies, not sprite bounds: tree canopies are walk-under decoration.
     return !this.obstacles.getChildren().some((o) => {
       const b = (o as Phaser.Physics.Arcade.Image).body as Phaser.Physics.Arcade.StaticBody;

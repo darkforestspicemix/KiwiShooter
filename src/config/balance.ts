@@ -94,7 +94,7 @@ export const OBSTACLES = {
   spawnClearRadius: 200, // keep the spawn point free
 };
 
-export type EnemyKind = 'rat' | 'cat' | 'possum' | 'dog';
+export type EnemyKind = 'rat' | 'cat' | 'possum' | 'dog' | 'boar';
 
 export interface EnemyStats {
   kind: EnemyKind;
@@ -153,6 +153,17 @@ export const ENEMIES: Record<EnemyKind, EnemyStats> = {
     score: 50,
     knockbackTaken: 0.25,
   },
+  boar: {
+    kind: 'boar',
+    name: 'Wild Boar',
+    maxHealth: 800, // times the wave's health multiplier: 1200 on wave 5
+    speed: 95,
+    radius: 30,
+    contactDamage: 14, // charge hits harder: see BOAR.chargeDamage
+    contactIntervalMs: 800,
+    score: 500,
+    knockbackTaken: 0, // immovable
+  },
 };
 
 /** Wind-up → lunge → recover cycle shared by the cat's pounce and the dog's charge. */
@@ -192,6 +203,40 @@ export const POSSUM = {
   shotDamage: 9,
 };
 
+export type BossAttack = 'charge' | 'stomp' | 'summon';
+
+/** The Wild Boar, boss of every 5th wave. Every attack has a wind-up the player can read. */
+export const BOAR = {
+  roamMs: 1300, // chases between attacks
+  windupMs: { charge: 800, stomp: 750, summon: 650 } satisfies Record<BossAttack, number>,
+  actCapMs: { charge: 2000, stomp: 120, summon: 120 } satisfies Record<BossAttack, number>,
+  recoverMs: { charge: 700, stomp: 600, summon: 500 } satisfies Record<BossAttack, number>,
+
+  chargeMinRange: 260, // prefers charging when the kiwi is at least this far
+  chargeSpeed: 560,
+  chargeOvershootPx: 220,
+  chargeMaxPx: 750,
+  chargeDamage: 25,
+  wallStunMs: 2200, // charging into a tree or log stuns it...
+  wallStunDamageMul: 1.5, // ...and it takes extra damage meanwhile
+
+  stompMaxRange: 200, // only stomps when the kiwi is this close
+  stompRadius: 170,
+  stompDamage: 22,
+
+  summonCount: 4,
+  summonCooldownMs: 7000,
+  maxRatsForSummon: 8, // won't summon if this many rats are already out
+
+  enrageAt: 0.4, // below 40% health
+  enrageWindupMul: 0.7,
+  enrageRecoverMul: 0.7,
+  enrageSpeedMul: 1.3,
+  enrageSummonCount: 6,
+
+  dazeTaken: 0.35, // Kiwi Call daze is much shorter on the boss
+};
+
 export interface EnemyMixEntry {
   kind: EnemyKind;
   fromWave: number;
@@ -216,6 +261,7 @@ export const SPAWNER = {
 
 /** Wave pacing. Per-wave values are computed in systems/waves.ts from these. */
 export const WAVES = {
+  bossEvery: 5, // waves 5, 10, 15... are a Wild Boar fight
   firstDelayMs: 2000,
   intermissionMs: 4000,
   baseCount: 6,

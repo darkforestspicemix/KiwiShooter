@@ -64,6 +64,20 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0x000000).fillCircle(50, 15, 1.8).fillCircle(50, 25, 1.8);
     g.generateTexture('dog', 60, 40);
 
+    // Wild Boar (faces right): big, dark and bristly, with tusks and a mane.
+    g.clear();
+    g.fillStyle(0x2b1d14).fillEllipse(40, 32, 70, 50);
+    g.fillStyle(0x3d2a1c).fillEllipse(38, 32, 56, 38);
+    g.fillStyle(0x1c120c);
+    for (let i = 0; i < 6; i++) g.fillTriangle(14 + i * 9, 10, 20 + i * 9, 10, 17 + i * 9, 2); // bristles
+    g.fillStyle(0x4a3322).fillEllipse(72, 32, 26, 30);
+    g.fillStyle(0x6b4a33).fillEllipse(84, 32, 12, 16); // snout
+    g.fillStyle(0x1a1a1a).fillCircle(88, 29, 1.8).fillCircle(88, 35, 1.8);
+    g.fillStyle(0xf2ead8).fillTriangle(78, 20, 92, 16, 82, 24).fillTriangle(78, 44, 92, 48, 82, 40); // tusks
+    g.fillStyle(0xd04a2a).fillCircle(74, 24, 2.4).fillCircle(74, 40, 2.4); // eyes
+    g.fillStyle(0x2b1d14).fillTriangle(62, 14, 70, 8, 70, 20).fillTriangle(62, 50, 70, 56, 70, 44); // ears
+    g.generateTexture('boar', 96, 64);
+
     // Possum shot (a thrown pebble).
     g.clear();
     g.fillStyle(0x9a948c).fillCircle(6, 6, 6);

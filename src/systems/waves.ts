@@ -8,14 +8,17 @@ export interface WaveSpec {
   maxAlive: number; // never more than this on the map at once
   speedMul: number;
   healthMul: number;
+  boss: boolean; // a boss wave: just the boss (it calls in its own rats)
 }
 
 /** Difficulty curve: everything a wave needs, from its number (1-based). */
 export function waveSpec(wave: number, cfg = WAVES): WaveSpec {
   const i = Math.max(0, wave - 1);
+  const boss = wave > 0 && wave % cfg.bossEvery === 0;
   return {
     wave,
-    count: cfg.baseCount + cfg.countPerWave * i,
+    boss,
+    count: boss ? 1 : cfg.baseCount + cfg.countPerWave * i,
     spawnIntervalMs: Math.max(cfg.minSpawnIntervalMs, cfg.baseSpawnIntervalMs - cfg.spawnIntervalStepMs * i),
     packSize: Math.min(cfg.maxPackSize, 1 + Math.floor(i / 2)),
     maxAlive: Math.min(cfg.maxAliveCap, cfg.baseMaxAlive + cfg.maxAlivePerWave * i),
@@ -31,6 +34,8 @@ export type WaveEvent = { type: 'waveStarted'; wave: number } | { type: 'waveCle
 export interface WaveHooks {
   /** Try to spawn up to `size` enemies; return how many actually spawned. */
   spawnPack(size: number, spec: WaveSpec): number;
+  /** Try to place the boss of a boss wave; return 1 if placed, 0 to retry soon. */
+  spawnBoss(spec: WaveSpec): number;
   aliveCount(): number;
 }
 
@@ -84,7 +89,7 @@ export class WaveManager {
         const room = this.spec.maxAlive - this.hooks.aliveCount();
         const size = Math.min(this.spec.packSize, this.toSpawn, room);
         if (size > 0) {
-          const spawned = this.hooks.spawnPack(size, this.spec);
+          const spawned = this.spec.boss ? this.hooks.spawnBoss(this.spec) : this.hooks.spawnPack(size, this.spec);
           this.toSpawn -= spawned;
           // If nothing could be placed, retry soon rather than waiting a full interval.
           this.nextSpawnAt = now + (spawned > 0 ? this.spec.spawnIntervalMs : 200);

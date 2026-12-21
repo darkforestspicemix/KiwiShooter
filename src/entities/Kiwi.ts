@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { KIWI } from '../config/balance';
+import { FEEL, KIWI } from '../config/balance';
+import { Health } from '../systems/health';
 import { aimAngle, velocityFromKeys } from '../systems/movement';
 
 export interface KiwiControls {
@@ -10,8 +11,8 @@ export interface KiwiControls {
 }
 
 export class Kiwi extends Phaser.Physics.Arcade.Sprite {
-  health = KIWI.maxHealth;
-  readonly maxHealth = KIWI.maxHealth;
+  readonly health = new Health(KIWI.maxHealth);
+  private invulnerableUntil = 0;
 
   constructor(scene: Phaser.Scene, x: number, y: number, private controls: KiwiControls) {
     super(scene, x, y, 'kiwi');
@@ -24,7 +25,7 @@ export class Kiwi extends Phaser.Physics.Arcade.Sprite {
   }
 
   /** Moves from keys and turns to face the aim point (world coordinates). */
-  updateControl(aimX: number, aimY: number): void {
+  updateControl(aimX: number, aimY: number, now: number): void {
     const v = velocityFromKeys(
       {
         up: this.controls.up.isDown,
@@ -40,6 +41,17 @@ export class Kiwi extends Phaser.Physics.Arcade.Sprite {
     this.setRotation(angle);
     // Keep the kiwi upright-ish: flip instead of drawing it upside down when aiming left.
     this.setFlipY(Math.abs(angle) > Math.PI / 2);
+
+    // Blink while invulnerable.
+    this.setAlpha(now < this.invulnerableUntil && Math.floor(now / 60) % 2 === 0 ? 0.4 : 1);
+  }
+
+  /** Applies damage unless in the post-hit grace window. Returns true if the kiwi died. */
+  takeHit(damage: number, now: number): boolean {
+    if (now < this.invulnerableUntil || this.health.isDead) return false;
+    this.invulnerableUntil = now + FEEL.kiwiInvulnerableMs;
+    this.scene.cameras.main.shake(FEEL.kiwiHitShakeMs, FEEL.kiwiHitShakeIntensity);
+    return this.health.damage(damage);
   }
 
   /** Where bullets leave: the tip of the beak. */

@@ -1,5 +1,7 @@
 # Kiwi Shooter
 
+**Play:** https://darkforestspicemix.github.io/KiwiShooter/
+
 A top-down browser shooter: a kiwi defends the New Zealand bush from introduced predators (rats, cats, possums, dogs, and a wild boar boss) with a set of weapons and a charged special ability.
 
 ## Run it
@@ -16,6 +18,7 @@ npm run build    # production build into dist/
 - **WASD**: move
 - **Mouse**: aim
 - **Hold left click**: fire
+- **R or click** on the game-over screen: restart
 
 ## Status
 
@@ -23,7 +26,7 @@ npm run build    # production build into dist/
 |---|---|
 | M0 Setup (Vite, TypeScript, Phaser, Pages deploy) | ✅ |
 | M1 Movement, aiming, shooting, camera, obstacles | ✅ |
-| M2 First enemy (rats), health, game over | ⏳ |
+| M2 First enemy (rats), health, game over | ✅ |
 | M3 Waves, score, HUD | ⏳ |
 | M4 Kauri Scatter + Moa Egg Mortar, weapon switching | ⏳ |
 | M5 Cat, Possum, Dog | ⏳ |

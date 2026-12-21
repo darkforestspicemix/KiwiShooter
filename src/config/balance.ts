@@ -39,3 +39,39 @@ export const OBSTACLES = {
   logCount: 14,
   spawnClearRadius: 200, // keep the spawn point free
 };
+
+export interface EnemyStats {
+  name: string;
+  maxHealth: number;
+  speed: number;
+  radius: number;
+  contactDamage: number;
+  contactIntervalMs: number;
+  score: number;
+}
+
+export const ENEMIES: Record<'rat', EnemyStats> = {
+  rat: {
+    name: 'Rat',
+    maxHealth: 20, // 2 Fern Flinger hits
+    speed: 150,
+    radius: 12,
+    contactDamage: 6,
+    contactIntervalMs: 700,
+    score: 10,
+  },
+};
+
+export const SPAWNER = {
+  intervalMs: 1100,
+  maxAlive: 30,
+  minDistanceFromKiwi: 520, // spawn off-screen-ish
+  clearanceFromObstacles: 60,
+};
+
+export const FEEL = {
+  hitFlashMs: 80,
+  kiwiHitShakeMs: 120,
+  kiwiHitShakeIntensity: 0.006,
+  kiwiInvulnerableMs: 400, // short grace after a hit so swarms don't delete you instantly
+};

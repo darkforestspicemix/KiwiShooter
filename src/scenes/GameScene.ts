@@ -1,31 +1,46 @@
 import Phaser from 'phaser';
 import { OBSTACLES, WEAPONS, WORLD } from '../config/balance';
 import { Kiwi } from '../entities/Kiwi';
+import { Enemy } from '../entities/Enemy';
+import { Rat } from '../entities/Rat';
 import { Bullet } from '../weapons/Bullet';
 import { Weapon } from '../weapons/Weapon';
 import { Hud } from '../ui/Hud';
 import { createRng } from '../systems/rng';
 import { aimAngle } from '../systems/movement';
+import { Spawner } from '../systems/Spawner';
+import type { GameOverData } from './GameOverScene';
+
+const MAP_SEED = 2026;
 
 export class GameScene extends Phaser.Scene {
   private kiwi!: Kiwi;
   private weapon!: Weapon;
   private bullets!: Phaser.Physics.Arcade.Group;
+  private enemies!: Phaser.Physics.Arcade.Group;
   private obstacles!: Phaser.Physics.Arcade.StaticGroup;
+  private spawner!: Spawner;
   private crosshair!: Phaser.GameObjects.Image;
   private hud!: Hud;
+  private score = 0;
+  private kills = 0;
+  private over = false;
 
   constructor() {
     super('Game');
   }
 
   create(): void {
+    this.score = 0;
+    this.kills = 0;
+    this.over = false;
+
     this.physics.world.setBounds(0, 0, WORLD.width, WORLD.height);
     this.add.tileSprite(0, 0, WORLD.width, WORLD.height, 'ground').setOrigin(0, 0);
 
     const spawn = { x: WORLD.width / 2, y: WORLD.height / 2 };
     this.obstacles = this.physics.add.staticGroup();
-    this.placeObstacles(spawn, 2026);
+    this.placeObstacles(spawn, MAP_SEED);
 
     const kb = this.input.keyboard!;
     this.kiwi = new Kiwi(this, spawn.x, spawn.y, {
@@ -38,8 +53,15 @@ export class GameScene extends Phaser.Scene {
     this.bullets = this.physics.add.group({ classType: Bullet, maxSize: 200, runChildUpdate: false });
     this.weapon = new Weapon(WEAPONS.fernFlinger, this.bullets);
 
+    this.enemies = this.physics.add.group({ classType: Rat, maxSize: 60, runChildUpdate: false });
+    this.spawner = new Spawner(this.enemies, this.obstacles, createRng(Date.now()));
+
     this.physics.add.collider(this.kiwi, this.obstacles);
+    this.physics.add.collider(this.enemies, this.obstacles);
+    this.physics.add.collider(this.enemies, this.enemies);
     this.physics.add.collider(this.bullets, this.obstacles, (b) => (b as Bullet).kill());
+    this.physics.add.overlap(this.bullets, this.enemies, (b, e) => this.onBulletHitsEnemy(b as Bullet, e as Enemy));
+    this.physics.add.overlap(this.kiwi, this.enemies, (_k, e) => this.onEnemyTouchesKiwi(e as Enemy));
 
     this.cameras.main.setBounds(0, 0, WORLD.width, WORLD.height);
     this.cameras.main.startFollow(this.kiwi, true, 0.12, 0.12);
@@ -52,19 +74,52 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(time: number): void {
+    if (this.over) return;
+
     const pointer = this.input.activePointer;
     // Pointer world position must be recomputed each frame, since the camera moves.
     const aim = pointer.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
     this.crosshair.setPosition(aim.x, aim.y);
 
-    this.kiwi.updateControl(aim.x, aim.y);
+    this.kiwi.updateControl(aim.x, aim.y, time);
 
     if (pointer.leftButtonDown()) {
       const muzzle = this.kiwi.muzzle();
       this.weapon.tryFire(time, muzzle, aimAngle(muzzle, aim));
     }
 
-    this.hud.update(this.kiwi, this.weapon, time);
+    this.spawner.update(time, this.kiwi);
+    for (const e of this.enemies.getChildren() as Enemy[]) {
+      if (e.active) e.chase(this.kiwi, time);
+    }
+
+    this.hud.update(this.kiwi, this.weapon, this.score, time);
+  }
+
+  private onBulletHitsEnemy(bullet: Bullet, enemy: Enemy): void {
+    if (!bullet.active || !enemy.active) return;
+    bullet.kill();
+    if (enemy.takeHit(bullet.damage, this.time.now)) {
+      this.kills++;
+      this.score += enemy.stats.score;
+    }
+  }
+
+  private onEnemyTouchesKiwi(enemy: Enemy): void {
+    if (this.over || !enemy.active) return;
+    const now = this.time.now;
+    if (!enemy.contact.tryUse(now)) return;
+    if (this.kiwi.takeHit(enemy.stats.contactDamage, now)) this.gameOver();
+  }
+
+  private gameOver(): void {
+    this.over = true;
+    this.physics.pause();
+    this.kiwi.setTint(0x888888).setAlpha(1);
+    this.crosshair.setVisible(false);
+    this.hud.update(this.kiwi, this.weapon, this.score, this.time.now);
+    const data: GameOverData = { score: this.score, kills: this.kills };
+    this.scene.launch('GameOver', data);
   }
 
   /** Scatters trees and logs from a seed, keeping the spawn area clear. */

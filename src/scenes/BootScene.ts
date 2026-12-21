@@ -17,6 +17,16 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0x000000).fillCircle(31, 17, 2.5);
     g.generateTexture('kiwi', 56, 44);
 
+    // Rat (faces right): grey body, pink nose, ears and tail.
+    g.clear();
+    g.lineStyle(3, 0xd99aa0).beginPath().moveTo(4, 14).lineTo(12, 14).strokePath();
+    g.fillStyle(0x6e6a66).fillEllipse(22, 14, 24, 16);
+    g.fillStyle(0x86827d).fillEllipse(32, 14, 12, 10);
+    g.fillStyle(0x8f8a85).fillCircle(28, 6, 4).fillCircle(28, 22, 4);
+    g.fillStyle(0xe59aa3).fillCircle(39, 14, 2.5);
+    g.fillStyle(0x000000).fillCircle(33, 11, 1.5).fillCircle(33, 17, 1.5);
+    g.generateTexture('rat', 42, 28);
+
     // Fern seed bullet.
     g.clear();
     g.fillStyle(0xb6e36b).fillEllipse(8, 4, 16, 8);

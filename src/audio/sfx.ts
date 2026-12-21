@@ -28,7 +28,10 @@ export type SfxName =
   | 'bossIntro'
   | 'bossDie'
   | 'gameOver'
-  | 'click';
+  | 'click'
+  | 'pickup'
+  | 'powerUp'
+  | 'powerDown';
 
 /** Minimum gap between two plays of the same sound, so a swarm doesn't become noise. */
 const MIN_GAP_MS: Partial<Record<SfxName, number>> = { hit: 35, enemyDie: 40, fern: 45, kiwiHurt: 120, throw: 80 };
@@ -107,6 +110,14 @@ const RECIPES: Record<SfxName, Recipe> = {
     [392, 330, 262, 196].forEach((f, i) => tone({ wave: 'triangle', from: f, dur: 0.22, gain: 0.14, delay: i * 0.2 }));
   },
   click: ({ tone }) => tone({ wave: 'square', from: 700, dur: 0.03, gain: 0.05 }),
+  pickup: ({ tone }) => {
+    tone({ wave: 'sine', from: 660, dur: 0.07, gain: 0.14 });
+    tone({ wave: 'sine', from: 990, dur: 0.1, gain: 0.14, delay: 0.07 });
+  },
+  powerUp: ({ tone }) => {
+    [392, 523, 659, 784].forEach((f, i) => tone({ wave: 'square', from: f, dur: 0.08, gain: 0.08, delay: i * 0.06 }));
+  },
+  powerDown: ({ tone }) => tone({ wave: 'triangle', from: 600, to: 200, dur: 0.25, gain: 0.1 }),
 };
 
 export function loadMuted(storage: Storage | undefined): boolean {

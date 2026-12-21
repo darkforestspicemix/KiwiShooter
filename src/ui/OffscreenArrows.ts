@@ -10,6 +10,7 @@ export class OffscreenArrows {
   constructor(
     private scene: Phaser.Scene,
     private maxShown: number,
+    private texture = 'arrow',
   ) {}
 
   /** `targets` in world coordinates. Pass [] to hide all arrows. */
@@ -20,7 +21,7 @@ export class OffscreenArrows {
     for (const t of targets.slice(0, this.maxShown)) {
       const m = edgeMarker(view, t, MARGIN);
       if (!m) continue;
-      const arrow = this.arrows[used] ?? (this.arrows[used] = this.scene.add.image(0, 0, 'arrow').setScrollFactor(0).setDepth(95));
+      const arrow = this.arrows[used] ?? (this.arrows[used] = this.scene.add.image(0, 0, this.texture).setScrollFactor(0).setDepth(95));
       const bob = Math.sin(now / 150) * 3;
       arrow
         .setVisible(true)

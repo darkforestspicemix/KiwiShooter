@@ -154,6 +154,53 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0xffffff).fillCircle(12, 12, 2);
     g.generateTexture('crosshair', 24, 24);
 
+    // Collectibles: a glowing disc behind each so they stand out from the ground.
+    const glow = (c: number) => {
+      g.fillStyle(c, 0.25).fillCircle(24, 24, 23);
+      g.lineStyle(2, c, 0.9).strokeCircle(24, 24, 22);
+    };
+    g.clear();
+    glow(0xffd23f);
+    g.fillStyle(0xe8a317).fillRoundedRect(13, 16, 22, 22, 5); // honey jar
+    g.fillStyle(0xf6c445).fillRoundedRect(16, 19, 8, 14, 3);
+    g.fillStyle(0xf4ecd8).fillRect(12, 11, 24, 6); // lid
+    g.generateTexture('pickup-honey', 48, 48);
+
+    g.clear();
+    glow(0x6fd0ff);
+    g.fillStyle(0x7a5230).fillEllipse(24, 24, 12, 30); // feather
+    g.fillStyle(0x9c6a3d).fillEllipse(22, 22, 6, 24);
+    g.lineStyle(2, 0x3b2615).beginPath().moveTo(24, 40).lineTo(24, 10).strokePath();
+    g.generateTexture('pickup-feather', 48, 48);
+
+    g.clear();
+    glow(0xff7a3a);
+    g.fillStyle(0x8a5a2b).fillRect(12, 12, 24, 24); // crate
+    g.lineStyle(2, 0x5a3a1e).strokeRect(12, 12, 24, 24).beginPath().moveTo(12, 12).lineTo(36, 36).strokePath();
+    g.fillStyle(0xffd23f).fillCircle(24, 24, 5);
+    g.generateTexture('pickup-crate', 48, 48);
+
+    // Arrow toward off-screen collectibles (green).
+    g.clear();
+    g.fillStyle(0x000000, 0.5).fillTriangle(2, 2, 26, 13, 2, 24);
+    g.fillStyle(0x6fd04a).fillTriangle(4, 5, 22, 13, 4, 21);
+    g.generateTexture('arrow-pickup', 28, 26);
+
+    // Power weapon projectiles.
+    g.clear();
+    g.fillStyle(0xdff4ff).fillCircle(4, 4, 4); // hail
+    g.fillStyle(0xffffff).fillCircle(3, 3, 1.5);
+    g.generateTexture('hail', 8, 8);
+    g.clear();
+    g.fillStyle(0x6b8e23).fillTriangle(0, 4, 22, 0, 12, 10).fillTriangle(0, 18, 22, 22, 12, 12); // flax boomerang
+    g.fillStyle(0x8fbc3a).fillCircle(12, 11, 4);
+    g.generateTexture('boomerang', 22, 22);
+    g.clear();
+    g.fillStyle(0x3b2a1a).fillEllipse(8, 5, 14, 8); // huhu beetle
+    g.fillStyle(0x6b4a2a).fillEllipse(10, 5, 6, 6);
+    g.lineStyle(1, 0x3b2a1a).beginPath().moveTo(14, 3).lineTo(17, 0).moveTo(14, 7).lineTo(17, 10).strokePath();
+    g.generateTexture('huhu', 18, 10);
+
     // Small soft dot for particles.
     g.clear();
     g.fillStyle(0xffffff).fillCircle(4, 4, 4);

@@ -41,7 +41,27 @@ export interface MortarWeaponStats extends BaseWeaponStats {
   blastRadius: number;
 }
 
-export type WeaponStats = BulletWeaponStats | MortarWeaponStats;
+/** Flies out, then back to the kiwi, passing through enemies (each can be hit once per pass). */
+export interface BoomerangWeaponStats extends BaseWeaponStats {
+  kind: 'boomerang';
+  speed: number;
+  returnSpeed: number;
+  rangePx: number;
+  damage: number;
+}
+
+/** Beetles that steer toward the nearest enemy. */
+export interface HomingWeaponStats extends BaseWeaponStats {
+  kind: 'homing';
+  perShot: number;
+  speed: number;
+  turnRateDeg: number; // per second
+  seekRangePx: number;
+  lifetimeMs: number;
+  damage: number;
+}
+
+export type WeaponStats = BulletWeaponStats | MortarWeaponStats | BoomerangWeaponStats | HomingWeaponStats;
 
 export const WEAPONS = {
   fernFlinger: {
@@ -82,6 +102,46 @@ export const WEAPONS = {
     flightMs: 550,
     damage: 40,
     blastRadius: 110,
+  },
+} as const satisfies Record<string, WeaponStats>;
+
+/** Crate weapons: 15 s in a temporary slot 4. */
+export const POWER_WEAPONS = {
+  hailGatling: {
+    kind: 'bullet',
+    name: 'Hail Gatling',
+    short: 'Hail',
+    texture: 'hail',
+    fireIntervalMs: 60,
+    bulletSpeed: 820,
+    rangePx: 520,
+    damage: 7, // ~115 damage per second, about twice the Fern
+    pellets: 1,
+    spreadDeg: 12,
+    knockback: 0,
+    stunMs: 0,
+  },
+  boomerang: {
+    kind: 'boomerang',
+    name: 'Harakeke Boomerang',
+    short: 'Boomerang',
+    fireIntervalMs: 380,
+    speed: 620,
+    returnSpeed: 700,
+    rangePx: 380,
+    damage: 16, // hits every enemy in its path, going out and coming back
+  },
+  huhuSwarm: {
+    kind: 'homing',
+    name: 'Huhu Swarm',
+    short: 'Huhu',
+    fireIntervalMs: 240,
+    perShot: 2,
+    speed: 360,
+    turnRateDeg: 300,
+    seekRangePx: 450,
+    lifetimeMs: 1800,
+    damage: 11,
   },
 } as const satisfies Record<string, WeaponStats>;
 
@@ -301,6 +361,27 @@ export const KIWI_CALL = {
   minKnockbackTaken: 0.6, // even dogs get shoved properly
   stunMs: 1300,
   invulnerableMs: 400,
+};
+
+export type PickupKind = 'honey' | 'feather' | 'crate';
+
+/** Collectibles that turn up on the map from time to time. */
+export const PICKUPS = {
+  maxOnMap: 2,
+  firstDelayMs: 15000,
+  spawnMinMs: 25000,
+  spawnMaxMs: 35000,
+  lifetimeMs: 15000,
+  blinkMs: 3000, // blinks for the last 3 s
+  radius: 22,
+  minDistanceFromKiwi: 250,
+  maxDistanceFromKiwi: 900, // close enough to be worth the walk
+  weights: { honey: 4, feather: 3, crate: 1.75 } satisfies Record<PickupKind, number>, // crate ≈ 1 in 5
+  lowHealthAt: 0.5,
+  lowHealthHoneyMul: 2.5, // honey is likelier when you need it
+  honeyHeal: 30,
+  featherCharge: 0.35, // share of the Kiwi Call meter
+  crateDurationMs: 15000,
 };
 
 export const FEEL = {

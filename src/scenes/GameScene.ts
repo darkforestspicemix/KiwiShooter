@@ -1,5 +1,10 @@
 import Phaser from 'phaser';
-import { ENEMY_MIX, KIWI, KIWI_CALL, LOADOUT, OBSTACLES, WAVES, WORLD } from '../config/balance';
+import { ENEMY_MIX, KIWI, KIWI_CALL, LOADOUT, OBSTACLES, PICKUPS, POWER_WEAPONS, WAVES, WORLD, type PickupKind, type WeaponStats } from '../config/balance';
+import { Pickup } from '../entities/Pickup';
+import { PickupDirector, PowerSlot } from '../systems/pickups';
+import { pickSpawnPoint } from '../systems/spawnPoint';
+import { BoomerangWeapon, HomingWeapon } from '../weapons/PowerWeapons';
+import type { SpecialProjectile } from '../weapons/SpecialProjectiles';
 import type { Boar } from '../entities/Boar';
 import { Kiwi } from '../entities/Kiwi';
 import type { Enemy, EnemyHost } from '../entities/Enemy';
@@ -28,7 +33,14 @@ const STRAGGLER_ARROWS = 3;
 /** Canopy fades while something is within this distance of a tree's centre. */
 const CANOPY_RADIUS = 44;
 /** Firing sound per weapon, by its short name. */
-const FIRE_SOUND: Record<string, SfxName> = { Fern: 'fern', Scatter: 'scatter', Mortar: 'mortarLaunch' };
+const FIRE_SOUND: Record<string, SfxName> = {
+  Fern: 'fern',
+  Scatter: 'scatter',
+  Mortar: 'mortarLaunch',
+  Hail: 'fern',
+  Boomerang: 'throw',
+  Huhu: 'throw',
+};
 
 export class GameScene extends Phaser.Scene implements EnemyHost {
   private kiwi!: Kiwi;
@@ -47,6 +59,13 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   private waves!: WaveManager;
   private crosshair!: Phaser.GameObjects.Image;
   private hud!: Hud;
+  private specials!: Phaser.Physics.Arcade.Group;
+  private pickups: Pickup[] = [];
+  private pickupDirector!: PickupDirector;
+  private pickupArrows!: OffscreenArrows;
+  /** Temporary slot 4 for crate weapons. */
+  private power!: PowerSlot<Weapon>;
+  private rng: () => number = Math.random;
   private fx!: Effects;
   private trees: Phaser.Physics.Arcade.Image[] = [];
   private score = 0;
@@ -83,12 +102,13 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     });
 
     this.bullets = this.physics.add.group({ classType: Bullet, maxSize: 200, runChildUpdate: false });
-    this.weapons = LOADOUT.map((stats) =>
-      stats.kind === 'bullet'
-        ? new BulletWeapon(stats, this.bullets)
-        : new MortarWeapon(stats, this, (x, y, r, dmg) => this.onBlast(x, y, r, dmg)),
-    );
+    this.specials = this.physics.add.group({ runChildUpdate: false });
+    this.weapons = LOADOUT.map((stats) => this.makeWeapon(stats));
     this.slot = 0;
+    this.power = new PowerSlot<Weapon>(LOADOUT.length);
+    this.rng = createRng(Date.now() ^ 0x5eed);
+    this.pickups = [];
+    this.pickupDirector = new PickupDirector(PICKUPS, this.rng);
 
     this.enemyShots = this.physics.add.group({ classType: Bullet, maxSize: 60, runChildUpdate: false });
     this.enemies = this.physics.add.group({ runChildUpdate: false });
@@ -110,6 +130,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.physics.add.collider(this.enemies, this.enemies);
     this.physics.add.collider(this.bullets, this.obstacles, (b) => (b as Bullet).kill());
     this.physics.add.overlap(this.bullets, this.enemies, (b, e) => this.onBulletHitsEnemy(b as Bullet, e as Enemy));
+    this.physics.add.overlap(this.specials, this.enemies, (p, e) => this.onSpecialHitsEnemy(p as SpecialProjectile, e as Enemy));
     this.physics.add.overlap(this.kiwi, this.enemies, (_k, e) => this.onEnemyTouchesKiwi(e as Enemy));
     this.physics.add.collider(this.enemyShots, this.obstacles, (s) => (s as Bullet).kill());
     this.physics.add.overlap(this.kiwi, this.enemyShots, (_k, s) => this.onShotHitsKiwi(s as Bullet));
@@ -131,10 +152,19 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         progress: (now: number) => w.cooldown.progress(now),
         isActive: () => this.slot === i,
       })),
+      {
+        label: () => `4  ${this.power.item?.stats.short ?? ''}`,
+        visible: () => !!this.power.item,
+        progress: (now: number) => this.power.remaining(now) / PICKUPS.crateDurationMs,
+        isActive: () => this.slot === this.power.index,
+        color: 0xffb43a,
+      },
       { label: 'Space  Dodge', progress: (now: number) => this.kiwi.dash.cooldown.progress(now), gapBefore: 24 },
       { label: 'E  Kiwi Call', progress: () => this.callMeter.fraction, readyColor: 0xffd23f },
     ]);
     this.arrows = new OffscreenArrows(this, STRAGGLER_ARROWS);
+    this.pickupArrows = new OffscreenArrows(this, PICKUPS.maxOnMap, 'arrow-pickup');
+    this.pickupDirector.start(this.now);
     this.bindWeaponKeys();
     this.bindAbilityKeys();
     this.bindSystemKeys();
@@ -175,6 +205,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         : [];
     this.arrows.update(stragglers, time);
     this.fadeCanopies();
+    this.updatePickups(time);
     if (this.callMeter.isFull && !this.callWasFull) {
       this.floatText(this.kiwi.x, this.kiwi.y - 40, 'Kiwi Call ready!', '#ffd23f');
       sfx.play('callReady');
@@ -188,15 +219,108 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   }
 
   private get weapon(): Weapon {
-    return this.weapons[this.slot];
+    return this.slot === this.power.index ? (this.power.item ?? this.weapons[0]) : this.weapons[this.slot];
+  }
+
+  private get slotCount(): number {
+    return this.weapons.length + (this.power.item ? 1 : 0);
+  }
+
+  private makeWeapon(stats: WeaponStats): Weapon {
+    switch (stats.kind) {
+      case 'bullet':
+        return new BulletWeapon(stats, this.bullets);
+      case 'mortar':
+        return new MortarWeapon(stats, this, (x, y, r, dmg) => this.onBlast(x, y, r, dmg));
+      case 'boomerang':
+        return new BoomerangWeapon(stats, this, this.specials, this.kiwi);
+      case 'homing':
+        return new HomingWeapon(stats, this, this.specials, (x, y, r) => this.nearestEnemy(x, y, r));
+    }
+  }
+
+  private nearestEnemy(x: number, y: number, range: number): Enemy | null {
+    let best: Enemy | null = null;
+    let bd = range;
+    for (const e of this.enemies.getChildren() as Enemy[]) {
+      if (!e.active) continue;
+      const d = Phaser.Math.Distance.Between(x, y, e.x, e.y);
+      if (d < bd) {
+        bd = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  /** Spawns, expires and collects collectibles; runs the crate-weapon timer. */
+  private updatePickups(now: number): void {
+    const kind = this.pickupDirector.update(now, this.pickups.length, this.kiwi.health.fraction);
+    if (kind) this.spawnPickup(kind, now);
+    this.pickups = this.pickups.filter((p) => p.tick(now));
+    for (const p of [...this.pickups]) {
+      if (Phaser.Math.Distance.Between(p.x, p.y, this.kiwi.x, this.kiwi.y) <= PICKUPS.radius + KIWI.radius) this.collect(p, now);
+    }
+    this.pickupArrows.update(this.pickups, now);
+
+    const { slot, expired } = this.power.update(now, this.slot);
+    this.slot = slot;
+    if (expired) {
+      sfx.play('powerDown');
+      this.floatText(this.kiwi.x, this.kiwi.y - 40, `${expired.stats.name} ran out`, '#ffb43a');
+    }
+  }
+
+  private spawnPickup(kind: PickupKind, now: number): void {
+    const p = pickSpawnPoint(
+      this.rng,
+      { width: WORLD.width, height: WORLD.height, margin: 60 },
+      this.kiwi,
+      PICKUPS.minDistanceFromKiwi,
+      (pt) =>
+        Phaser.Math.Distance.Between(pt.x, pt.y, this.kiwi.x, this.kiwi.y) <= PICKUPS.maxDistanceFromKiwi &&
+        this.spawner.isClear(pt.x, pt.y, -20),
+      60,
+    );
+    if (p) this.pickups.push(new Pickup(this, p.x, p.y, kind, now));
+  }
+
+  private collect(p: Pickup, now: number): void {
+    const { x, y } = p;
+    this.pickups = this.pickups.filter((q) => q !== p);
+    p.destroy();
+    this.fx.hit(x, y, 0xffe27a);
+    switch (p.kind) {
+      case 'honey':
+        this.kiwi.health.heal(PICKUPS.honeyHeal);
+        this.floatText(x, y - 30, `+${PICKUPS.honeyHeal} health`, '#9dff7a');
+        sfx.play('pickup');
+        break;
+      case 'feather':
+        this.callMeter.add(this.callMeter.max * PICKUPS.featherCharge);
+        this.floatText(x, y - 30, '+Kiwi Call charge', '#ffd23f');
+        sfx.play('pickup');
+        break;
+      case 'crate': {
+        const all = Object.values(POWER_WEAPONS) as WeaponStats[];
+        const stats = all[Math.floor(this.rng() * all.length)];
+        this.slot = this.power.grant(this.makeWeapon(stats), now, PICKUPS.crateDurationMs, this.slot);
+        this.floatText(x, y - 30, `${stats.name}! ${PICKUPS.crateDurationMs / 1000} s`, '#ffb43a', 22);
+        sfx.play('powerUp');
+        break;
+      }
+    }
   }
 
   private bindWeaponKeys(): void {
     const kb = this.input.keyboard!;
     const keys = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'] as const;
     this.weapons.forEach((_, i) => kb.on(`keydown-${keys[i]}`, () => (this.slot = i)));
+    kb.on(`keydown-${keys[this.power.index]}`, () => {
+      if (this.power.item) this.slot = this.power.index;
+    });
     this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
-      this.slot = cycleSlot(this.slot, dy, this.weapons.length);
+      this.slot = cycleSlot(this.slot, dy, this.slotCount);
     });
   }
 
@@ -351,6 +475,13 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.fx.hit(bullet.x, bullet.y);
     this.damageEnemy(enemy, damage);
     if (knockback > 0) enemy.knock(rotation, knockback, stunMs, this.now);
+  }
+
+  private onSpecialHitsEnemy(proj: SpecialProjectile, enemy: Enemy): void {
+    if (!proj.active || !enemy.active || !proj.canHit(enemy)) return;
+    this.fx.hit(proj.x, proj.y, 0xe8ffb0);
+    this.damageEnemy(enemy, proj.damage);
+    if (proj.onHit(enemy)) proj.destroy();
   }
 
   private onEnemyTouchesKiwi(enemy: Enemy): void {

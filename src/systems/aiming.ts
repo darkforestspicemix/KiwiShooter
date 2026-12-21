@@ -40,3 +40,11 @@ export function cycleSlot(current: number, direction: number, count: number): nu
   const step = direction > 0 ? 1 : direction < 0 ? -1 : 0;
   return (((current + step) % count) + count) % count;
 }
+
+/** Turns `current` toward `desired` (radians) by at most `maxTurn`, taking the short way round. */
+export function steerToward(current: number, desired: number, maxTurn: number): number {
+  let diff = desired - current;
+  diff = Math.atan2(Math.sin(diff), Math.cos(diff)); // wrap to [-PI, PI]
+  if (Math.abs(diff) <= maxTurn) return desired;
+  return current + Math.sign(diff) * maxTurn;
+}

@@ -1,7 +1,11 @@
 import Phaser from 'phaser';
 
 export interface Slot {
-  label: string;
+  label: string | (() => string);
+  /** Hidden slots take no space (e.g. the temporary crate-weapon slot). */
+  visible?(): boolean;
+  /** Fixed fill colour instead of the ready/cooldown colours (e.g. a draining timer). */
+  color?: number;
   /** 0 → 1; 1 means ready. */
   progress(now: number): number;
   isActive?(): boolean;
@@ -27,7 +31,7 @@ export class SlotBar {
     this.g = scene.add.graphics().setScrollFactor(0).setDepth(100);
     this.labels = slots.map((s) =>
       scene.add
-        .text(0, 0, s.label, { fontFamily: 'sans-serif', fontSize: '14px', color: '#ffffff' })
+        .text(0, 0, typeof s.label === 'string' ? s.label : '', { fontFamily: 'sans-serif', fontSize: '14px', color: '#ffffff' })
         .setOrigin(0.5)
         .setScrollFactor(0)
         .setDepth(101),
@@ -36,17 +40,29 @@ export class SlotBar {
 
   update(now: number): void {
     const { width, height } = this.scene.scale;
-    const total = this.slots.reduce((sum, s, i) => sum + SLOT_W + (i > 0 ? GAP + (s.gapBefore ?? 0) : 0), 0);
+    const shown = this.slots.map((s) => s.visible?.() ?? true);
+    let total = 0;
+    let first = true;
+    this.slots.forEach((s, i) => {
+      if (!shown[i]) return;
+      total += SLOT_W + (first ? 0 : GAP + (s.gapBefore ?? 0));
+      first = false;
+    });
     let x = width / 2 - total / 2;
     const y0 = height - SLOT_H - 14;
     this.g.clear();
+    first = true;
     this.slots.forEach((s, i) => {
-      if (i > 0) x += GAP + (s.gapBefore ?? 0);
+      this.labels[i].setVisible(shown[i]);
+      if (!shown[i]) return;
+      if (!first) x += GAP + (s.gapBefore ?? 0);
+      first = false;
+      if (typeof s.label !== 'string') this.labels[i].setText(s.label());
       const active = s.isActive?.() ?? false;
       const p = Phaser.Math.Clamp(s.progress(now), 0, 1);
       const ready = p >= 1;
       this.g.fillStyle(0x000000, active ? 0.6 : 0.4).fillRoundedRect(x, y0, SLOT_W, SLOT_H, 6);
-      const fill = ready ? (s.readyColor ?? 0x6fd04a) : 0x8a8a8a;
+      const fill = s.color ?? (ready ? (s.readyColor ?? 0x6fd04a) : 0x8a8a8a);
       this.g.fillStyle(fill, active || (ready && s.readyColor) ? 0.6 : 0.3);
       this.g.fillRect(x + 3, y0 + SLOT_H - 3 - (SLOT_H - 6) * p, SLOT_W - 6, (SLOT_H - 6) * p);
       if (active) this.g.lineStyle(2, 0xffe27a, 1).strokeRoundedRect(x, y0, SLOT_W, SLOT_H, 6);

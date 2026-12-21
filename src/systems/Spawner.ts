@@ -106,7 +106,8 @@ export class Spawner {
     return null;
   }
 
-  private isClear(x: number, y: number, extra = 0): boolean {
+  /** True if (x, y) is at least the spawn clearance (plus `extra`) away from every obstacle. */
+  isClear(x: number, y: number, extra = 0): boolean {
     const min = SPAWNER.clearanceFromObstacles + extra;
     // Use collision bodies, not sprite bounds: tree canopies are walk-under decoration.
     return !this.obstacles.getChildren().some((o) => {

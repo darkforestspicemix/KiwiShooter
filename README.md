@@ -18,7 +18,7 @@ npm run build    # production build into dist/
 - **WASD**: move
 - **Mouse**: aim
 - **Hold left click**: fire
-- **1 / 2 / 3** or **mouse wheel**: switch weapon
+- **1 / 2 / 3** or **mouse wheel**: switch weapon (**4** while you hold a crate weapon)
 - **Space**: dodge (short dash; can't be hurt during it)
 - **E** or **right click**: Kiwi Call, once its meter is full
 - **Esc** or **P**: pause (Q in the pause screen quits to the menu). The game also pauses when the window loses focus
@@ -52,6 +52,16 @@ Enemies that attack show **!** first, so every hit can be avoided.
 - **Dodge (Space):** dashes 140 px where you're moving, or toward the crosshair if standing still. You can't be hurt during the dash. 1.1 s cooldown.
 - **Kiwi Call (E / right click):** the meter fills as you deal damage. When full, a shockwave hits everything within 280 px for 25 damage, shoves it away, dazes it for 1.3 s and clears incoming pebbles.
 
+## Collectibles
+
+One appears every 25–35 s (at most 2 at a time), 250–900 px from the kiwi. Green arrows point to ones off-screen. They blink, then vanish after 15 s.
+
+| Item | Effect |
+|---|---|
+| Mānuka honey | +30 health (more likely when your health is low) |
+| Kiwi feather | +35% Kiwi Call charge |
+| Weapon crate (~1 in 5) | A power weapon for 15 s in slot 4, selected automatically: **Hail Gatling** (very fast fire), **Harakeke Boomerang** (out and back through enemies), **Huhu Swarm** (homing beetles). When it runs out you're put back on your previous weapon |
+
 When 3 or fewer predators are left in a wave, arrows at the screen edge point to the ones off-screen.
 
 ## How it plays
@@ -71,6 +81,9 @@ Predators come in waves. Each wave has more of them, arriving faster and in bigg
 | M6 Kiwi Call special + dodge | ✅ |
 | M7 Wild Boar boss | ✅ |
 | M8 Polish pass | ✅ |
+| M9 Collectibles | ✅ |
+
+What's next, and the decisions behind it: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Layout
 

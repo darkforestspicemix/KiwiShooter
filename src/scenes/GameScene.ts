@@ -1,10 +1,14 @@
 import Phaser from 'phaser';
-import { OBSTACLES, WAVES, WEAPONS, WORLD } from '../config/balance';
+import { LOADOUT, OBSTACLES, WAVES, WORLD } from '../config/balance';
 import { Kiwi } from '../entities/Kiwi';
 import { Enemy } from '../entities/Enemy';
 import { Rat } from '../entities/Rat';
 import { Bullet } from '../weapons/Bullet';
-import { Weapon } from '../weapons/Weapon';
+import type { Weapon } from '../weapons/Weapon';
+import { BulletWeapon } from '../weapons/BulletWeapon';
+import { MortarWeapon } from '../weapons/MortarWeapon';
+import { WeaponBar } from '../ui/WeaponBar';
+import { cycleSlot, withinRadius } from '../systems/aiming';
 import { Hud } from '../ui/Hud';
 import { createRng } from '../systems/rng';
 import { aimAngle } from '../systems/movement';
@@ -17,7 +21,9 @@ const MAP_SEED = 2026;
 
 export class GameScene extends Phaser.Scene {
   private kiwi!: Kiwi;
-  private weapon!: Weapon;
+  private weapons!: Weapon[];
+  private slot = 0;
+  private weaponBar!: WeaponBar;
   private bullets!: Phaser.Physics.Arcade.Group;
   private enemies!: Phaser.Physics.Arcade.Group;
   private obstacles!: Phaser.Physics.Arcade.StaticGroup;
@@ -54,7 +60,12 @@ export class GameScene extends Phaser.Scene {
     });
 
     this.bullets = this.physics.add.group({ classType: Bullet, maxSize: 200, runChildUpdate: false });
-    this.weapon = new Weapon(WEAPONS.fernFlinger, this.bullets);
+    this.weapons = LOADOUT.map((stats) =>
+      stats.kind === 'bullet'
+        ? new BulletWeapon(stats, this.bullets)
+        : new MortarWeapon(stats, this, (x, y, r, dmg) => this.onBlast(x, y, r, dmg)),
+    );
+    this.slot = 0;
 
     this.enemies = this.physics.add.group({ classType: Rat, maxSize: 60, runChildUpdate: false });
     this.spawner = new Spawner(this.enemies, this.obstacles, createRng(Date.now()));
@@ -78,6 +89,8 @@ export class GameScene extends Phaser.Scene {
     this.input.mouse?.disableContextMenu();
 
     this.hud = new Hud(this);
+    this.weaponBar = new WeaponBar(this, this.weapons);
+    this.bindWeaponKeys();
     this.waves.start(this.time.now);
     this.hud.announce('Defend the bush!', 'Rats incoming');
   }
@@ -94,7 +107,7 @@ export class GameScene extends Phaser.Scene {
 
     if (pointer.leftButtonDown()) {
       const muzzle = this.kiwi.muzzle();
-      this.weapon.tryFire(time, muzzle, aimAngle(muzzle, aim));
+      this.weapon.tryFire(time, muzzle, aimAngle(muzzle, aim), aim);
     }
 
     for (const ev of this.waves.update(time)) this.onWaveEvent(ev);
@@ -103,6 +116,35 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.hud.update(this.kiwi, this.weapon, this.waves, this.score, time);
+    this.weaponBar.update(this.slot, time);
+  }
+
+  private get weapon(): Weapon {
+    return this.weapons[this.slot];
+  }
+
+  private bindWeaponKeys(): void {
+    const kb = this.input.keyboard!;
+    const keys = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'] as const;
+    this.weapons.forEach((_, i) => kb.on(`keydown-${keys[i]}`, () => (this.slot = i)));
+    this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
+      this.slot = cycleSlot(this.slot, dy, this.weapons.length);
+    });
+  }
+
+  /** Mortar landing: damage every active enemy in the blast. */
+  private onBlast(x: number, y: number, radius: number, damage: number): void {
+    if (this.over) return;
+    const active = (this.enemies.getChildren() as Enemy[]).filter((e) => e.active);
+    for (const i of withinRadius(active, { x, y }, radius)) this.damageEnemy(active[i], damage);
+  }
+
+  private damageEnemy(enemy: Enemy, damage: number): void {
+    if (!enemy.active) return;
+    if (enemy.takeHit(damage, this.time.now)) {
+      this.kills++;
+      this.score += enemy.stats.score;
+    }
   }
 
   private onWaveEvent(ev: WaveEvent): void {
@@ -119,11 +161,10 @@ export class GameScene extends Phaser.Scene {
 
   private onBulletHitsEnemy(bullet: Bullet, enemy: Enemy): void {
     if (!bullet.active || !enemy.active) return;
+    const { damage, knockback, stunMs, rotation } = bullet;
     bullet.kill();
-    if (enemy.takeHit(bullet.damage, this.time.now)) {
-      this.kills++;
-      this.score += enemy.stats.score;
-    }
+    this.damageEnemy(enemy, damage);
+    if (knockback > 0) enemy.knock(rotation, knockback, stunMs, this.time.now);
   }
 
   private onEnemyTouchesKiwi(enemy: Enemy): void {

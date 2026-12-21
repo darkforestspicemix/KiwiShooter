@@ -1,0 +1,26 @@
+import Phaser from 'phaser';
+import type { BulletWeaponStats } from '../config/balance';
+import { pelletAngles } from '../systems/aiming';
+import { Bullet } from './Bullet';
+import { Weapon } from './Weapon';
+
+/** Straight-flying pellets: the Fern Flinger and the Kauri Scatter. */
+export class BulletWeapon extends Weapon<BulletWeaponStats> {
+  constructor(
+    stats: BulletWeaponStats,
+    private bullets: Phaser.Physics.Arcade.Group,
+  ) {
+    super(stats);
+  }
+
+  protected fire(origin: Phaser.Math.Vector2, angle: number): void {
+    const { pellets, spreadDeg, bulletSpeed, rangePx, damage, texture, knockback, stunMs } = this.stats;
+    for (const a of pelletAngles(angle, pellets, Phaser.Math.DegToRad(spreadDeg), Math.random)) {
+      const bullet = this.bullets.get(origin.x, origin.y) as Bullet | null;
+      if (!bullet) break; // pool exhausted
+      // Small speed variation so a scatter blast doesn't look like a rigid line.
+      const speed = pellets > 1 ? bulletSpeed * Phaser.Math.FloatBetween(0.9, 1.05) : bulletSpeed;
+      bullet.fire(origin.x, origin.y, a, speed, rangePx, damage, texture, knockback, stunMs);
+    }
+  }
+}

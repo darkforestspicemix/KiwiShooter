@@ -12,27 +12,81 @@ export const KIWI = {
   radius: 18,
 };
 
-export interface WeaponStats {
+interface BaseWeaponStats {
   name: string;
+  short: string; // label in the weapon bar
   fireIntervalMs: number;
-  bulletSpeed: number;
-  rangePx: number;
-  damage: number;
-  pellets: number;
-  spreadDeg: number;
 }
 
-export const WEAPONS: Record<'fernFlinger', WeaponStats> = {
+/** Fires physical projectiles that fly straight and stop at obstacles. */
+export interface BulletWeaponStats extends BaseWeaponStats {
+  kind: 'bullet';
+  texture: string;
+  bulletSpeed: number;
+  rangePx: number;
+  damage: number; // per pellet
+  pellets: number;
+  spreadDeg: number; // total fan width (or random jitter for single shots)
+  knockback: number; // push speed (px/s) given to an enemy on hit; 0 = none
+  stunMs: number; // how long a knocked-back enemy stops chasing
+}
+
+/** Lobs a shell over obstacles to the aim point; damages everything in the blast. */
+export interface MortarWeaponStats extends BaseWeaponStats {
+  kind: 'mortar';
+  minRangePx: number;
+  rangePx: number;
+  flightMs: number;
+  damage: number;
+  blastRadius: number;
+}
+
+export type WeaponStats = BulletWeaponStats | MortarWeaponStats;
+
+export const WEAPONS = {
   fernFlinger: {
+    kind: 'bullet',
     name: 'Fern Flinger',
+    short: 'Fern',
+    texture: 'seed',
     fireIntervalMs: 180,
     bulletSpeed: 620,
     rangePx: 520,
     damage: 10,
     pellets: 1,
     spreadDeg: 4,
+    knockback: 0,
+    stunMs: 0,
   },
-};
+  kauriScatter: {
+    kind: 'bullet',
+    name: 'Kauri Scatter',
+    short: 'Scatter',
+    texture: 'kauri',
+    fireIntervalMs: 550,
+    bulletSpeed: 720,
+    rangePx: 280,
+    damage: 9, // 6 pellets: 54 point-blank. Its job is crowds and breathing room, not single targets.
+    pellets: 6,
+    spreadDeg: 32,
+    knockback: 380,
+    stunMs: 220,
+  },
+  moaMortar: {
+    kind: 'mortar',
+    name: 'Moa Egg Mortar',
+    short: 'Mortar',
+    fireIntervalMs: 1400,
+    minRangePx: 80,
+    rangePx: 580, // reaches packs as they arrive
+    flightMs: 550,
+    damage: 40,
+    blastRadius: 110,
+  },
+} as const satisfies Record<string, WeaponStats>;
+
+/** Order in the weapon bar; slot N is selected with key N. */
+export const LOADOUT = [WEAPONS.fernFlinger, WEAPONS.kauriScatter, WEAPONS.moaMortar] as const;
 
 export const OBSTACLES = {
   treeCount: 38,

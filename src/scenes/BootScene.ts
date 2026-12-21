@@ -33,6 +33,18 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0x6a9a2a).fillEllipse(6, 4, 8, 4);
     g.generateTexture('seed', 16, 8);
 
+    // Kauri seed pellet (scatter).
+    g.clear();
+    g.fillStyle(0xc89a58).fillCircle(5, 5, 5);
+    g.fillStyle(0x8a6430).fillCircle(4, 4, 2);
+    g.generateTexture('kauri', 10, 10);
+
+    // Moa egg (mortar shell).
+    g.clear();
+    g.fillStyle(0xf4ecd8).fillEllipse(9, 12, 18, 24);
+    g.fillStyle(0xd9cfb5).fillCircle(6, 9, 2).fillCircle(12, 15, 1.5).fillCircle(11, 6, 1.5);
+    g.generateTexture('egg', 18, 24);
+
     // Tree (top-down canopy).
     g.clear();
     g.fillStyle(0x1f4d1a).fillCircle(40, 40, 38);

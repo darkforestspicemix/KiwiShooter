@@ -18,7 +18,18 @@ npm run build    # production build into dist/
 - **WASD**: move
 - **Mouse**: aim
 - **Hold left click**: fire
+- **1 / 2 / 3** or **mouse wheel**: switch weapon
 - **R or click** on the game-over screen: restart
+
+## Weapons
+
+| Key | Weapon | Role |
+|---|---|---|
+| 1 | Fern Flinger | Fast single shots, long range. Your main weapon. |
+| 2 | Kauri Scatter | Short-range fan of 6 seeds with knockback. Clears space when swarmed. |
+| 3 | Moa Egg Mortar | Lobbed over obstacles to the crosshair; area damage. Best on packs. |
+
+Each weapon keeps its own cooldown, so switching never resets it.
 
 ## How it plays
 
@@ -32,7 +43,7 @@ Predators come in waves. Each wave has more of them, arriving faster and in bigg
 | M1 Movement, aiming, shooting, camera, obstacles | ✅ |
 | M2 First enemy (rats), health, game over | ✅ |
 | M3 Waves, score, HUD | ✅ |
-| M4 Kauri Scatter + Moa Egg Mortar, weapon switching | ⏳ |
+| M4 Kauri Scatter + Moa Egg Mortar, weapon switching | ✅ |
 | M5 Cat, Possum, Dog | ⏳ |
 | M6 Kiwi Call special + dodge | ⏳ |
 | M7 Wild Boar boss | ⏳ |

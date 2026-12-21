@@ -3,6 +3,8 @@ import Phaser from 'phaser';
 /** Pooled projectile. Deactivates itself after travelling its range. */
 export class Bullet extends Phaser.Physics.Arcade.Image {
   damage = 0;
+  knockback = 0;
+  stunMs = 0;
   private travelled = 0;
   private range = 0;
   private speed = 0;
@@ -11,8 +13,13 @@ export class Bullet extends Phaser.Physics.Arcade.Image {
     super(scene, x, y, 'seed');
   }
 
-  fire(x: number, y: number, angle: number, speed: number, range: number, damage: number): void {
+  fire(x: number, y: number, angle: number, speed: number, range: number, damage: number, texture = 'seed', knockback = 0, stunMs = 0): void {
+    this.knockback = knockback;
+    this.stunMs = stunMs;
+    this.setTexture(texture);
     this.enableBody(true, x, y, true, true);
+    // Pooled bullets are reused across weapons: fit the hitbox to the current texture.
+    (this.body as Phaser.Physics.Arcade.Body).setSize(this.frame.width, this.frame.height, true);
     this.setRotation(angle);
     this.setDepth(9);
     this.speed = speed;

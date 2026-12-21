@@ -1,0 +1,69 @@
+import Phaser from 'phaser';
+import type { MortarWeaponStats } from '../config/balance';
+import { clampToRange } from '../systems/aiming';
+import { Weapon } from './Weapon';
+
+export type BlastHandler = (x: number, y: number, radius: number, damage: number) => void;
+
+/** Lobs an egg over obstacles to the aim point; it bursts on landing. */
+export class MortarWeapon extends Weapon<MortarWeaponStats> {
+  constructor(
+    stats: MortarWeaponStats,
+    private scene: Phaser.Scene,
+    private onBlast: BlastHandler,
+  ) {
+    super(stats);
+  }
+
+  protected fire(origin: Phaser.Math.Vector2, _angle: number, aim: Phaser.Math.Vector2): void {
+    const { minRangePx, rangePx, flightMs, blastRadius, damage } = this.stats;
+    const target = clampToRange(origin, aim, minRangePx, rangePx);
+    const scene = this.scene;
+
+    // Where it will land, so the player can read the shot.
+    const marker = scene.add.circle(target.x, target.y, blastRadius, 0xffd27a, 0.12).setStrokeStyle(2, 0xffd27a, 0.7).setDepth(6);
+    const shadow = scene.add.ellipse(origin.x, origin.y, 18, 8, 0x000000, 0.35).setDepth(7);
+    const egg = scene.add.image(origin.x, origin.y, 'egg').setDepth(30);
+
+    const arc = { t: 0 };
+    scene.tweens.add({
+      targets: arc,
+      t: 1,
+      duration: flightMs,
+      onUpdate: () => {
+        const x = Phaser.Math.Linear(origin.x, target.x, arc.t);
+        const y = Phaser.Math.Linear(origin.y, target.y, arc.t);
+        const height = Math.sin(arc.t * Math.PI); // 0 → 1 → 0
+        shadow.setPosition(x, y);
+        egg.setPosition(x, y - height * 70).setScale(1 + height * 0.6).setRotation(arc.t * Math.PI * 3);
+      },
+      onComplete: () => {
+        egg.destroy();
+        shadow.destroy();
+        marker.destroy();
+        this.burst(target.x, target.y);
+        this.onBlast(target.x, target.y, blastRadius, damage);
+      },
+    });
+  }
+
+  private burst(x: number, y: number): void {
+    const scene = this.scene;
+    const r = this.stats.blastRadius;
+    const ring = scene.add.circle(x, y, r * 0.3, 0xffe9b0, 0.9).setDepth(25);
+    scene.tweens.add({ targets: ring, scale: 1 / 0.3, alpha: 0, duration: 260, ease: 'Cubic.Out', onComplete: () => ring.destroy() });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const shard = scene.add.ellipse(x, y, 10, 6, 0xf4ecd8).setDepth(26).setRotation(a);
+      scene.tweens.add({
+        targets: shard,
+        x: x + Math.cos(a) * r * 0.8,
+        y: y + Math.sin(a) * r * 0.8,
+        alpha: 0,
+        duration: 320,
+        onComplete: () => shard.destroy(),
+      });
+    }
+    scene.cameras.main.shake(90, 0.004);
+  }
+}

@@ -37,7 +37,7 @@ export class Hud {
     );
     this.hint = fixed(
       scene.add
-        .text(16, 0, 'WASD move · mouse aim · hold left click to fire', { fontFamily: FONT, fontSize: '14px', color: '#cfe8b8' })
+        .text(16, 0, 'WASD move · mouse aim · hold left click to fire · 1/2/3 or wheel to switch', { fontFamily: FONT, fontSize: '14px', color: '#cfe8b8' })
         .setOrigin(0, 1),
     );
   }
@@ -50,8 +50,6 @@ export class Hud {
     this.bar.clear();
     this.bar.fillStyle(0x000000, 0.5).fillRect(14, 14, w + 4, h + 4);
     this.bar.fillStyle(pct > 0.3 ? 0x6fd04a : 0xe0583a).fillRect(16, 16, w * pct, h);
-    // Weapon cooldown strip.
-    this.bar.fillStyle(0xffffff, 0.8).fillRect(16, 66, 120 * weapon.cooldown.progress(now), 4);
     this.weaponText.setText(weapon.stats.name);
     this.scoreText.setText(`Score ${score}`).setX(width - 16);
 

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { FEEL, WORLD, type EnemyStats } from '../config/balance';
+import { FEEL, WORLD, type EnemyKind, type EnemyStats } from '../config/balance';
 import { Health } from '../systems/health';
 import { Cooldown } from '../systems/cooldown';
 import { Detour } from '../systems/detour';
@@ -11,10 +11,10 @@ export interface EnemyHost {
   fireEnemyShot(x: number, y: number, angle: number, speed: number, range: number, damage: number): void;
   /** Boss ground-pound: hurts the kiwi if inside the radius. */
   bossStomp(x: number, y: number, radius: number, damage: number): void;
-  /** Boss calls in rats around a point; returns how many came. */
-  bossSummon(x: number, y: number, count: number): number;
-  /** How many rats are on the map right now. */
-  ratsAlive(): number;
+  /** Boss calls in minions (rats by default) around a point; returns how many came. */
+  bossSummon(x: number, y: number, count: number, kind?: EnemyKind): number;
+  /** How many of `kind` (rats by default) are on the map right now. */
+  ratsAlive(kind?: EnemyKind): number;
 }
 
 /**
@@ -32,6 +32,12 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private statusIcon: Phaser.GameObjects.Image;
   private dazedUntil = 0;
   private detour = new Detour();
+  /** True while it can't be hit or touched (the Matriarch underground). */
+  untargetable = false;
+  private chillUntil = 0;
+  private chillMul = 1;
+  private chillFactor = 1;
+  private chillTinted = false;
 
   constructor(scene: Phaser.Scene, texture: string, readonly stats: EnemyStats) {
     super(scene, 0, 0, texture);
@@ -64,6 +70,10 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.flashUntil = 0;
     this.dazedUntil = 0;
     this.detour.reset();
+    this.untargetable = false;
+    this.chillUntil = 0;
+    this.chillFactor = 1;
+    this.chillTinted = false;
     this.clearTint();
     this.setScale(1);
     this.setDepth(8);
@@ -80,7 +90,16 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     if (!this.active) return;
     if (this.flashUntil && now >= this.flashUntil) {
       this.clearTint();
+      this.chillTinted = false;
       this.flashUntil = 0;
+    }
+    // Frost: slower, and tinted icy blue while it lasts.
+    const chilled = now < this.chillUntil;
+    this.chillFactor = chilled ? this.chillMul : 1;
+    if (!this.flashUntil && chilled !== this.chillTinted) {
+      if (chilled) this.setTint(0xa8dcff);
+      else this.clearTint();
+      this.chillTinted = chilled;
     }
     if (this.dazedUntil && now >= this.dazedUntil) {
       this.dazedUntil = 0;
@@ -101,6 +120,13 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.scene.physics.velocityFromRotation(angle, push, this.velocity);
     this.stunnedUntil = Math.max(this.stunnedUntil, now + stunMs * this.stats.knockbackTaken);
     this.onKnocked(now);
+  }
+
+  /** Frost Flinger: move at `mul` of normal speed for `ms`. Immovable enemies (bosses) feel half of it. */
+  chill(mul: number, ms: number, now: number): void {
+    const resist = this.stats.knockbackTaken === 0 ? 0.5 : 1;
+    this.chillMul = 1 - (1 - mul) * resist;
+    this.chillUntil = Math.max(this.chillUntil, now + ms);
   }
 
   /** Stops the enemy for `ms` regardless of resistance, with stars over its head. */
@@ -141,10 +167,11 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   /** Heads for the target, sliding round trees and logs on the way (see Detour). */
-  protected chaseToward(target: Target, speed: number, now: number): void {
+  protected chaseToward(target: Target, speed: number, now: number, extraAngle = 0): void {
     const r = this.stats.radius + 2;
     const atMapEdge = this.x <= r || this.y <= r || this.x >= WORLD.width - r || this.y >= WORLD.height - r;
-    this.moveAt(this.angleTo(target) + this.detour.offset(now, this, atMapEdge), speed);
+    const detour = this.detour.offset(now, this, atMapEdge);
+    this.moveAt(this.angleTo(target) + (detour !== 0 ? detour : extraAngle), speed);
   }
 
   protected get velocity(): Phaser.Math.Vector2 {
@@ -160,7 +187,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   protected moveAt(angle: number, speed: number, face = true): void {
-    this.scene.physics.velocityFromRotation(angle, speed, this.velocity);
+    this.scene.physics.velocityFromRotation(angle, speed * this.chillFactor, this.velocity);
     if (face) this.setRotation(angle);
   }
 

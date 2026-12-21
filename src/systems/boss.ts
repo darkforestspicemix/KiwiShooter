@@ -1,14 +1,14 @@
-import type { BossAttack } from '../config/balance';
+import { BOAR, type BoarAttack } from '../config/balance';
 
 export type BossPhase = 'roam' | 'windup' | 'act' | 'recover';
 
-export interface BossBrainConfig {
+export interface BossBrainConfig<A extends string> {
   roamMs: number;
-  windupMs: Record<BossAttack, number>;
-  actCapMs: Record<BossAttack, number>;
-  recoverMs: Record<BossAttack, number>;
-  chargeMinRange: number;
-  stompMaxRange: number;
+  windupMs: Record<A, number>;
+  actCapMs: Record<A, number>;
+  recoverMs: Record<A, number>;
+  /** The attack that calls in minions; it has its own cooldown. */
+  summonAttack: A;
   summonCooldownMs: number;
   enrageWindupMul: number;
   enrageRecoverMul: number;
@@ -16,46 +16,60 @@ export interface BossBrainConfig {
 
 export interface AttackContext {
   distance: number;
-  canSummon: boolean; // cooldown ready and not too many rats out
+  canSummon: boolean; // cooldown ready and not too many minions out
 }
 
-/**
- * Weighted pick of the next attack. Stomp only up close, charge prefers range,
- * summon when allowed; repeating the last attack is less likely.
- */
+export type AttackChooser<A extends string> = (ctx: AttackContext, last: A | null, rng: () => number) => A;
+
+/** Weighted random pick; the last attack is made less likely so bosses vary. */
+export function weightedPick<A extends string>(weights: Record<A, number>, last: A | null, rng: () => number, fallback: A): A {
+  const w = { ...weights };
+  if (last && w[last] !== undefined) w[last] *= 0.3;
+  const entries = Object.entries(w) as [A, number][];
+  const total = entries.reduce((s, [, v]) => s + v, 0);
+  let r = rng() * total;
+  for (const [attack, v] of entries) {
+    if (v <= 0) continue;
+    if (r < v) return attack;
+    r -= v;
+  }
+  return fallback;
+}
+
+/** The Wild Boar: stomp only up close, charge prefers range, summon when allowed. */
 export function chooseAttack(
   ctx: AttackContext,
-  last: BossAttack | null,
-  cfg: Pick<BossBrainConfig, 'chargeMinRange' | 'stompMaxRange'>,
+  last: BoarAttack | null,
+  cfg: { chargeMinRange: number; stompMaxRange: number },
   rng: () => number,
-): BossAttack {
-  const weights: Record<BossAttack, number> = {
-    stomp: ctx.distance <= cfg.stompMaxRange ? 3 : 0,
-    charge: ctx.distance >= cfg.chargeMinRange ? 3 : 1,
-    summon: ctx.canSummon ? 2 : 0,
-  };
-  if (last) weights[last] *= 0.3;
-  const entries = Object.entries(weights) as [BossAttack, number][];
-  const total = entries.reduce((s, [, w]) => s + w, 0);
-  let r = rng() * total;
-  for (const [attack, w] of entries) {
-    if (w <= 0) continue;
-    if (r < w) return attack;
-    r -= w;
-  }
-  return 'charge'; // always possible
+): BoarAttack {
+  return weightedPick<BoarAttack>(
+    {
+      stomp: ctx.distance <= cfg.stompMaxRange ? 3 : 0,
+      charge: ctx.distance >= cfg.chargeMinRange ? 3 : 1,
+      summon: ctx.canSummon ? 2 : 0,
+    },
+    last,
+    rng,
+    'charge',
+  );
 }
 
+export const boarChooser: AttackChooser<BoarAttack> = (ctx, last, rng) => chooseAttack(ctx, last, BOAR, rng);
+
 /** Time-driven attack cycle: roam → wind-up → act → recover → roam. Phaser-free, so it can be tested. */
-export class BossBrain {
+export class BossBrain<A extends string> {
   phase: BossPhase = 'roam';
-  attack: BossAttack | null = null;
+  attack: A | null = null;
   enraged = false;
   private until = 0;
-  private lastAttack: BossAttack | null = null;
+  private lastAttack: A | null = null;
   private summonReadyAt = 0;
 
-  constructor(private cfg: BossBrainConfig) {}
+  constructor(
+    private cfg: BossBrainConfig<A>,
+    private choose: AttackChooser<A>,
+  ) {}
 
   reset(now: number): void {
     this.phase = 'roam';
@@ -79,12 +93,12 @@ export class BossBrain {
     if (now < this.until) return null;
     switch (this.phase) {
       case 'roam': {
-        this.attack = chooseAttack(ctx, this.lastAttack, this.cfg, rng);
+        this.attack = this.choose(ctx, this.lastAttack, rng);
         const mul = this.enraged ? this.cfg.enrageWindupMul : 1;
         return this.enter('windup', now + this.cfg.windupMs[this.attack] * mul);
       }
       case 'windup':
-        if (this.attack === 'summon') this.summonReadyAt = now + this.cfg.summonCooldownMs;
+        if (this.attack === this.cfg.summonAttack) this.summonReadyAt = now + this.cfg.summonCooldownMs;
         return this.enter('act', now + this.cfg.actCapMs[this.attack!]);
       case 'act':
         return this.endAct(now);

@@ -28,6 +28,8 @@ export interface BulletWeaponStats extends BaseWeaponStats {
   pellets: number;
   spreadDeg: number; // total fan width (or random jitter for single shots)
   pierce?: number; // extra enemies each shot passes through (upgrade)
+  slowMul?: number; // hit enemies move at this fraction of their speed...
+  slowMs?: number; // ...for this long
   knockback: number; // push speed (px/s) given to an enemy on hit; 0 = none
   stunMs: number; // how long a knocked-back enemy stops chasing
 }
@@ -79,6 +81,22 @@ export const WEAPONS = {
     spreadDeg: 4,
     knockback: 0,
     stunMs: 0,
+  },
+  frostFlinger: {
+    kind: 'bullet',
+    name: 'Frost Flinger',
+    short: 'Frost',
+    texture: 'frost',
+    fireIntervalMs: 190,
+    bulletSpeed: 640,
+    rangePx: 520,
+    damage: 11,
+    pellets: 1,
+    spreadDeg: 4,
+    knockback: 0,
+    stunMs: 0,
+    slowMul: 0.6, // 40% slower...
+    slowMs: 1200, // ...for 1.2 s
   },
   kauriScatter: {
     kind: 'bullet',
@@ -154,7 +172,7 @@ export const OBSTACLES = {
   spawnClearRadius: 200, // keep the spawn point free
 };
 
-export type EnemyKind = 'rat' | 'cat' | 'possum' | 'dog' | 'boar';
+export type EnemyKind = 'rat' | 'cat' | 'possum' | 'dog' | 'boar' | 'stoat' | 'matriarch';
 
 export interface EnemyStats {
   kind: EnemyKind;
@@ -213,6 +231,28 @@ export const ENEMIES: Record<EnemyKind, EnemyStats> = {
     score: 50,
     knockbackTaken: 0.25,
   },
+  stoat: {
+    kind: 'stoat',
+    name: 'Stoat',
+    maxHealth: 25,
+    speed: 175, // fast, and weaves (see STOAT)
+    radius: 12,
+    contactDamage: 7,
+    contactIntervalMs: 650,
+    score: 15,
+    knockbackTaken: 1,
+  },
+  matriarch: {
+    kind: 'matriarch',
+    name: 'Stoat Matriarch',
+    maxHealth: 650, // times the wave's health multiplier: 1625 on wave 10
+    speed: 115, // between attacks; her lunges and tunnelling are much faster
+    radius: 24,
+    contactDamage: 10,
+    contactIntervalMs: 900,
+    score: 800,
+    knockbackTaken: 0,
+  },
   boar: {
     kind: 'boar',
     name: 'Wild Boar',
@@ -263,14 +303,15 @@ export const POSSUM = {
   shotDamage: 9,
 };
 
-export type BossAttack = 'charge' | 'stomp' | 'summon';
+export type BoarAttack = 'charge' | 'stomp' | 'summon';
 
 /** The Wild Boar, boss of every 5th wave. Every attack has a wind-up the player can read. */
 export const BOAR = {
   roamMs: 1300, // chases between attacks
-  windupMs: { charge: 800, stomp: 750, summon: 650 } satisfies Record<BossAttack, number>,
-  actCapMs: { charge: 2000, stomp: 120, summon: 120 } satisfies Record<BossAttack, number>,
-  recoverMs: { charge: 700, stomp: 600, summon: 500 } satisfies Record<BossAttack, number>,
+  windupMs: { charge: 800, stomp: 750, summon: 650 } satisfies Record<BoarAttack, number>,
+  actCapMs: { charge: 2000, stomp: 120, summon: 120 } satisfies Record<BoarAttack, number>,
+  recoverMs: { charge: 700, stomp: 600, summon: 500 } satisfies Record<BoarAttack, number>,
+  summonAttack: 'summon' as BoarAttack,
 
   chargeMinRange: 260, // prefers charging when the kiwi is at least this far
   chargeSpeed: 560,
@@ -297,6 +338,60 @@ export const BOAR = {
   dazeTaken: 0.35, // Kiwi Call daze is much shorter on the boss
 };
 
+/** Stoats run in a weave, so they are harder to hit at range. */
+export const STOAT = {
+  weaveAmplitude: 0.7, // radians either side of the direct heading
+  weavePeriodMs: 700,
+};
+
+export type MatriarchAttack = 'burrow' | 'lunge' | 'pack';
+
+/** The Stoat Matriarch, boss of the Winter Alps. */
+export const MATRIARCH = {
+  roamMs: 1300,
+  windupMs: { burrow: 500, lunge: 350, pack: 600 } satisfies Record<MatriarchAttack, number>,
+  actCapMs: { burrow: 4500, lunge: 3500, pack: 120 } satisfies Record<MatriarchAttack, number>,
+  recoverMs: { burrow: 700, lunge: 600, pack: 500 } satisfies Record<MatriarchAttack, number>,
+  summonAttack: 'pack' as MatriarchAttack,
+  summonCooldownMs: 8000,
+  enrageAt: 0.4,
+  enrageWindupMul: 0.7,
+  enrageRecoverMul: 0.7,
+  enrageSpeedMul: 1.25,
+
+  // Burrow: dives under the snow (can't be hit), a bump tunnels toward the kiwi, then it bursts out.
+  burrowSpeed: 260,
+  burrowMaxMs: 2400,
+  surfaceWarnMs: 550, // red ring before it erupts
+  surfaceRadius: 115,
+  surfaceDamage: 20,
+  surfaceDazeMs: 1200, // after bursting out she is dazed...
+  surfaceDazeDamageMul: 1.5, // ...and takes extra damage: the reward for dodging the eruption
+  // Lunge: three quick pounces in a row, each aimed at where the kiwi is.
+  lunges: 3,
+  lungeWindupMs: 260,
+  lungeSpeed: 640,
+  lungePx: 220,
+  lungeDamage: 16,
+  lungeMaxRange: 320,
+  // Pack: calls stoats.
+  packCount: 3,
+  enragePackCount: 5,
+  maxStoatsForPack: 6,
+  dazeTaken: 0.35,
+};
+
+/** Winter map features. */
+export const WINTER = {
+  icePatches: 7,
+  iceMinRadius: 90,
+  iceMaxRadius: 170,
+  iceGrip: 2.2, // how quickly velocity follows input on ice (per second); off ice it is instant
+  drifts: 14,
+  driftHealth: 40,
+  snowfall: true,
+};
+
 export interface EnemyMixEntry {
   kind: EnemyKind;
   fromWave: number;
@@ -306,12 +401,24 @@ export interface EnemyMixEntry {
 }
 
 /** Which predators each wave draws from. Rats arrive in packs; the others arrive alone. */
-export const ENEMY_MIX: EnemyMixEntry[] = [
+export const BUSH_MIX: EnemyMixEntry[] = [
   { kind: 'rat', fromWave: 1, weight: 10, weightPerWave: 0 },
   { kind: 'cat', fromWave: 2, weight: 3, weightPerWave: 0.6, hint: 'Cats crouch, then pounce. Sidestep!' },
   { kind: 'possum', fromWave: 3, weight: 3, weightPerWave: 0.5, hint: 'Possums throw from range. Use the trees as cover.' },
   { kind: 'dog', fromWave: 4, weight: 1.5, weightPerWave: 0.5, hint: 'Dogs charge in a line. Make them hit a tree!' },
 ];
+
+/** Winter Alps (waves 6-10): stoats join; everything else is already known. */
+export const WINTER_MIX: EnemyMixEntry[] = [
+  { kind: 'stoat', fromWave: 6, weight: 7, weightPerWave: 0.5, hint: 'Stoats weave as they run. Lead your shots, or let them come close.' },
+  { kind: 'rat', fromWave: 6, weight: 4, weightPerWave: 0 },
+  { kind: 'cat', fromWave: 6, weight: 3, weightPerWave: 0.3 },
+  { kind: 'possum', fromWave: 6, weight: 2.5, weightPerWave: 0.3 },
+  { kind: 'dog', fromWave: 7, weight: 1.5, weightPerWave: 0.4 },
+];
+
+/** Enemies that arrive in packs rather than alone. */
+export const PACK_KINDS: EnemyKind[] = ['rat', 'stoat'];
 
 export const SPAWNER = {
   minDistanceFromKiwi: 520, // spawn off-screen-ish

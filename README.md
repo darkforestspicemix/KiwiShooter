@@ -43,7 +43,10 @@ Each weapon keeps its own cooldown, so switching never resets it.
 | Cat | 2 | Stalks, crouches (**!**), then pounces where you were | Sidestep during the crouch |
 | Possum | 3 | Keeps its distance, strafes, throws pebbles | Use trees and logs as cover, then close in |
 | Dog | 4 | Tough, hard to push; charges in a straight line (**!**) | Get a tree between you: it hits the tree and is dazed |
-| **Wild Boar** (boss) | 5, 10, 15… | Charges, stomps (red circle), squeals for rats. Enraged below 40% health | Step out of the circle or dodge through it; make it charge into a tree to stun it and deal 1.5× damage |
+| Stoat | 6 (winter) | Fast, weaves on the way in, comes in packs | Lead your shots, or let them close in and use the Scatter |
+| **Wild Boar** (boss) | 5 | Charges, stomps (red circle), squeals for rats. Enraged below 40% health | Step out of the circle or dodge through it; make it charge into a tree to stun it and deal 1.5× damage |
+
+| **Stoat Matriarch** (boss) | 10 | Burrows under the snow (a bump tunnels toward you, a red ring shows where she bursts out), triple lunge, calls stoat packs. Enraged below 40% | Step out of the ring, then hit her while she's dazed after bursting out (1.5× damage). A Kiwi Call digs her out |
 
 Enemies that attack show **!** first, so every hit can be avoided.
 
@@ -63,7 +66,12 @@ Every 5 waves is a chapter: one map ending in a boss. After the boss, **choose 1
 | Mortar | Cluster Eggs (3 extra small blasts) · Quick Lob (−25% cooldown, ×2) |
 | Kiwi | Tough Kiwi (+20 max health, ×3) · Double Dash (2 dodge charges) · Loud Call (+25% Kiwi Call charge, ×2) |
 
-Right now there are 2 chapters: Native Bush (waves 1–5) and a placeholder, Deeper Bush (waves 6–10), until the Winter Alps arrive. `?play&chapter=2` starts at chapter 2.
+| Chapter | Waves | Map | Main weapon (slot 1) | Boss |
+|---|---|---|---|---|
+| 1 | 1–5 | **Native Bush**: trees and logs | Fern Flinger | Wild Boar |
+| 2 | 6–10 | **Winter Alps**: snow, **ice** (you slide), **snowdrifts** (cover that breaks when shot), falling snow | **Frost Flinger** (shots slow enemies 40% for 1.2 s) | **Stoat Matriarch** |
+
+`?play&chapter=2` starts at the Winter Alps.
 
 ## Collectibles
 
@@ -96,6 +104,7 @@ Predators come in waves. Each wave has more of them, arriving faster and in bigg
 | M8 Polish pass | ✅ |
 | M9 Collectibles | ✅ |
 | M10 Chapters, upgrade cards, portal, prize screen | ✅ |
+| M11 Winter Alps: ice, snowdrifts, stoats, Stoat Matriarch, Frost Flinger | ✅ |
 
 What's next, and the decisions behind it: [docs/ROADMAP.md](docs/ROADMAP.md).
 

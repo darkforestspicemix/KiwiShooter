@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOAR } from '../src/config/balance';
-import { BossBrain, chooseAttack } from '../src/systems/boss';
+import { BossBrain, boarChooser, chooseAttack, weightedPick } from '../src/systems/boss';
 import { createRng } from '../src/systems/rng';
 
 const cfg = BOAR;
@@ -35,7 +35,7 @@ describe('BossBrain', () => {
   const far = { distance: 500, canSummon: false };
 
   it('roams first, then winds up, acts and recovers with the configured timings', () => {
-    const b = new BossBrain(cfg);
+    const b = new BossBrain(cfg, boarChooser);
     b.reset(0);
     expect(b.update(cfg.roamMs - 1, far, Math.random)).toBeNull();
     expect(b.update(cfg.roamMs, far, Math.random)).toBe('windup');
@@ -49,7 +49,7 @@ describe('BossBrain', () => {
   });
 
   it('caps an attack that never ends by itself', () => {
-    const b = new BossBrain(cfg);
+    const b = new BossBrain(cfg, boarChooser);
     b.reset(0);
     b.update(cfg.roamMs, far, Math.random);
     const t = cfg.roamMs + cfg.windupMs.charge;
@@ -58,7 +58,7 @@ describe('BossBrain', () => {
   });
 
   it('winds up faster once enraged', () => {
-    const b = new BossBrain(cfg);
+    const b = new BossBrain(cfg, boarChooser);
     b.reset(0);
     b.enrage();
     b.update(cfg.roamMs, far, Math.random);
@@ -67,7 +67,7 @@ describe('BossBrain', () => {
   });
 
   it('does not summon in the first half-cooldown, and waits a full cooldown between summons', () => {
-    const b = new BossBrain(cfg);
+    const b = new BossBrain(cfg, boarChooser);
     b.reset(0);
     expect(b.summonReady(cfg.summonCooldownMs / 2 - 1)).toBe(false);
     expect(b.summonReady(cfg.summonCooldownMs / 2)).toBe(true);
@@ -82,12 +82,20 @@ describe('BossBrain', () => {
   });
 
   it('an interrupt cancels the attack into a recovery of the given length', () => {
-    const b = new BossBrain(cfg);
+    const b = new BossBrain(cfg, boarChooser);
     b.reset(0);
     b.update(cfg.roamMs, far, Math.random);
     b.interrupt(cfg.roamMs + 100, 2200);
     expect(b.phase).toBe('recover');
     expect(b.update(cfg.roamMs + 2299, far, Math.random)).toBeNull();
     expect(b.update(cfg.roamMs + 2300, far, Math.random)).toBe('roam');
+  });
+});
+
+describe('weightedPick', () => {
+  it('never picks a zero weight and falls back when everything is zero', () => {
+    const rng = createRng(5);
+    for (let i = 0; i < 500; i++) expect(weightedPick<'a' | 'b'>({ a: 1, b: 0 }, null, rng, 'b')).toBe('a');
+    expect(weightedPick<'a' | 'b'>({ a: 0, b: 0 }, null, rng, 'b')).toBe('b');
   });
 });

@@ -21,7 +21,8 @@ export class Hud {
   constructor(private scene: Phaser.Scene) {
     const fixed = <T extends Phaser.GameObjects.Text | Phaser.GameObjects.Graphics>(o: T) =>
       o.setScrollFactor(0).setDepth(100) as T;
-    const style = { fontFamily: FONT, fontSize: '16px', color: '#ffffff' };
+    // Dark outline so the HUD reads on any map, from dark bush to white snow.
+    const style = { fontFamily: FONT, fontSize: '16px', color: '#ffffff', stroke: '#0b1a08', strokeThickness: 4 };
     this.bar = fixed(scene.add.graphics());
     this.weaponText = fixed(scene.add.text(16, 44, '', style));
     this.scoreText = fixed(scene.add.text(0, 14, '', { ...style, fontSize: '20px' }).setOrigin(1, 0));
@@ -40,7 +41,7 @@ export class Hud {
     );
     this.hint = fixed(
       scene.add
-        .text(16, 0, 'WASD move · mouse aim · left click fire · 1/2/3 or wheel switch · Space dodge · E or right click Kiwi Call', { fontFamily: FONT, fontSize: '14px', color: '#cfe8b8' })
+        .text(16, 0, 'WASD move · mouse aim · left click fire · 1/2/3 or wheel switch · Space dodge · E or right click Kiwi Call', { fontFamily: FONT, fontSize: '14px', color: '#e4f5d6', stroke: '#0b1a08', strokeThickness: 4 })
         .setOrigin(0.5, 1),
     );
     this.bossBar = fixed(scene.add.graphics());

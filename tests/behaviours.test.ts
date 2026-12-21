@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENEMY_MIX, type LungeConfig } from '../src/config/balance';
+import { BUSH_MIX, type LungeConfig } from '../src/config/balance';
 import { Lunge, lungeDistance, mixWeights, newKindsInWave, pickEnemyKind, rangeIntent } from '../src/systems/behaviours';
 import { createRng } from '../src/systems/rng';
 
@@ -82,13 +82,13 @@ describe('rangeIntent', () => {
 describe('enemy mix', () => {
   it('only has rats in wave 1', () => {
     const rng = createRng(1);
-    for (let i = 0; i < 200; i++) expect(pickEnemyKind(1, rng, ENEMY_MIX)).toBe('rat');
+    for (let i = 0; i < 200; i++) expect(pickEnemyKind(1, rng, BUSH_MIX)).toBe('rat');
   });
 
   it('unlocks each predator at its wave and never before', () => {
-    for (const m of ENEMY_MIX) {
-      const before = mixWeights(m.fromWave - 1, ENEMY_MIX).find((w) => w.kind === m.kind)!;
-      const at = mixWeights(m.fromWave, ENEMY_MIX).find((w) => w.kind === m.kind)!;
+    for (const m of BUSH_MIX) {
+      const before = mixWeights(m.fromWave - 1, BUSH_MIX).find((w) => w.kind === m.kind)!;
+      const at = mixWeights(m.fromWave, BUSH_MIX).find((w) => w.kind === m.kind)!;
       expect(before.weight).toBe(0);
       expect(at.weight).toBeGreaterThan(0);
     }
@@ -97,12 +97,12 @@ describe('enemy mix', () => {
   it('picks roughly in proportion to the weights', () => {
     const rng = createRng(7);
     const wave = 6;
-    const weights = mixWeights(wave, ENEMY_MIX);
+    const weights = mixWeights(wave, BUSH_MIX);
     const total = weights.reduce((s, w) => s + w.weight, 0);
     const counts: Record<string, number> = {};
     const n = 20000;
     for (let i = 0; i < n; i++) {
-      const k = pickEnemyKind(wave, rng, ENEMY_MIX);
+      const k = pickEnemyKind(wave, rng, BUSH_MIX);
       counts[k] = (counts[k] ?? 0) + 1;
     }
     for (const w of weights) expect(counts[w.kind] / n).toBeCloseTo(w.weight / total, 1);
@@ -111,12 +111,12 @@ describe('enemy mix', () => {
   it('announces each new predator exactly once, with a hint', () => {
     const seen = new Set<string>();
     for (let w = 1; w <= 20; w++) {
-      for (const m of newKindsInWave(w, ENEMY_MIX)) {
+      for (const m of newKindsInWave(w, BUSH_MIX)) {
         expect(seen.has(m.kind)).toBe(false);
         seen.add(m.kind);
         if (m.kind !== 'rat') expect(m.hint).toBeTruthy();
       }
     }
-    expect(seen.size).toBe(ENEMY_MIX.length);
+    expect(seen.size).toBe(BUSH_MIX.length);
   });
 });

@@ -3,6 +3,7 @@ import { DODGE, FEEL, KIWI } from '../config/balance';
 import { Health } from '../systems/health';
 import { Dash, dashDirection } from '../systems/abilities';
 import { aimAngle, velocityFromKeys, type Vec2 } from '../systems/movement';
+import { slide } from '../systems/terrain';
 
 export interface KiwiControls {
   up: Phaser.Input.Keyboard.Key;
@@ -37,8 +38,11 @@ export class Kiwi extends Phaser.Physics.Arcade.Sprite {
     body.setCircle(KIWI.radius, 22 - KIWI.radius, 22 - KIWI.radius);
   }
 
-  /** Moves from keys (or the current dash) and turns to face the aim point (world coordinates). */
-  updateControl(aimX: number, aimY: number, now: number): void {
+  /**
+   * Moves from keys (or the current dash) and turns to face the aim point (world coordinates).
+   * `iceGrip` set: on ice, so velocity eases toward the keys instead of snapping (sliding).
+   */
+  updateControl(aimX: number, aimY: number, now: number, iceGrip: number | null = null, dtMs = 16): void {
     const v = velocityFromKeys(
       {
         up: this.controls.up.isDown,
@@ -58,6 +62,10 @@ export class Kiwi extends Phaser.Physics.Arcade.Sprite {
         this.nextGhostAt = now + DODGE.ghostEveryMs;
         this.leaveGhost();
       }
+    } else if (iceGrip !== null) {
+      const body = this.body as Phaser.Physics.Arcade.Body;
+      const s = slide(body.velocity, v, iceGrip, dtMs);
+      this.setVelocity(s.x, s.y);
     } else {
       this.setVelocity(v.x, v.y);
     }

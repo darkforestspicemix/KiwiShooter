@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
-import { CHAPTER_FLOW, ENEMY_MIX, KIWI, KIWI_CALL, OBSTACLES, PICKUPS, POWER_WEAPONS, WAVES, WEAPONS, WORLD, type PickupKind, type WeaponStats } from '../config/balance';
+import { CHAPTER_FLOW, KIWI, KIWI_CALL, WINTER, OBSTACLES, PICKUPS, POWER_WEAPONS, WAVES, WEAPONS, WORLD, type PickupKind, type WeaponStats } from '../config/balance';
 import { CHAPTERS, isLastChapter, type ChapterDef } from '../config/chapters';
+import { inEllipse, type Ellipse } from '../systems/terrain';
+import type { EnemyKind } from '../config/balance';
 import { isRunState, newRun, nextChapter, type RunState } from '../systems/run';
 import { drawCards, kiwiMods, upgradeMainWeapon, upgradeMortar, upgradeScatter, type UpgradeId } from '../systems/upgrades';
 import type { UpgradeSceneData } from './UpgradeScene';
@@ -10,7 +12,6 @@ import { PickupDirector, PowerSlot } from '../systems/pickups';
 import { pickSpawnPoint } from '../systems/spawnPoint';
 import { BoomerangWeapon, HomingWeapon } from '../weapons/PowerWeapons';
 import type { SpecialProjectile } from '../weapons/SpecialProjectiles';
-import type { Boar } from '../entities/Boar';
 import { Kiwi } from '../entities/Kiwi';
 import type { Enemy, EnemyHost } from '../entities/Enemy';
 import { newKindsInWave } from '../systems/behaviours';
@@ -36,9 +37,19 @@ import { sfx, type SfxName } from '../audio/sfx';
 const STRAGGLER_ARROWS = 3;
 /** Canopy fades while something is within this distance of a tree's centre. */
 const CANOPY_RADIUS = 44;
+/** Textures and mood per map. */
+const THEMES = {
+  bush: { ground: 'ground', tree: 'tree', log: 'log', logV: 'logV', background: '#12200f', snowfall: false },
+  winter: { ground: 'ground-snow', tree: 'tree-snow', log: 'log-snow', logV: 'logV-snow', background: '#c9d6e0', snowfall: true },
+} as const;
+
+/** What the scene needs from whichever boss is out. */
+type BossLike = Enemy & { enraged: boolean; onEnrage?: () => void };
+
 /** Firing sound per weapon, by its short name. */
 const FIRE_SOUND: Record<string, SfxName> = {
   Fern: 'fern',
+  Frost: 'fern',
   Scatter: 'scatter',
   Mortar: 'mortarLaunch',
   Hail: 'fern',
@@ -52,7 +63,8 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   private slot = 0;
   private slotBar!: SlotBar;
   private arrows!: OffscreenArrows;
-  private boss: Boar | null = null;
+  private boss: BossLike | null = null;
+  private ice: Ellipse[] = [];
   private callMeter!: ChargeMeter;
   private callWasFull = false;
   private bullets!: Phaser.Physics.Arcade.Group;
@@ -101,12 +113,16 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.over = false;
 
     this.physics.world.setBounds(0, 0, WORLD.width, WORLD.height);
-    this.add.tileSprite(0, 0, WORLD.width, WORLD.height, 'ground').setOrigin(0, 0);
+    const theme = THEMES[this.chapter.biome];
+    this.cameras.main.setBackgroundColor(theme.background);
+    this.add.tileSprite(0, 0, WORLD.width, WORLD.height, theme.ground).setOrigin(0, 0);
 
     const spawn = { x: WORLD.width / 2, y: WORLD.height / 2 };
     this.obstacles = this.physics.add.staticGroup();
     this.trees = [];
+    this.ice = [];
     this.placeObstacles(spawn, this.chapter.mapSeed);
+    if (this.chapter.biome === 'winter') this.placeWinter(spawn, this.chapter.mapSeed + 1);
 
     const kb = this.input.keyboard!;
     const mods = kiwiMods(KIWI.maxHealth, this.run.upgrades);
@@ -138,13 +154,14 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.enemyShots = this.physics.add.group({ classType: Bullet, maxSize: 60, runChildUpdate: false });
     this.enemies = this.physics.add.group({ runChildUpdate: false });
     this.spawner = new Spawner(this, this.enemies, this.obstacles, createRng(Date.now()), () => this.now);
+    this.spawner.mix = this.chapter.mix;
     this.waves = new WaveManager({
       spawnPack: (size, spec) => this.spawner.spawnPack(size, spec, this.kiwi),
       spawnBoss: (spec) => {
-        const boar = this.spawner.spawnBoss(spec, this.kiwi, this.chapter.boss);
-        if (!boar) return 0;
-        this.boss = boar;
-        boar.onEnrage = () => this.hud.announce('The boar is enraged!', 'Faster attacks. Keep moving!', 1600);
+        const boss = this.spawner.spawnBoss(spec, this.kiwi, this.chapter.boss) as BossLike | null;
+        if (!boss) return 0;
+        this.boss = boss;
+        boss.onEnrage = () => this.hud.announce(`The ${boss.stats.name} is enraged!`, 'Faster attacks. Keep moving!', 1600);
         return 1;
       },
       aliveCount: () => this.enemies.countActive(true),
@@ -153,11 +170,11 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.physics.add.collider(this.kiwi, this.obstacles);
     this.physics.add.collider(this.enemies, this.obstacles, (e) => (e as Enemy).onHitObstacle(this.now));
     this.physics.add.collider(this.enemies, this.enemies);
-    this.physics.add.collider(this.bullets, this.obstacles, (b) => (b as Bullet).kill());
+    this.physics.add.collider(this.bullets, this.obstacles, (b, o) => this.onShotHitsObstacle(b as Bullet, o as Phaser.Physics.Arcade.Image));
     this.physics.add.overlap(this.bullets, this.enemies, (b, e) => this.onBulletHitsEnemy(b as Bullet, e as Enemy));
     this.physics.add.overlap(this.specials, this.enemies, (p, e) => this.onSpecialHitsEnemy(p as SpecialProjectile, e as Enemy));
     this.physics.add.overlap(this.kiwi, this.enemies, (_k, e) => this.onEnemyTouchesKiwi(e as Enemy));
-    this.physics.add.collider(this.enemyShots, this.obstacles, (s) => (s as Bullet).kill());
+    this.physics.add.collider(this.enemyShots, this.obstacles, (b, o) => this.onShotHitsObstacle(b as Bullet, o as Phaser.Physics.Arcade.Image));
     this.physics.add.overlap(this.kiwi, this.enemyShots, (_k, s) => this.onShotHitsKiwi(s as Bullet));
 
     this.cameras.main.setBounds(0, 0, WORLD.width, WORLD.height);
@@ -201,7 +218,14 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.bindSystemKeys();
     this.waves.start(this.now, this.run.firstWave);
     if (this.run.chapter === 0) this.hud.announce('Defend the bush!', 'Rats incoming');
-    else this.hud.announce(this.chapter.name, this.chapter.subtitle, 2600);
+    else {
+      this.hud.announce(this.chapter.name, this.chapter.subtitle, 2600);
+      const prev = CHAPTERS[this.run.chapter - 1];
+      if (prev.mainWeapon !== this.chapter.mainWeapon) {
+        this.time.delayedCall(3200, () => this.hud.announce(`New main weapon: ${this.chapter.mainWeapon.name}`, this.chapter.mainWeaponHint, 2400));
+      }
+    }
+    if (theme.snowfall) this.startSnowfall();
     this.cameras.main.fadeIn(400);
   }
 
@@ -215,7 +239,8 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     const aim = pointer.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
     this.crosshair.setPosition(aim.x, aim.y);
 
-    this.kiwi.updateControl(aim.x, aim.y, time);
+    const onIce = this.ice.some((e) => inEllipse(this.kiwi, e));
+    this.kiwi.updateControl(aim.x, aim.y, time, onIce ? WINTER.iceGrip : null, delta);
 
     if (pointer.leftButtonDown()) {
       const muzzle = this.kiwi.muzzle();
@@ -377,7 +402,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     let best: Enemy | null = null;
     let bd = range;
     for (const e of this.enemies.getChildren() as Enemy[]) {
-      if (!e.active) continue;
+      if (!e.active || e.untargetable) continue;
       const d = Phaser.Math.Distance.Between(x, y, e.x, e.y);
       if (d < bd) {
         bd = d;
@@ -560,8 +585,9 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     if (this.over) return;
     sfx.play('boom');
     this.fx.blast(x, y, radius);
-    const active = (this.enemies.getChildren() as Enemy[]).filter((e) => e.active);
+    const active = (this.enemies.getChildren() as Enemy[]).filter((e) => e.active && !e.untargetable);
     for (const i of withinRadius(active, { x, y }, radius)) this.damageEnemy(active[i], damage);
+    this.damageDriftsNear(x, y, radius, damage);
   }
 
   /** Applies damage; damage actually dealt (not overkill) charges the Kiwi Call. */
@@ -587,10 +613,10 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   private onWaveEvent(ev: WaveEvent): void {
     if (ev.type === 'waveStarted') {
       const spec = this.waves.spec!;
-      const fresh = newKindsInWave(ev.wave, ENEMY_MIX).filter((m) => m.hint);
+      const fresh = newKindsInWave(ev.wave, this.chapter.mix).filter((m) => m.hint);
       sfx.play(spec.boss ? 'bossIntro' : 'waveStart');
       if (spec.boss)
-        this.hud.announce(`Wave ${ev.wave}: BOSS`, 'Wild Boar! Step out of the red circle. Make it charge into a tree!', 3000);
+        this.hud.announce(`Wave ${ev.wave}: BOSS`, this.chapter.bossHint, 3200);
       else if (fresh.length) this.hud.announce(`Wave ${ev.wave}: new predator!`, fresh.map((m) => m.hint).join('  '), 2600);
       else this.hud.announce(`Wave ${ev.wave}`, `${spec.count} predators`);
     } else {
@@ -607,9 +633,10 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   }
 
   private onBulletHitsEnemy(bullet: Bullet, enemy: Enemy): void {
-    if (!bullet.active || !enemy.active || bullet.hits.has(enemy)) return;
+    if (!bullet.active || !enemy.active || enemy.untargetable || bullet.hits.has(enemy)) return;
     bullet.hits.add(enemy);
-    const { damage, knockback, stunMs, rotation } = bullet;
+    const { damage, knockback, stunMs, rotation, slowMul, slowMs } = bullet;
+    if (slowMs > 0) enemy.chill(slowMul, slowMs, this.now);
     if (bullet.pierceLeft > 0) bullet.pierceLeft--; // Piercing Shot: keeps flying
     else bullet.kill();
     this.fx.hit(bullet.x, bullet.y);
@@ -618,14 +645,14 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   }
 
   private onSpecialHitsEnemy(proj: SpecialProjectile, enemy: Enemy): void {
-    if (!proj.active || !enemy.active || !proj.canHit(enemy)) return;
+    if (!proj.active || !enemy.active || enemy.untargetable || !proj.canHit(enemy)) return;
     this.fx.hit(proj.x, proj.y, 0xe8ffb0);
     this.damageEnemy(enemy, proj.damage);
     if (proj.onHit(enemy)) proj.destroy();
   }
 
   private onEnemyTouchesKiwi(enemy: Enemy): void {
-    if (this.over || !enemy.active) return;
+    if (this.over || !enemy.active || enemy.untargetable) return;
     const now = this.now;
     if (!enemy.contact.tryUse(now)) return;
     this.hurtKiwi(enemy.contactDamage);
@@ -649,16 +676,96 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     if (Phaser.Math.Distance.Between(x, y, this.kiwi.x, this.kiwi.y) <= radius + KIWI.radius) this.hurtKiwi(damage);
   }
 
-  /** EnemyHost: the boar squeals and rats come running. */
-  bossSummon(x: number, y: number, count: number): number {
+  /** EnemyHost: a boss calls in minions. */
+  bossSummon(x: number, y: number, count: number, kind: EnemyKind = 'rat'): number {
     if (this.over || !this.waves.spec) return 0;
     this.floatText(x, y - 50, 'SQUEAL!', '#ffd9c9', 22);
     sfx.play('squeal');
-    return this.spawner.spawnAround('rat', { x, y }, count, this.waves.spec);
+    return this.spawner.spawnAround(kind, { x, y }, count, this.waves.spec);
   }
 
-  ratsAlive(): number {
-    return (this.enemies.getChildren() as Enemy[]).filter((e) => e.active && e.kind === 'rat').length;
+  ratsAlive(kind: EnemyKind = 'rat'): number {
+    return (this.enemies.getChildren() as Enemy[]).filter((e) => e.active && e.kind === kind).length;
+  }
+
+  /** Shots stop at obstacles; snowdrifts take the damage and break. */
+  private onShotHitsObstacle(shot: Bullet, obstacle: Phaser.Physics.Arcade.Image): void {
+    const damage = shot.damage;
+    shot.kill();
+    if (obstacle.getData('hp') !== undefined) this.damageDrift(obstacle, damage);
+  }
+
+  private damageDriftsNear(x: number, y: number, radius: number, damage: number): void {
+    for (const o of [...this.obstacles.getChildren()] as Phaser.Physics.Arcade.Image[]) {
+      if (o.getData('hp') !== undefined && Phaser.Math.Distance.Between(x, y, o.x, o.y) <= radius + 30) this.damageDrift(o, damage);
+    }
+  }
+
+  private damageDrift(drift: Phaser.Physics.Arcade.Image, damage: number): void {
+    if (!drift.active) return;
+    const hp = (drift.getData('hp') as number) - damage;
+    drift.setData('hp', hp);
+    if (hp <= WINTER.driftHealth / 2 && drift.texture.key === 'drift') drift.setTexture('drift-cracked');
+    if (hp <= 0) {
+      this.fx.snowPuff(drift.x, drift.y);
+      sfx.play('hit');
+      drift.destroy();
+    }
+  }
+
+  /** Ice patches (you slide) and snowdrifts (cover that breaks). */
+  private placeWinter(spawn: { x: number; y: number }, seed: number): void {
+    const rng = createRng(seed);
+    const g = this.add.graphics().setDepth(1);
+    let tries = 0;
+    while (this.ice.length < WINTER.icePatches && tries++ < 200) {
+      const rx = WINTER.iceMinRadius + rng() * (WINTER.iceMaxRadius - WINTER.iceMinRadius);
+      const e: Ellipse = { x: 150 + rng() * (WORLD.width - 300), y: 150 + rng() * (WORLD.height - 300), rx, ry: rx * (0.5 + rng() * 0.3) };
+      if (Phaser.Math.Distance.Between(e.x, e.y, spawn.x, spawn.y) < 260 + rx) continue;
+      if (this.ice.some((o) => Phaser.Math.Distance.Between(o.x, o.y, e.x, e.y) < o.rx + e.rx)) continue;
+      this.ice.push(e);
+      g.fillStyle(0xbfe6ff, 0.7).fillEllipse(e.x, e.y, e.rx * 2, e.ry * 2);
+      g.lineStyle(2, 0xffffff, 0.8).strokeEllipse(e.x, e.y, e.rx * 2, e.ry * 2);
+      g.lineStyle(2, 0xffffff, 0.6).beginPath().moveTo(e.x - e.rx * 0.4, e.y - e.ry * 0.2).lineTo(e.x - e.rx * 0.1, e.y - e.ry * 0.45).strokePath();
+    }
+    let placed = 0;
+    tries = 0;
+    while (placed < WINTER.drifts && tries++ < 300) {
+      const x = 100 + rng() * (WORLD.width - 200);
+      const y = 100 + rng() * (WORLD.height - 200);
+      if (Phaser.Math.Distance.Between(x, y, spawn.x, spawn.y) < 220) continue;
+      if (!this.spawnerReadyClear(x, y)) continue;
+      const drift = this.obstacles.create(x, y, 'drift') as Phaser.Physics.Arcade.Image;
+      drift.setDepth(5).setData('hp', WINTER.driftHealth);
+      const body = drift.body as Phaser.Physics.Arcade.StaticBody;
+      body.setSize(60, 32);
+      body.reset();
+      placed++;
+    }
+  }
+
+  /** Obstacle clearance check usable before the spawner exists. */
+  private spawnerReadyClear(x: number, y: number): boolean {
+    return !this.obstacles.getChildren().some((o) => {
+      const b = (o as Phaser.Physics.Arcade.Image).body as Phaser.Physics.Arcade.StaticBody;
+      return x > b.x - 60 && x < b.right + 60 && y > b.y - 60 && y < b.bottom + 60;
+    });
+  }
+
+  private startSnowfall(): void {
+    const { width } = this.scale;
+    this.add
+      .particles(0, -10, 'spark', {
+        x: { min: 0, max: width },
+        speedY: { min: 30, max: 75 },
+        speedX: { min: -25, max: 15 },
+        lifespan: 12000,
+        scale: { min: 0.25, max: 0.7 },
+        alpha: { min: 0.5, max: 0.9 },
+        frequency: 70,
+      })
+      .setScrollFactor(0)
+      .setDepth(90);
   }
 
   /** EnemyHost: possums throw through this. */
@@ -693,7 +800,9 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         const y = margin + rng() * (WORLD.height - margin * 2);
         if (Phaser.Math.Distance.Between(x, y, spawn.x, spawn.y) < OBSTACLES.spawnClearRadius) continue;
         // Static bodies never rotate, so upright logs use their own texture instead of setAngle.
-        const texture = key === 'log' && rng() < 0.5 ? 'logV' : key;
+        const theme = THEMES[this.chapter.biome];
+        const upright = key === 'log' && rng() < 0.5;
+        const texture = key === 'tree' ? theme.tree : upright ? theme.logV : theme.log;
         const obj = this.obstacles.create(x, y, texture) as Phaser.Physics.Arcade.Image;
         obj.setDepth(key === 'tree' ? 20 : 5); // canopies draw over the kiwi
         if (key === 'tree') this.trees.push(obj);

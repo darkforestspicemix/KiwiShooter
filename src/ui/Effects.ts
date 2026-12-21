@@ -7,6 +7,8 @@ const FUR: Record<EnemyKind, number> = {
   possum: 0x6d5f55,
   dog: 0x8b5a2b,
   boar: 0x3d2a1c,
+  stoat: 0xc8a27a,
+  matriarch: 0x6b4630,
 };
 
 /** Particles, the hurt flash and scorch marks. Purely visual: nothing here affects gameplay. */
@@ -68,6 +70,13 @@ export class Effects {
     if (!scorch) return;
     const mark = this.scene.add.circle(x, y, radius * 0.55, 0x1b120a, 0.35).setDepth(2);
     this.scene.tweens.add({ targets: mark, alpha: 0, delay: 2500, duration: 1500, onComplete: () => mark.destroy() });
+  }
+
+  /** A snowdrift bursting. */
+  snowPuff(x: number, y: number): void {
+    this.dust.particleTint = 0xffffff;
+    this.dust.emitParticleAt(x, y, 22);
+    this.dust.particleTint = 0xb8a07a;
   }
 
   /** Red flash around the screen edge when the kiwi is hurt. */

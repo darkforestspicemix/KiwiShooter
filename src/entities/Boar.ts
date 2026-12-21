@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { BOAR, ENEMIES } from '../config/balance';
-import { BossBrain, type BossPhase } from '../systems/boss';
+import { BossBrain, boarChooser, type BossPhase } from '../systems/boss';
+import type { BoarAttack } from '../config/balance';
 import { Enemy, type Target } from './Enemy';
 
 /**
@@ -9,7 +10,7 @@ import { Enemy, type Target } from './Enemy';
  * Below 40% health it enrages: faster, quicker attacks, more rats.
  */
 export class Boar extends Enemy {
-  private brain = new BossBrain(BOAR);
+  private brain = new BossBrain<BoarAttack>(BOAR, boarChooser);
   private chargeAngle = 0;
   private chargeFrom = { x: 0, y: 0 };
   private chargeGoalPx = 0;

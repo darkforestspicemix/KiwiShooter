@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
-import { ENEMY_MIX, SPAWNER, WORLD, type EnemyKind } from '../config/balance';
+import { BUSH_MIX, PACK_KINDS, SPAWNER, WORLD, type EnemyKind, type EnemyMixEntry } from '../config/balance';
 import type { Enemy } from '../entities/Enemy';
 import { Rat } from '../entities/Rat';
 import { Cat } from '../entities/Cat';
 import { Possum } from '../entities/Possum';
 import { Dog } from '../entities/Dog';
 import { Boar } from '../entities/Boar';
+import { Stoat } from '../entities/Stoat';
+import { Matriarch } from '../entities/Matriarch';
 import type { Vec2 } from './movement';
 import { pickSpawnPoint } from './spawnPoint';
 import { pickEnemyKind } from './behaviours';
@@ -17,11 +19,15 @@ const FACTORIES: Record<EnemyKind, (scene: Phaser.Scene) => Enemy> = {
   possum: (s) => new Possum(s),
   dog: (s) => new Dog(s),
   boar: (s) => new Boar(s),
+  stoat: (s) => new Stoat(s),
+  matriarch: (s) => new Matriarch(s),
 };
 
 /** Places enemies away from the kiwi and clear of obstacles, reusing pooled ones per kind. */
 export class Spawner {
-  private pools: Record<EnemyKind, Enemy[]> = { rat: [], cat: [], possum: [], dog: [], boar: [] };
+  private pools: Record<EnemyKind, Enemy[]> = { rat: [], cat: [], possum: [], dog: [], boar: [], stoat: [], matriarch: [] };
+  /** Which predators the current chapter draws from. */
+  mix: EnemyMixEntry[] = BUSH_MIX;
 
   constructor(
     private scene: Phaser.Scene,
@@ -36,8 +42,8 @@ export class Spawner {
    * Returns how many enemies were placed.
    */
   spawnPack(size: number, spec: WaveSpec, kiwi: Vec2): number {
-    const kind = pickEnemyKind(spec.wave, this.rng, ENEMY_MIX);
-    const count = kind === 'rat' ? size : 1;
+    const kind = pickEnemyKind(spec.wave, this.rng, this.mix);
+    const count = PACK_KINDS.includes(kind) ? size : 1;
     const centre = pickSpawnPoint(
       this.rng,
       { width: WORLD.width, height: WORLD.height, margin: 40 },
@@ -58,7 +64,7 @@ export class Spawner {
   }
 
   /** Places the wave's boss well away from the kiwi, with extra room around it. Returns it, or null to retry. */
-  spawnBoss(spec: WaveSpec, kiwi: Vec2, kind: EnemyKind = 'boar'): Boar | null {
+  spawnBoss(spec: WaveSpec, kiwi: Vec2, kind: EnemyKind = 'boar'): Enemy | null {
     const p = pickSpawnPoint(
       this.rng,
       { width: WORLD.width, height: WORLD.height, margin: 80 },
@@ -67,9 +73,9 @@ export class Spawner {
       (pt) => this.isClear(pt.x, pt.y, 40),
     );
     if (!p) return null;
-    const boar = this.obtain(kind) as Boar;
-    boar.spawn(p.x, p.y, spec.healthMul, 1, this.clock());
-    return boar;
+    const boss = this.obtain(kind);
+    boss.spawn(p.x, p.y, spec.healthMul, 1, this.clock());
+    return boss;
   }
 
   /** Spawns `count` of `kind` in a ring around a point (boss summons). Returns how many were placed. */

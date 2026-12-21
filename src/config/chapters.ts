@@ -1,4 +1,6 @@
-import { WAVES, WEAPONS, type BulletWeaponStats, type EnemyKind } from './balance';
+import { BUSH_MIX, WAVES, WEAPONS, WINTER_MIX, type BulletWeaponStats, type EnemyKind, type EnemyMixEntry } from './balance';
+
+export type Biome = 'bush' | 'winter';
 
 /** One map: five waves ending in a boss. Data only; the game scene reads it. */
 export interface ChapterDef {
@@ -9,6 +11,12 @@ export interface ChapterDef {
   /** Slot-1 weapon on this map. Main-weapon upgrades carry over to it. */
   mainWeapon: BulletWeaponStats;
   boss: EnemyKind;
+  biome: Biome;
+  mix: EnemyMixEntry[];
+  /** Shown under "BOSS" when the boss wave starts. */
+  bossHint: string;
+  /** Shown when this chapter brings a new slot-1 weapon. */
+  mainWeaponHint: string;
 }
 
 export const CHAPTERS: ChapterDef[] = [
@@ -19,16 +27,22 @@ export const CHAPTERS: ChapterDef[] = [
     mapSeed: 2026,
     mainWeapon: WEAPONS.fernFlinger,
     boss: 'boar',
+    biome: 'bush',
+    mix: BUSH_MIX,
+    bossHint: 'Wild Boar! Step out of the red circle. Make it charge into a tree!',
+    mainWeaponHint: 'Fast single shots',
   },
   {
-    // Placeholder so the whole flow (portal, carried state, prize screen) can be played now.
-    // M11 replaces it with the Winter Alps: snow map, stoats, Stoat Matriarch, Frost Flinger.
-    id: 'bush-deep',
-    name: 'Deeper Bush',
-    subtitle: 'Waves 6–10 · the Winter Alps are coming soon',
+    id: 'winter',
+    name: 'Winter Alps',
+    subtitle: 'Waves 6–10 · ice, snowdrifts and stoats',
     mapSeed: 7331,
-    mainWeapon: WEAPONS.fernFlinger,
-    boss: 'boar',
+    mainWeapon: WEAPONS.frostFlinger,
+    boss: 'matriarch',
+    biome: 'winter',
+    mix: WINTER_MIX,
+    bossHint: 'Stoat Matriarch! Watch the snow bump, step out of the red ring, then hit her while she is dazed.',
+    mainWeaponHint: 'Shots slow enemies down',
   },
 ];
 

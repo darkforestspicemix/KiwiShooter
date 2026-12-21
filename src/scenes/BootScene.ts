@@ -225,6 +225,76 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0xffd23f).fillRect(30, 42, 4, 6).fillRect(42, 42, 4, 6);
     g.generateTexture('trophy', 80, 70);
 
+    // --- Winter Alps ---
+    g.clear();
+    g.fillStyle(0xe6eef5).fillRect(0, 0, 64, 64);
+    g.fillStyle(0xd3e0ea);
+    for (const [x, y] of [[10, 12], [44, 8], [24, 36], [54, 46], [8, 54], [38, 58]]) g.fillCircle(x, y, 4);
+    g.fillStyle(0xffffff);
+    for (const [x, y] of [[30, 14], [50, 28], [16, 44]]) g.fillCircle(x, y, 1.5);
+    g.generateTexture('ground-snow', 64, 64);
+
+    g.clear(); // snowy pine from above
+    g.fillStyle(0x1e4a35).fillCircle(40, 40, 36);
+    g.fillStyle(0x2a5e45).fillCircle(40, 40, 26);
+    g.fillStyle(0x3a7458).fillCircle(40, 40, 15);
+    g.fillStyle(0xf4f8fb, 0.9).fillCircle(30, 28, 9).fillCircle(52, 36, 7).fillCircle(38, 54, 8).fillCircle(40, 40, 5);
+    g.generateTexture('tree-snow', 80, 80);
+
+    g.clear();
+    g.fillStyle(0x5a3a1e).fillRoundedRect(0, 0, 140, 36, 14);
+    g.fillStyle(0xf4f8fb).fillRoundedRect(4, 2, 132, 12, 6);
+    g.fillStyle(0xa77b4a).fillCircle(128, 18, 12);
+    g.fillStyle(0x7b5530).fillCircle(128, 18, 6);
+    g.generateTexture('log-snow', 140, 36);
+    g.clear();
+    g.fillStyle(0x5a3a1e).fillRoundedRect(0, 0, 36, 140, 14);
+    g.fillStyle(0xf4f8fb).fillRoundedRect(2, 4, 12, 124, 6);
+    g.fillStyle(0xa77b4a).fillCircle(18, 128, 12);
+    g.fillStyle(0x7b5530).fillCircle(18, 128, 6);
+    g.generateTexture('logV-snow', 36, 140);
+
+    g.clear(); // snowdrift, whole and cracked
+    g.fillStyle(0xc9d8e4).fillEllipse(36, 26, 70, 40);
+    g.fillStyle(0xffffff).fillEllipse(32, 22, 58, 28);
+    g.generateTexture('drift', 72, 48);
+    g.clear();
+    g.fillStyle(0xc9d8e4).fillEllipse(36, 26, 70, 40);
+    g.fillStyle(0xf2f6f9).fillEllipse(32, 22, 58, 28);
+    g.lineStyle(2, 0x9fb3c4).beginPath().moveTo(18, 14).lineTo(30, 26).lineTo(26, 36).moveTo(44, 10).lineTo(40, 24).lineTo(52, 32).strokePath();
+    g.generateTexture('drift-cracked', 72, 48);
+
+    g.clear(); // stoat (faces right): brown back, cream belly, black tail tip
+    g.lineStyle(4, 0x8a5a3a).beginPath().moveTo(2, 12).lineTo(12, 12).strokePath();
+    g.fillStyle(0x111111).fillCircle(3, 12, 3);
+    g.fillStyle(0x8a5a3a).fillEllipse(22, 12, 28, 12);
+    g.fillStyle(0xf2e6cf).fillEllipse(24, 15, 20, 5);
+    g.fillStyle(0x9c6a45).fillEllipse(37, 12, 12, 10);
+    g.fillStyle(0x000000).fillCircle(40, 9, 1.4).fillCircle(40, 15, 1.4).fillCircle(43, 12, 1.6);
+    g.generateTexture('stoat', 46, 24);
+
+    g.clear(); // Stoat Matriarch: big, darker, white ruff
+    g.lineStyle(7, 0x5a3a24).beginPath().moveTo(2, 24).lineTo(18, 24).strokePath();
+    g.fillStyle(0x111111).fillCircle(4, 24, 5);
+    g.fillStyle(0x6b4630).fillEllipse(38, 24, 52, 30);
+    g.fillStyle(0xf2e6cf).fillEllipse(52, 24, 14, 26);
+    g.fillStyle(0x7c5238).fillEllipse(64, 24, 22, 20);
+    g.fillStyle(0xd04a2a).fillCircle(68, 18, 2.4).fillCircle(68, 30, 2.4);
+    g.fillStyle(0x000000).fillCircle(74, 24, 2.4);
+    g.fillStyle(0x6b4630).fillCircle(60, 12, 4).fillCircle(60, 36, 4);
+    g.generateTexture('matriarch', 78, 48);
+
+    g.clear(); // moving bump in the snow while she tunnels
+    g.fillStyle(0xb8c9d6).fillEllipse(30, 20, 56, 32);
+    g.fillStyle(0xffffff).fillEllipse(26, 16, 40, 20);
+    g.fillStyle(0x9fb3c4).fillCircle(12, 26, 4).fillCircle(46, 28, 3).fillCircle(30, 32, 3);
+    g.generateTexture('snow-bump', 60, 40);
+
+    g.clear(); // frost shard
+    g.fillStyle(0xbfe9ff).fillTriangle(0, 4, 16, 0, 16, 8);
+    g.fillStyle(0xffffff).fillTriangle(6, 4, 16, 2, 16, 6);
+    g.generateTexture('frost', 16, 8);
+
     // Small soft dot for particles.
     g.clear();
     g.fillStyle(0xffffff).fillCircle(4, 4, 4);

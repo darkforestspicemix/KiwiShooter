@@ -41,7 +41,7 @@ export abstract class LungingEnemy extends Enemy {
     // A good Scatter blast cancels a wind-up or lunge.
     if (this.lunge.state === 'windup' || this.lunge.state === 'lunge') this.lunge.interrupt(now);
     this.setScale(1);
-    this.showAlert(false);
+    this.showAlert(false); // no-op while dazed: the stars stay
   }
 
   protected think(target: Target, now: number): void {
@@ -49,7 +49,7 @@ export abstract class LungingEnemy extends Enemy {
     if (changed) this.enterState(changed, target);
     switch (this.lunge.state) {
       case 'chase':
-        this.moveAt(this.angleTo(target), this.speed);
+        this.chaseToward(target, this.speed, now);
         break;
       case 'windup':
         this.halt();

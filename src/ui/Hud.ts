@@ -37,9 +37,11 @@ export class Hud {
     );
     this.hint = fixed(
       scene.add
-        .text(16, 0, 'WASD move · mouse aim · hold left click to fire · 1/2/3 or wheel to switch', { fontFamily: FONT, fontSize: '14px', color: '#cfe8b8' })
-        .setOrigin(0, 1),
+        .text(16, 0, 'WASD move · mouse aim · left click fire · 1/2/3 or wheel switch · Space dodge · E or right click Kiwi Call', { fontFamily: FONT, fontSize: '14px', color: '#cfe8b8' })
+        .setOrigin(0.5, 1),
     );
+    // Controls hint: visible at the start of a run, then gets out of the way.
+    scene.tweens.add({ targets: this.hint, alpha: 0, delay: 15000, duration: 1500 });
   }
 
   update(kiwi: Kiwi, weapon: Weapon, waves: WaveManager, score: number, now: number): void {
@@ -60,7 +62,7 @@ export class Hud {
 
     this.banner.setPosition(width / 2, height / 2 - 120);
     this.subBanner.setPosition(width / 2, height / 2 - 75);
-    this.hint.setY(height - 12);
+    this.hint.setPosition(width / 2, height - 72); // just above the slot bar
   }
 
   /** Big centred message that fades out. */

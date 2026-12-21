@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ENEMY_MIX, LOADOUT, OBSTACLES, WAVES, WORLD } from '../config/balance';
+import { ENEMY_MIX, KIWI_CALL, LOADOUT, OBSTACLES, WAVES, WORLD } from '../config/balance';
 import { Kiwi } from '../entities/Kiwi';
 import type { Enemy, EnemyHost } from '../entities/Enemy';
 import { newKindsInWave } from '../systems/behaviours';
@@ -7,7 +7,9 @@ import { Bullet } from '../weapons/Bullet';
 import type { Weapon } from '../weapons/Weapon';
 import { BulletWeapon } from '../weapons/BulletWeapon';
 import { MortarWeapon } from '../weapons/MortarWeapon';
-import { WeaponBar } from '../ui/WeaponBar';
+import { SlotBar } from '../ui/SlotBar';
+import { OffscreenArrows } from '../ui/OffscreenArrows';
+import { ChargeMeter } from '../systems/abilities';
 import { cycleSlot, withinRadius } from '../systems/aiming';
 import { Hud } from '../ui/Hud';
 import { createRng } from '../systems/rng';
@@ -18,12 +20,17 @@ import { recordBest } from '../systems/bestScore';
 import type { GameOverData } from './GameOverScene';
 
 const MAP_SEED = 2026;
+/** Show edge arrows to enemies once this few are left in a wave. */
+const STRAGGLER_ARROWS = 3;
 
 export class GameScene extends Phaser.Scene implements EnemyHost {
   private kiwi!: Kiwi;
   private weapons!: Weapon[];
   private slot = 0;
-  private weaponBar!: WeaponBar;
+  private slotBar!: SlotBar;
+  private arrows!: OffscreenArrows;
+  private callMeter!: ChargeMeter;
+  private callWasFull = false;
   private bullets!: Phaser.Physics.Arcade.Group;
   private enemyShots!: Phaser.Physics.Arcade.Group;
   private enemies!: Phaser.Physics.Arcade.Group;
@@ -93,8 +100,20 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.input.mouse?.disableContextMenu();
 
     this.hud = new Hud(this);
-    this.weaponBar = new WeaponBar(this, this.weapons);
+    this.callMeter = new ChargeMeter(KIWI_CALL.maxCharge);
+    this.callWasFull = false;
+    this.slotBar = new SlotBar(this, [
+      ...this.weapons.map((w, i) => ({
+        label: `${i + 1}  ${w.stats.short}`,
+        progress: (now: number) => w.cooldown.progress(now),
+        isActive: () => this.slot === i,
+      })),
+      { label: 'Space  Dodge', progress: (now: number) => this.kiwi.dash.cooldown.progress(now), gapBefore: 24 },
+      { label: 'E  Kiwi Call', progress: () => this.callMeter.fraction, readyColor: 0xffd23f },
+    ]);
+    this.arrows = new OffscreenArrows(this, STRAGGLER_ARROWS);
     this.bindWeaponKeys();
+    this.bindAbilityKeys();
     this.waves.start(this.time.now);
     this.hud.announce('Defend the bush!', 'Rats incoming');
   }
@@ -120,7 +139,15 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     }
 
     this.hud.update(this.kiwi, this.weapon, this.waves, this.score, time);
-    this.weaponBar.update(this.slot, time);
+    this.slotBar.update(time);
+    // Point at the last few enemies of a wave, so nobody hunts for a straggler.
+    const stragglers =
+      this.waves.state === 'active' && this.waves.remaining <= STRAGGLER_ARROWS
+        ? (this.enemies.getChildren() as Enemy[]).filter((e) => e.active)
+        : [];
+    this.arrows.update(stragglers, time);
+    if (this.callMeter.isFull && !this.callWasFull) this.floatText(this.kiwi.x, this.kiwi.y - 40, 'Kiwi Call ready!', '#ffd23f');
+    this.callWasFull = this.callMeter.isFull;
   }
 
   private get weapon(): Weapon {
@@ -136,6 +163,58 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     });
   }
 
+  private bindAbilityKeys(): void {
+    const kb = this.input.keyboard!;
+    kb.on('keydown-SPACE', () => !this.over && this.kiwi.tryDodge(this.time.now));
+    kb.on('keydown-E', () => this.useKiwiCall());
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => p.rightButtonDown() && this.useKiwiCall());
+  }
+
+  /** Shockwave: damages, shoves and dazes everything nearby, and clears incoming pebbles. */
+  private useKiwiCall(): void {
+    if (this.over || !this.callMeter.consume()) return;
+    const now = this.time.now;
+    const { x, y } = this.kiwi;
+    const { radius, damage, knockback, minKnockbackTaken, stunMs, invulnerableMs } = KIWI_CALL;
+
+    this.kiwi.grantInvulnerability(invulnerableMs, now);
+    const active = (this.enemies.getChildren() as Enemy[]).filter((e) => e.active);
+    for (const i of withinRadius(active, { x, y }, radius)) {
+      const e = active[i];
+      this.damageEnemy(e, damage, false);
+      if (!e.active) continue;
+      e.knock(Phaser.Math.Angle.Between(x, y, e.x, e.y), knockback, 0, now, minKnockbackTaken);
+      e.daze(stunMs, now);
+    }
+    for (const shot of this.enemyShots.getChildren() as Bullet[]) {
+      if (shot.active && Phaser.Math.Distance.Between(x, y, shot.x, shot.y) <= radius) shot.kill();
+    }
+
+    // Visuals: two rings and a shout.
+    for (const [delay, color] of [[0, 0xffd23f], [90, 0xffffff]] as const) {
+      const ring = this.add.circle(x, y, 20).setStrokeStyle(6, color, 0.9).setDepth(30);
+      this.tweens.add({
+        targets: ring,
+        radius,
+        alpha: 0,
+        delay,
+        duration: 380,
+        ease: 'Cubic.Out',
+        onComplete: () => ring.destroy(),
+      });
+    }
+    this.cameras.main.shake(180, 0.01);
+    this.floatText(x, y - 40, 'KIWI CALL!', '#ffd23f', 26);
+  }
+
+  private floatText(x: number, y: number, text: string, color: string, size = 18): void {
+    const t = this.add
+      .text(x, y, text, { fontFamily: 'sans-serif', fontSize: `${size}px`, color, stroke: '#0b1a08', strokeThickness: 4 })
+      .setOrigin(0.5)
+      .setDepth(60);
+    this.tweens.add({ targets: t, y: y - 40, alpha: 0, duration: 1100, ease: 'Cubic.Out', onComplete: () => t.destroy() });
+  }
+
   /** Mortar landing: damage every active enemy in the blast. */
   private onBlast(x: number, y: number, radius: number, damage: number): void {
     if (this.over) return;
@@ -143,8 +222,10 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     for (const i of withinRadius(active, { x, y }, radius)) this.damageEnemy(active[i], damage);
   }
 
-  private damageEnemy(enemy: Enemy, damage: number): void {
+  /** Applies damage; damage actually dealt (not overkill) charges the Kiwi Call. */
+  private damageEnemy(enemy: Enemy, damage: number, charges = true): void {
     if (!enemy.active) return;
+    if (charges) this.callMeter.add(Math.min(damage, enemy.health.current) * KIWI_CALL.chargePerDamage);
     if (enemy.takeHit(damage, this.time.now)) {
       this.kills++;
       this.score += enemy.stats.score;
@@ -216,14 +297,17 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         const x = margin + rng() * (WORLD.width - margin * 2);
         const y = margin + rng() * (WORLD.height - margin * 2);
         if (Phaser.Math.Distance.Between(x, y, spawn.x, spawn.y) < OBSTACLES.spawnClearRadius) continue;
-        const obj = this.obstacles.create(x, y, key) as Phaser.Physics.Arcade.Image;
-        if (key === 'log') obj.setAngle(rng() < 0.5 ? 0 : 90);
+        // Static bodies never rotate, so upright logs use their own texture instead of setAngle.
+        const texture = key === 'log' && rng() < 0.5 ? 'logV' : key;
+        const obj = this.obstacles.create(x, y, texture) as Phaser.Physics.Arcade.Image;
         obj.setDepth(key === 'tree' ? 20 : 5); // canopies draw over the kiwi
         const body = obj.body as Phaser.Physics.Arcade.StaticBody;
         if (key === 'tree') {
-          // Only the trunk area blocks, not the whole canopy.
+          // Only the trunk blocks, not the whole canopy. reset() applies the offset to the position;
+          // setCircle alone leaves the circle in the top-left corner of the sprite.
           const r = 40 * bodyScale;
           body.setCircle(r, 40 - r, 40 - r);
+          body.reset();
         } else {
           obj.refreshBody();
         }

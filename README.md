@@ -19,6 +19,8 @@ npm run build    # production build into dist/
 - **Mouse**: aim
 - **Hold left click**: fire
 - **1 / 2 / 3** or **mouse wheel**: switch weapon
+- **Space**: dodge (short dash; can't be hurt during it)
+- **E** or **right click**: Kiwi Call, once its meter is full
 - **R or click** on the game-over screen: restart
 
 ## Weapons
@@ -42,6 +44,13 @@ Each weapon keeps its own cooldown, so switching never resets it.
 
 Enemies that attack show **!** first, so every hit can be avoided.
 
+## Abilities
+
+- **Dodge (Space):** dashes 140 px where you're moving, or toward the crosshair if standing still. You can't be hurt during the dash. 1.1 s cooldown.
+- **Kiwi Call (E / right click):** the meter fills as you deal damage. When full, a shockwave hits everything within 280 px for 25 damage, shoves it away, dazes it for 1.3 s and clears incoming pebbles.
+
+When 3 or fewer predators are left in a wave, arrows at the screen edge point to the ones off-screen.
+
 ## How it plays
 
 Predators come in waves. Each wave has more of them, arriving faster and in bigger packs; every 3 waves they get tougher. Clearing a wave gives a score bonus and some health back. Your best score is saved in the browser.
@@ -56,7 +65,7 @@ Predators come in waves. Each wave has more of them, arriving faster and in bigg
 | M3 Waves, score, HUD | ✅ |
 | M4 Kauri Scatter + Moa Egg Mortar, weapon switching | ✅ |
 | M5 Cat, Possum, Dog | ✅ |
-| M6 Kiwi Call special + dodge | ⏳ |
+| M6 Kiwi Call special + dodge | ✅ |
 | M7 Wild Boar boss | ⏳ |
 | M8 Polish pass | ⏳ |
 

@@ -76,6 +76,20 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0x000000).fillRect(9, 5, 2, 7).fillRect(9, 14, 2, 2);
     g.generateTexture('alert', 20, 18);
 
+    // Off-screen enemy arrow (points right).
+    g.clear();
+    g.fillStyle(0x000000, 0.5).fillTriangle(2, 2, 26, 13, 2, 24);
+    g.fillStyle(0xff6b4a).fillTriangle(4, 5, 22, 13, 4, 21);
+    g.generateTexture('arrow', 28, 26);
+
+    // Dazed stars.
+    g.clear();
+    g.fillStyle(0xffe27a);
+    for (const [x, y] of [[5, 9], [15, 3], [25, 9]]) g.fillCircle(x, y, 3.2);
+    g.fillStyle(0xfff6c8);
+    for (const [x, y] of [[5, 9], [15, 3], [25, 9]]) g.fillCircle(x, y, 1.4);
+    g.generateTexture('dizzy', 30, 13);
+
     // Kauri seed pellet (scatter).
     g.clear();
     g.fillStyle(0xc89a58).fillCircle(5, 5, 5);
@@ -102,6 +116,14 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0xa77b4a).fillCircle(128, 18, 12);
     g.fillStyle(0x7b5530).fillCircle(128, 18, 6);
     g.generateTexture('log', 140, 36);
+
+    // Upright log: its own texture, because static physics bodies don't rotate with the sprite.
+    g.clear();
+    g.fillStyle(0x5a3a1e).fillRoundedRect(0, 0, 36, 140, 14);
+    g.fillStyle(0x7b5530).fillRoundedRect(20, 6, 10, 128, 5);
+    g.fillStyle(0xa77b4a).fillCircle(18, 128, 12);
+    g.fillStyle(0x7b5530).fillCircle(18, 128, 6);
+    g.generateTexture('logV', 36, 140);
 
     // Ground tile with some fern speckles.
     g.clear();

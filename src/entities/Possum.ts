@@ -56,7 +56,7 @@ export class Possum extends Enemy {
 
     switch (rangeIntent(dist, POSSUM.minRange, POSSUM.maxRange)) {
       case 'approach':
-        this.moveAt(angle, this.speed);
+        this.chaseToward(target, this.speed, now);
         break;
       case 'retreat':
         this.moveAt(angle + Math.PI, this.speed * 0.9, false);

@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
-import { FEEL, KIWI } from '../config/balance';
+import { DODGE, FEEL, KIWI } from '../config/balance';
 import { Health } from '../systems/health';
-import { aimAngle, velocityFromKeys } from '../systems/movement';
+import { Dash, dashDirection } from '../systems/abilities';
+import { aimAngle, velocityFromKeys, type Vec2 } from '../systems/movement';
 
 export interface KiwiControls {
   up: Phaser.Input.Keyboard.Key;
@@ -12,7 +13,10 @@ export interface KiwiControls {
 
 export class Kiwi extends Phaser.Physics.Arcade.Sprite {
   readonly health = new Health(KIWI.maxHealth);
+  readonly dash = new Dash(DODGE.distancePx, DODGE.maxDurationMs, DODGE.cooldownMs);
   private invulnerableUntil = 0;
+  private moveDir: Vec2 = { x: 0, y: 0 };
+  private nextGhostAt = 0;
 
   constructor(scene: Phaser.Scene, x: number, y: number, private controls: KiwiControls) {
     super(scene, x, y, 'kiwi');
@@ -24,7 +28,7 @@ export class Kiwi extends Phaser.Physics.Arcade.Sprite {
     body.setCircle(KIWI.radius, 22 - KIWI.radius, 22 - KIWI.radius);
   }
 
-  /** Moves from keys and turns to face the aim point (world coordinates). */
+  /** Moves from keys (or the current dash) and turns to face the aim point (world coordinates). */
   updateControl(aimX: number, aimY: number, now: number): void {
     const v = velocityFromKeys(
       {
@@ -35,20 +39,45 @@ export class Kiwi extends Phaser.Physics.Arcade.Sprite {
       },
       KIWI.speed,
     );
-    this.setVelocity(v.x, v.y);
+    this.moveDir = v;
+
+    this.dash.travelled(this);
+    if (this.dash.isActive(now)) {
+      const d = this.dash.direction;
+      this.setVelocity(d.x * DODGE.speed, d.y * DODGE.speed);
+      if (now >= this.nextGhostAt) {
+        this.nextGhostAt = now + DODGE.ghostEveryMs;
+        this.leaveGhost();
+      }
+    } else {
+      this.setVelocity(v.x, v.y);
+    }
 
     const angle = aimAngle({ x: this.x, y: this.y }, { x: aimX, y: aimY });
     this.setRotation(angle);
     // Keep the kiwi upright-ish: flip instead of drawing it upside down when aiming left.
     this.setFlipY(Math.abs(angle) > Math.PI / 2);
 
-    // Blink while invulnerable.
+    // Blink while invulnerable after a hit.
     this.setAlpha(now < this.invulnerableUntil && Math.floor(now / 60) % 2 === 0 ? 0.4 : 1);
   }
 
-  /** Applies damage unless in the post-hit grace window. Returns true if the kiwi died. */
+  /** Dashes where the kiwi is moving, or toward the crosshair if standing still. */
+  tryDodge(now: number): boolean {
+    return this.dash.tryStart(now, this, dashDirection(this.moveDir, this.rotation));
+  }
+
+  isInvulnerable(now: number): boolean {
+    return now < this.invulnerableUntil || this.dash.isActive(now);
+  }
+
+  grantInvulnerability(ms: number, now: number): void {
+    this.invulnerableUntil = Math.max(this.invulnerableUntil, now + ms);
+  }
+
+  /** Applies damage unless dashing or in the post-hit grace window. Returns true if the kiwi died. */
   takeHit(damage: number, now: number): boolean {
-    if (now < this.invulnerableUntil || this.health.isDead) return false;
+    if (this.isInvulnerable(now) || this.health.isDead) return false;
     this.invulnerableUntil = now + FEEL.kiwiInvulnerableMs;
     this.scene.cameras.main.shake(FEEL.kiwiHitShakeMs, FEEL.kiwiHitShakeIntensity);
     return this.health.damage(damage);
@@ -60,5 +89,16 @@ export class Kiwi extends Phaser.Physics.Arcade.Sprite {
       this.x + Math.cos(this.rotation) * 30,
       this.y + Math.sin(this.rotation) * 30,
     );
+  }
+
+  private leaveGhost(): void {
+    const ghost = this.scene.add
+      .image(this.x, this.y, 'kiwi')
+      .setRotation(this.rotation)
+      .setFlipY(this.flipY)
+      .setDepth(9)
+      .setAlpha(0.45)
+      .setTint(0xcfe8ff);
+    this.scene.tweens.add({ targets: ghost, alpha: 0, duration: 220, onComplete: () => ghost.destroy() });
   }
 }

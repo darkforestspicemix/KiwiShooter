@@ -236,6 +236,27 @@ export const WAVES = {
   healOnClear: 20,
 };
 
+/** Space: a short dash with brief invulnerability. */
+export const DODGE = {
+  speed: 700,
+  distancePx: 140, // the dash ends after this far (frame-rate independent)
+  maxDurationMs: 400, // safety cap, e.g. if blocked by a tree
+  cooldownMs: 1100, // counted from the start of the dash
+  ghostEveryMs: 35, // afterimage spacing
+};
+
+/** E / right click: shockwave that charges up as you deal damage. */
+export const KIWI_CALL = {
+  maxCharge: 100,
+  chargePerDamage: 0.2, // 500 damage dealt fills it: roughly once every wave or two early on
+  radius: 280,
+  damage: 25,
+  knockback: 650,
+  minKnockbackTaken: 0.6, // even dogs get shoved properly
+  stunMs: 1300,
+  invulnerableMs: 400,
+};
+
 export const FEEL = {
   hitFlashMs: 80,
   kiwiHitShakeMs: 120,

@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
-import { FEEL, type EnemyStats } from '../config/balance';
+import { FEEL, WORLD, type EnemyStats } from '../config/balance';
 import { Health } from '../systems/health';
 import { Cooldown } from '../systems/cooldown';
+import { Detour } from '../systems/detour';
 
 export type Target = { x: number; y: number };
 
@@ -21,14 +22,17 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   speed: number;
   private flashUntil = 0;
   protected stunnedUntil = 0;
-  private alertIcon: Phaser.GameObjects.Image;
+  /** Shows "!" before an attack, or stars while dazed. */
+  private statusIcon: Phaser.GameObjects.Image;
+  private dazedUntil = 0;
+  private detour = new Detour();
 
   constructor(scene: Phaser.Scene, texture: string, readonly stats: EnemyStats) {
     super(scene, 0, 0, texture);
     this.health = new Health(stats.maxHealth);
     this.contact = new Cooldown(stats.contactIntervalMs);
     this.speed = stats.speed;
-    this.alertIcon = scene.add.image(0, 0, 'alert').setDepth(40).setVisible(false);
+    this.statusIcon = scene.add.image(0, 0, 'alert').setDepth(40).setVisible(false);
   }
 
   get kind() {
@@ -47,6 +51,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.speed = this.stats.speed * speedMul;
     this.stunnedUntil = 0;
     this.flashUntil = 0;
+    this.dazedUntil = 0;
+    this.detour.reset();
     this.clearTint();
     this.setScale(1);
     this.setDepth(8);
@@ -65,17 +71,33 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       this.clearTint();
       this.flashUntil = 0;
     }
-    if (this.alertIcon.visible) this.alertIcon.setPosition(this.x, this.y - this.stats.radius - 16);
+    if (this.dazedUntil && now >= this.dazedUntil) {
+      this.dazedUntil = 0;
+      this.statusIcon.setVisible(false);
+    }
+    if (this.statusIcon.visible) {
+      this.statusIcon.setPosition(this.x, this.y - this.stats.radius - 16);
+      if (this.dazedUntil) this.statusIcon.setRotation(now / 150);
+    }
     if (now < this.stunnedUntil) return; // keep sliding from the knockback
     this.think(target, now);
   }
 
-  /** Shoves the enemy along `angle`; it stops acting for `stunMs`. */
-  knock(angle: number, speed: number, stunMs: number, now: number): void {
-    const push = speed * this.stats.knockbackTaken;
+  /** Shoves the enemy along `angle`; it stops acting for `stunMs` (both scaled by knockback resistance). */
+  knock(angle: number, speed: number, stunMs: number, now: number, minTaken = 0): void {
+    const push = speed * Math.max(this.stats.knockbackTaken, minTaken);
     if (!this.active || push <= 0) return;
     this.scene.physics.velocityFromRotation(angle, push, this.velocity);
     this.stunnedUntil = Math.max(this.stunnedUntil, now + stunMs * this.stats.knockbackTaken);
+    this.onKnocked(now);
+  }
+
+  /** Stops the enemy for `ms` regardless of resistance, with stars over its head. */
+  daze(ms: number, now: number): void {
+    if (!this.active) return;
+    this.stunnedUntil = Math.max(this.stunnedUntil, now + ms);
+    this.dazedUntil = Math.max(this.dazedUntil, now + ms);
+    this.statusIcon.setTexture('dizzy').setRotation(0).setVisible(true).setPosition(this.x, this.y - this.stats.radius - 16);
     this.onKnocked(now);
   }
 
@@ -91,17 +113,26 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     return died;
   }
 
-  /** The scene calls this when the enemy runs into a tree or log. */
-  onHitObstacle(_now: number): void {}
+  /** The scene calls this every frame the enemy pushes against a tree or log. */
+  onHitObstacle(now: number): void {
+    this.detour.blocked(now);
+  }
 
   // --- for subclasses ---
 
   protected onSpawn(_now: number): void {}
   protected onKnocked(_now: number): void {}
 
-  /** Default behaviour: run straight at the target. */
-  protected think(target: Target, _now: number): void {
-    this.moveAt(this.angleTo(target), this.speed);
+  /** Default behaviour: run at the target. */
+  protected think(target: Target, now: number): void {
+    this.chaseToward(target, this.speed, now);
+  }
+
+  /** Heads for the target, sliding round trees and logs on the way (see Detour). */
+  protected chaseToward(target: Target, speed: number, now: number): void {
+    const r = this.stats.radius + 2;
+    const atMapEdge = this.x <= r || this.y <= r || this.x >= WORLD.width - r || this.y >= WORLD.height - r;
+    this.moveAt(this.angleTo(target) + this.detour.offset(now, this, atMapEdge), speed);
   }
 
   protected get velocity(): Phaser.Math.Vector2 {
@@ -126,7 +157,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   protected showAlert(on: boolean): void {
-    this.alertIcon.setVisible(on).setPosition(this.x, this.y - this.stats.radius - 16);
+    if (this.dazedUntil) return; // stars win over "!"
+    this.statusIcon.setTexture('alert').setRotation(0).setVisible(on).setPosition(this.x, this.y - this.stats.radius - 16);
   }
 
   protected get host(): EnemyHost {
@@ -134,7 +166,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   private die(): void {
-    this.showAlert(false);
+    this.dazedUntil = 0;
+    this.statusIcon.setVisible(false);
     const puff = this.scene.add.circle(this.x, this.y, this.stats.radius, 0xdddddd, 0.7).setDepth(7);
     this.scene.tweens.add({ targets: puff, scale: 2, alpha: 0, duration: 220, onComplete: () => puff.destroy() });
     this.disableBody(true, true);

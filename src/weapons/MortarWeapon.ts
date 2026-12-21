@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { MortarWeaponStats } from '../config/balance';
+import { UPGRADE_TUNING, type MortarWeaponStats } from '../config/balance';
 import { clampToRange } from '../systems/aiming';
 import { Weapon } from './Weapon';
 
@@ -43,8 +43,21 @@ export class MortarWeapon extends Weapon<MortarWeaponStats> {
         marker.destroy();
         this.burst(target.x, target.y);
         this.onBlast(target.x, target.y, blastRadius, damage);
+        this.clusterBlasts(target.x, target.y);
       },
     });
+  }
+
+  /** Cluster Eggs upgrade: small extra blasts around the impact, a moment later. */
+  private clusterBlasts(x: number, y: number): void {
+    const n = this.stats.cluster ?? 0;
+    const { mortarClusterRadiusMul: rMul, mortarClusterDamageMul: dMul, mortarClusterSpreadPx: spread } = UPGRADE_TUNING;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.6;
+      const cx = x + Math.cos(a) * spread;
+      const cy = y + Math.sin(a) * spread;
+      this.scene.time.delayedCall(140 + i * 70, () => this.onBlast(cx, cy, this.stats.blastRadius * rMul, this.stats.damage * dMul));
+    }
   }
 
   private burst(x: number, y: number): void {

@@ -201,6 +201,30 @@ export class BootScene extends Phaser.Scene {
     g.lineStyle(1, 0x3b2a1a).beginPath().moveTo(14, 3).lineTo(17, 0).moveTo(14, 7).lineTo(17, 10).strokePath();
     g.generateTexture('huhu', 18, 10);
 
+    // Portal: rings of teal and violet around a bright core.
+    g.clear();
+    for (const [r, c, a] of [[46, 0x7a4cff, 0.35], [38, 0x3fd0c8, 0.6], [30, 0x7a4cff, 0.8], [21, 0x3fd0c8, 0.9], [12, 0xe8fbff, 1]] as const) {
+      g.fillStyle(c, a).fillCircle(48, 48, r);
+    }
+    g.lineStyle(3, 0xe8fbff, 0.9).beginPath().arc(48, 48, 34, 0, Math.PI * 1.2).strokePath();
+    g.lineStyle(3, 0xe8fbff, 0.6).beginPath().arc(48, 48, 26, Math.PI, Math.PI * 2.1).strokePath();
+    g.generateTexture('portal', 96, 96);
+    g.clear();
+    g.fillStyle(0x000000, 0.5).fillTriangle(2, 2, 26, 13, 2, 24);
+    g.fillStyle(0x9b7aff).fillTriangle(4, 5, 22, 13, 4, 21);
+    g.generateTexture('arrow-portal', 28, 26);
+
+    // Trophy: a golden kiwi on a pedestal.
+    g.clear();
+    g.fillStyle(0x8a6a1a).fillRect(14, 56, 52, 12);
+    g.fillStyle(0xb8901f).fillRect(22, 46, 36, 12);
+    g.fillStyle(0xffd23f).fillEllipse(38, 30, 40, 30);
+    g.fillStyle(0xfff0a0).fillEllipse(32, 24, 14, 9);
+    g.fillStyle(0xffd23f).fillTriangle(56, 26, 56, 32, 78, 30);
+    g.fillStyle(0x3b2a00).fillCircle(50, 24, 2.5);
+    g.fillStyle(0xffd23f).fillRect(30, 42, 4, 6).fillRect(42, 42, 4, 6);
+    g.generateTexture('trophy', 80, 70);
+
     // Small soft dot for particles.
     g.clear();
     g.fillStyle(0xffffff).fillCircle(4, 4, 4);

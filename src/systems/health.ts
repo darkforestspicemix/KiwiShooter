@@ -2,8 +2,15 @@
 export class Health {
   current: number;
 
-  constructor(readonly max: number) {
+  constructor(public max: number) {
     this.current = max;
+  }
+
+  /** Raises (or lowers) the maximum; a raise also heals by the same amount. */
+  setMax(max: number): void {
+    const gain = max - this.max;
+    this.max = max;
+    this.current = Math.min(max, Math.max(this.current + Math.max(0, gain), this.isDead ? 0 : 1));
   }
 
   get isDead(): boolean {

@@ -52,6 +52,19 @@ Enemies that attack show **!** first, so every hit can be avoided.
 - **Dodge (Space):** dashes 140 px where you're moving, or toward the crosshair if standing still. You can't be hurt during the dash. 1.1 s cooldown.
 - **Kiwi Call (E / right click):** the meter fills as you deal damage. When full, a shockwave hits everything within 280 px for 25 damage, shoves it away, dazes it for 1.3 s and clears incoming pebbles.
 
+## Chapters, upgrades and the ending
+
+Every 5 waves is a chapter: one map ending in a boss. After the boss, **choose 1 of 3 upgrade cards**, then walk into the **portal** (a violet arrow points to it) to travel to the next map. Health, score, Kiwi Call charge and upgrades carry over. Main-weapon upgrades apply to slot 1, whichever weapon is in it. Beat the last chapter's boss to win the **Golden Kiwi**.
+
+| Group | Upgrades |
+|---|---|
+| Main weapon | Sharper Seeds (+20% damage, ×3) · Quick Draw (+15% fire rate, ×3) · Piercing Shot (+1 enemy, ×2) |
+| Scatter | Fuller Fan (+2 seeds, ×2) · Big Push (+40% knockback, ×2) |
+| Mortar | Cluster Eggs (3 extra small blasts) · Quick Lob (−25% cooldown, ×2) |
+| Kiwi | Tough Kiwi (+20 max health, ×3) · Double Dash (2 dodge charges) · Loud Call (+25% Kiwi Call charge, ×2) |
+
+Right now there are 2 chapters: Native Bush (waves 1–5) and a placeholder, Deeper Bush (waves 6–10), until the Winter Alps arrive. `?play&chapter=2` starts at chapter 2.
+
 ## Collectibles
 
 One appears every 25–35 s (at most 2 at a time), 250–900 px from the kiwi. Green arrows point to ones off-screen. They blink, then vanish after 15 s.
@@ -82,6 +95,7 @@ Predators come in waves. Each wave has more of them, arriving faster and in bigg
 | M7 Wild Boar boss | ✅ |
 | M8 Polish pass | ✅ |
 | M9 Collectibles | ✅ |
+| M10 Chapters, upgrade cards, portal, prize screen | ✅ |
 
 What's next, and the decisions behind it: [docs/ROADMAP.md](docs/ROADMAP.md).
 

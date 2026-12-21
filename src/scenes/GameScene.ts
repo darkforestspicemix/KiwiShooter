@@ -1,5 +1,10 @@
 import Phaser from 'phaser';
-import { ENEMY_MIX, KIWI, KIWI_CALL, LOADOUT, OBSTACLES, PICKUPS, POWER_WEAPONS, WAVES, WORLD, type PickupKind, type WeaponStats } from '../config/balance';
+import { CHAPTER_FLOW, ENEMY_MIX, KIWI, KIWI_CALL, OBSTACLES, PICKUPS, POWER_WEAPONS, WAVES, WEAPONS, WORLD, type PickupKind, type WeaponStats } from '../config/balance';
+import { CHAPTERS, isLastChapter, type ChapterDef } from '../config/chapters';
+import { isRunState, newRun, nextChapter, type RunState } from '../systems/run';
+import { drawCards, kiwiMods, upgradeMainWeapon, upgradeMortar, upgradeScatter, type UpgradeId } from '../systems/upgrades';
+import type { UpgradeSceneData } from './UpgradeScene';
+import type { PrizeData } from './PrizeScene';
 import { Pickup } from '../entities/Pickup';
 import { PickupDirector, PowerSlot } from '../systems/pickups';
 import { pickSpawnPoint } from '../systems/spawnPoint';
@@ -27,7 +32,6 @@ import type { GameOverData } from './GameOverScene';
 import { Effects } from '../ui/Effects';
 import { sfx, type SfxName } from '../audio/sfx';
 
-const MAP_SEED = 2026;
 /** Show edge arrows to enemies once this few are left in a wave. */
 const STRAGGLER_ARROWS = 3;
 /** Canopy fades while something is within this distance of a tree's centre. */
@@ -66,6 +70,12 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   /** Temporary slot 4 for crate weapons. */
   private power!: PowerSlot<Weapon>;
   private rng: () => number = Math.random;
+  private run!: RunState;
+  private chapter!: ChapterDef;
+  private callChargeMul = 1;
+  private portal: Phaser.GameObjects.Image | null = null;
+  private portalArrow!: OffscreenArrows;
+  private leaving = false;
   private fx!: Effects;
   private trees: Phaser.Physics.Arcade.Image[] = [];
   private score = 0;
@@ -78,9 +88,14 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     super('Game');
   }
 
-  create(): void {
-    this.score = 0;
-    this.kills = 0;
+  create(data?: unknown): void {
+    // A carried run (next chapter), a fresh run (menu, play again), or the first start (?chapter= may apply).
+    this.run = isRunState(data) ? data : newRun(data && (data as { fresh?: boolean }).fresh ? 0 : startChapterFromUrl());
+    this.chapter = CHAPTERS[this.run.chapter];
+    this.portal = null;
+    this.leaving = false;
+    this.score = this.run.score;
+    this.kills = this.run.kills;
     this.boss = null;
     this.clock = 0;
     this.over = false;
@@ -91,21 +106,31 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     const spawn = { x: WORLD.width / 2, y: WORLD.height / 2 };
     this.obstacles = this.physics.add.staticGroup();
     this.trees = [];
-    this.placeObstacles(spawn, MAP_SEED);
+    this.placeObstacles(spawn, this.chapter.mapSeed);
 
     const kb = this.input.keyboard!;
-    this.kiwi = new Kiwi(this, spawn.x, spawn.y, {
-      up: kb.addKey(Phaser.Input.Keyboard.KeyCodes.W),
-      down: kb.addKey(Phaser.Input.Keyboard.KeyCodes.S),
-      left: kb.addKey(Phaser.Input.Keyboard.KeyCodes.A),
-      right: kb.addKey(Phaser.Input.Keyboard.KeyCodes.D),
-    });
+    const mods = kiwiMods(KIWI.maxHealth, this.run.upgrades);
+    this.kiwi = new Kiwi(
+      this,
+      spawn.x,
+      spawn.y,
+      {
+        up: kb.addKey(Phaser.Input.Keyboard.KeyCodes.W),
+        down: kb.addKey(Phaser.Input.Keyboard.KeyCodes.S),
+        left: kb.addKey(Phaser.Input.Keyboard.KeyCodes.A),
+        right: kb.addKey(Phaser.Input.Keyboard.KeyCodes.D),
+      },
+      mods.maxHealth,
+      mods.dashCharges,
+    );
+    if (this.run.health !== null) this.kiwi.health.current = Math.min(this.run.health, this.kiwi.health.max);
+    this.callChargeMul = mods.callChargeMul;
 
     this.bullets = this.physics.add.group({ classType: Bullet, maxSize: 200, runChildUpdate: false });
     this.specials = this.physics.add.group({ runChildUpdate: false });
-    this.weapons = LOADOUT.map((stats) => this.makeWeapon(stats));
+    this.weapons = this.buildLoadout();
     this.slot = 0;
-    this.power = new PowerSlot<Weapon>(LOADOUT.length);
+    this.power = new PowerSlot<Weapon>(this.weapons.length);
     this.rng = createRng(Date.now() ^ 0x5eed);
     this.pickups = [];
     this.pickupDirector = new PickupDirector(PICKUPS, this.rng);
@@ -116,7 +141,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.waves = new WaveManager({
       spawnPack: (size, spec) => this.spawner.spawnPack(size, spec, this.kiwi),
       spawnBoss: (spec) => {
-        const boar = this.spawner.spawnBoss(spec, this.kiwi);
+        const boar = this.spawner.spawnBoss(spec, this.kiwi, this.chapter.boss);
         if (!boar) return 0;
         this.boss = boar;
         boar.onEnrage = () => this.hud.announce('The boar is enraged!', 'Faster attacks. Keep moving!', 1600);
@@ -145,11 +170,12 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.hud = new Hud(this);
     this.fx = new Effects(this);
     this.callMeter = new ChargeMeter(KIWI_CALL.maxCharge);
-    this.callWasFull = false;
+    this.callMeter.add(this.run.callCharge);
+    this.callWasFull = this.callMeter.isFull;
     this.slotBar = new SlotBar(this, [
-      ...this.weapons.map((w, i) => ({
-        label: `${i + 1}  ${w.stats.short}`,
-        progress: (now: number) => w.cooldown.progress(now),
+      ...this.weapons.map((_, i) => ({
+        label: () => `${i + 1}  ${this.weapons[i].stats.short}`,
+        progress: (now: number) => this.weapons[i].cooldown.progress(now),
         isActive: () => this.slot === i,
       })),
       {
@@ -159,17 +185,24 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         isActive: () => this.slot === this.power.index,
         color: 0xffb43a,
       },
-      { label: 'Space  Dodge', progress: (now: number) => this.kiwi.dash.cooldown.progress(now), gapBefore: 24 },
+      {
+        label: () => (this.kiwi.dash.charges.max > 1 ? `Space  Dodge ×${this.kiwi.dash.charges.available(this.now)}` : 'Space  Dodge'),
+        progress: (now: number) => this.kiwi.dash.charges.progress(now),
+        gapBefore: 24,
+      },
       { label: 'E  Kiwi Call', progress: () => this.callMeter.fraction, readyColor: 0xffd23f },
     ]);
     this.arrows = new OffscreenArrows(this, STRAGGLER_ARROWS);
     this.pickupArrows = new OffscreenArrows(this, PICKUPS.maxOnMap, 'arrow-pickup');
+    this.portalArrow = new OffscreenArrows(this, 1, 'arrow-portal');
     this.pickupDirector.start(this.now);
     this.bindWeaponKeys();
     this.bindAbilityKeys();
     this.bindSystemKeys();
-    this.waves.start(this.now);
-    this.hud.announce('Defend the bush!', 'Rats incoming');
+    this.waves.start(this.now, this.run.firstWave);
+    if (this.run.chapter === 0) this.hud.announce('Defend the bush!', 'Rats incoming');
+    else this.hud.announce(this.chapter.name, this.chapter.subtitle, 2600);
+    this.cameras.main.fadeIn(400);
   }
 
   update(_time: number, delta: number): void {
@@ -206,6 +239,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.arrows.update(stragglers, time);
     this.fadeCanopies();
     this.updatePickups(time);
+    this.updatePortal(time);
     if (this.callMeter.isFull && !this.callWasFull) {
       this.floatText(this.kiwi.x, this.kiwi.y - 40, 'Kiwi Call ready!', '#ffd23f');
       sfx.play('callReady');
@@ -224,6 +258,106 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 
   private get slotCount(): number {
     return this.weapons.length + (this.power.item ? 1 : 0);
+  }
+
+  /** Slot 1 is the chapter's main weapon; upgrades are applied to all three. */
+  private buildLoadout(): Weapon[] {
+    const owned = this.run.upgrades;
+    return [
+      this.makeWeapon(upgradeMainWeapon(this.chapter.mainWeapon, owned)),
+      this.makeWeapon(upgradeScatter(WEAPONS.kauriScatter, owned)),
+      this.makeWeapon(upgradeMortar(WEAPONS.moaMortar, owned)),
+    ];
+  }
+
+  /** After a boss: upgrade cards then the portal, or the prize screen after the last chapter. */
+  private chapterComplete(): void {
+    if (this.over) return;
+    if (isLastChapter(this.run.chapter)) return this.victory();
+    const cards = drawCards(this.run.upgrades, this.rng);
+    if (cards.length === 0) return this.openPortal();
+    const data: UpgradeSceneData = {
+      cards,
+      owned: [...this.run.upgrades],
+      onPick: (id) => {
+        this.applyUpgrade(id);
+        this.scene.resume();
+        this.input.setDefaultCursor('none');
+        this.openPortal();
+      },
+    };
+    this.scene.pause();
+    this.scene.launch('Upgrade', data);
+  }
+
+  private applyUpgrade(id: UpgradeId): void {
+    this.run.upgrades.push(id);
+    const mods = kiwiMods(KIWI.maxHealth, this.run.upgrades);
+    this.kiwi.health.setMax(mods.maxHealth);
+    this.kiwi.dash.charges.max = mods.dashCharges;
+    this.callChargeMul = mods.callChargeMul;
+    this.weapons = this.buildLoadout();
+  }
+
+  /** Opens the way to the next map near the top edge, in the first clear spot. */
+  private openPortal(): void {
+    const next = CHAPTERS[this.run.chapter + 1];
+    let spot = { x: WORLD.width / 2, y: 140 };
+    search: for (let y = 140; y < WORLD.height / 2; y += 40) {
+      for (let dx = 0; dx < WORLD.width / 2 - 100; dx += 60) {
+        for (const x of [WORLD.width / 2 + dx, WORLD.width / 2 - dx]) {
+          if (this.spawner.isClear(x, y, 10)) {
+            spot = { x, y };
+            break search;
+          }
+        }
+      }
+    }
+    const glow = this.add.circle(spot.x, spot.y, 60, 0x7a4cff, 0.25).setDepth(4);
+    this.tweens.add({ targets: glow, scale: 1.25, alpha: 0.1, yoyo: true, repeat: -1, duration: 900 });
+    const portal = this.add.image(spot.x, spot.y, 'portal').setDepth(5).setScale(0);
+    this.tweens.add({ targets: portal, scale: 1, duration: 600, ease: 'Back.Out' });
+    this.tweens.add({ targets: portal, angle: 360, repeat: -1, duration: 2400 });
+    this.add
+      .text(spot.x, spot.y - 70, `To ${next.name}`, { fontFamily: 'sans-serif', fontSize: '18px', color: '#e8fbff', stroke: '#0b1a08', strokeThickness: 4 })
+      .setOrigin(0.5)
+      .setDepth(40);
+    this.portal = portal;
+    sfx.play('portalOpen');
+    this.hud.announce('Portal open!', `Walk into it to travel to ${next.name}`, 2600);
+  }
+
+  private updatePortal(now: number): void {
+    this.portalArrow.update(this.portal ? [this.portal] : [], now);
+    if (!this.portal || this.leaving) return;
+    if (Phaser.Math.Distance.Between(this.portal.x, this.portal.y, this.kiwi.x, this.kiwi.y) > CHAPTER_FLOW.portalRadius + KIWI.radius) return;
+    // Travel: fade out, then restart this scene as the next chapter with everything carried over.
+    this.leaving = true;
+    sfx.play('portalEnter');
+    this.kiwi.setVelocity(0, 0);
+    this.tweens.add({ targets: this.kiwi, scale: 0, angle: 540, duration: CHAPTER_FLOW.travelFadeMs });
+    const carried = nextChapter(this.run, {
+      score: this.score,
+      kills: this.kills,
+      health: this.kiwi.health.current,
+      callCharge: this.callMeter.value,
+    });
+    this.cameras.main.fadeOut(CHAPTER_FLOW.travelFadeMs, 0, 0, 0);
+    this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.restart(carried));
+  }
+
+  private victory(): void {
+    this.over = true;
+    this.physics.pause();
+    this.crosshair.setVisible(false);
+    const data: PrizeData = {
+      score: this.score,
+      kills: this.kills,
+      wave: this.waves.wave,
+      upgrades: this.run.upgrades.length,
+      ...recordBest(this.score),
+    };
+    this.scene.launch('Prize', data);
   }
 
   private makeWeapon(stats: WeaponStats): Weapon {
@@ -433,7 +567,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   /** Applies damage; damage actually dealt (not overkill) charges the Kiwi Call. */
   private damageEnemy(enemy: Enemy, damage: number, charges = true): void {
     if (!enemy.active) return;
-    if (charges) this.callMeter.add(Math.min(damage, enemy.health.current) * KIWI_CALL.chargePerDamage);
+    if (charges) this.callMeter.add(Math.min(damage, enemy.health.current) * KIWI_CALL.chargePerDamage * this.callChargeMul);
     const { x, y, kind } = enemy;
     if (enemy.takeHit(damage, this.now)) {
       this.kills++;
@@ -464,14 +598,20 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       this.score += bonus;
       this.kiwi.health.heal(WAVES.healOnClear);
       sfx.play('waveClear');
+      if (this.waves.spec?.boss) {
+        this.waves.halt(); // no next wave: upgrade cards and the portal come first
+        this.time.delayedCall(CHAPTER_FLOW.afterBossMs, () => this.chapterComplete());
+      }
       this.hud.announce('Wave cleared!', `+${bonus} bonus · +${WAVES.healOnClear} health`, 1800);
     }
   }
 
   private onBulletHitsEnemy(bullet: Bullet, enemy: Enemy): void {
-    if (!bullet.active || !enemy.active) return;
+    if (!bullet.active || !enemy.active || bullet.hits.has(enemy)) return;
+    bullet.hits.add(enemy);
     const { damage, knockback, stunMs, rotation } = bullet;
-    bullet.kill();
+    if (bullet.pierceLeft > 0) bullet.pierceLeft--; // Piercing Shot: keeps flying
+    else bullet.kill();
     this.fx.hit(bullet.x, bullet.y);
     this.damageEnemy(enemy, damage);
     if (knockback > 0) enemy.knock(rotation, knockback, stunMs, this.now);
@@ -573,4 +713,10 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     place('tree', OBSTACLES.treeCount, 0.45);
     place('log', OBSTACLES.logCount, 1);
   }
+}
+
+/** ?play&chapter=2 starts at chapter 2 (handy for testing later maps). */
+function startChapterFromUrl(): number {
+  const n = Number(new URLSearchParams(window.location.search).get('chapter'));
+  return Number.isInteger(n) && n >= 1 ? Math.min(n, CHAPTERS.length) - 1 : 0;
 }

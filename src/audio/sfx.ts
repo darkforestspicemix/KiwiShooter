@@ -31,7 +31,10 @@ export type SfxName =
   | 'click'
   | 'pickup'
   | 'powerUp'
-  | 'powerDown';
+  | 'powerDown'
+  | 'portalOpen'
+  | 'portalEnter'
+  | 'victory';
 
 /** Minimum gap between two plays of the same sound, so a swarm doesn't become noise. */
 const MIN_GAP_MS: Partial<Record<SfxName, number>> = { hit: 35, enemyDie: 40, fern: 45, kiwiHurt: 120, throw: 80 };
@@ -118,6 +121,17 @@ const RECIPES: Record<SfxName, Recipe> = {
     [392, 523, 659, 784].forEach((f, i) => tone({ wave: 'square', from: f, dur: 0.08, gain: 0.08, delay: i * 0.06 }));
   },
   powerDown: ({ tone }) => tone({ wave: 'triangle', from: 600, to: 200, dur: 0.25, gain: 0.1 }),
+  portalOpen: ({ tone }) => {
+    tone({ wave: 'sine', from: 220, to: 880, dur: 0.7, gain: 0.15 });
+    tone({ wave: 'sine', from: 330, to: 1320, dur: 0.7, gain: 0.08, delay: 0.1 });
+  },
+  portalEnter: ({ tone, noise }) => {
+    tone({ wave: 'sine', from: 880, to: 110, dur: 0.6, gain: 0.18 });
+    noise({ dur: 0.5, gain: 0.12, filter: 'bandpass', freq: 900 });
+  },
+  victory: ({ tone }) => {
+    [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, i) => tone({ wave: 'triangle', from: f, dur: 0.16, gain: 0.14, delay: i * 0.13 }));
+  },
 };
 
 export function loadMuted(storage: Storage | undefined): boolean {

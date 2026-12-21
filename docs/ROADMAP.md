@@ -33,6 +33,6 @@ Fern Flinger (bush) → Frost Flinger (winter, slows) → Pāua Disc (coast, ric
 
 ## Order
 1. M9 Collectibles ✅
-2. M10 Run structure: chapters, upgrade cards, portal, carried state
+2. M10 Run structure: chapters, upgrade cards, portal, carried state ✅
 3. M11 Winter Alps chapter: map, stoats, Stoat Matriarch, Frost Flinger
 4. M12+ One chapter at a time; prize screen after the last

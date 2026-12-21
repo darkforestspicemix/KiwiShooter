@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { FRESH_RUN } from '../systems/run';
 
 export interface GameOverData {
   score: number;
@@ -31,16 +32,20 @@ export class GameOverScene extends Phaser.Scene {
 
     const restart = () => {
       this.scene.stop();
-      this.scene.get('Game').scene.restart();
+      this.scene.get('Game').scene.restart(FRESH_RUN);
     };
-    // Small delay so the click/shot that was held at death doesn't restart instantly.
-    this.time.delayedCall(400, () => {
-      this.input.once('pointerdown', restart);
-      this.input.keyboard?.once('keydown-R', restart);
-      this.input.keyboard?.once('keydown-ESC', () => {
+    // Ignore input for a moment, so the click or shot held at death doesn't restart instantly.
+    // Real time (Date.now), not scene time, so it is the same at any frame rate.
+    const readyAt = Date.now() + 400;
+    const when = (fn: () => void) => () => Date.now() >= readyAt && fn();
+    this.input.on('pointerdown', when(restart));
+    this.input.keyboard?.on('keydown-R', when(restart));
+    this.input.keyboard?.on(
+      'keydown-ESC',
+      when(() => {
         this.scene.stop('Game');
         this.scene.start('Menu');
-      });
-    });
+      }),
+    );
   }
 }

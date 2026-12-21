@@ -27,6 +27,7 @@ export interface BulletWeaponStats extends BaseWeaponStats {
   damage: number; // per pellet
   pellets: number;
   spreadDeg: number; // total fan width (or random jitter for single shots)
+  pierce?: number; // extra enemies each shot passes through (upgrade)
   knockback: number; // push speed (px/s) given to an enemy on hit; 0 = none
   stunMs: number; // how long a knocked-back enemy stops chasing
 }
@@ -39,6 +40,7 @@ export interface MortarWeaponStats extends BaseWeaponStats {
   flightMs: number;
   damage: number;
   blastRadius: number;
+  cluster?: number; // small follow-up blasts around the impact (upgrade)
 }
 
 /** Flies out, then back to the kiwi, passing through enemies (each can be hit once per pass). */
@@ -145,8 +147,6 @@ export const POWER_WEAPONS = {
   },
 } as const satisfies Record<string, WeaponStats>;
 
-/** Order in the weapon bar; slot N is selected with key N. */
-export const LOADOUT = [WEAPONS.fernFlinger, WEAPONS.kauriScatter, WEAPONS.moaMortar] as const;
 
 export const OBSTACLES = {
   treeCount: 38,
@@ -382,6 +382,31 @@ export const PICKUPS = {
   honeyHeal: 30,
   featherCharge: 0.35, // share of the Kiwi Call meter
   crateDurationMs: 15000,
+};
+
+/** What each upgrade card adds per stack. Applied in systems/upgrades.ts. */
+export const UPGRADE_TUNING = {
+  mainDamagePerStack: 0.2, // +20% damage
+  mainRatePerStack: 0.15, // +15% fire rate
+  mainPiercePerStack: 1,
+  scatterPelletsPerStack: 2,
+  scatterSpreadPerStack: 6, // degrees, so extra seeds widen the fan a little
+  scatterPushPerStack: 0.4, // +40% knockback
+  mortarClusterCount: 3,
+  mortarClusterRadiusMul: 0.55,
+  mortarClusterDamageMul: 0.5,
+  mortarClusterSpreadPx: 80,
+  mortarQuickPerStack: 0.25, // −25% cooldown, multiplied per stack
+  maxHealthPerStack: 20,
+  dashChargesPerStack: 1,
+  callChargePerStack: 0.25, // +25% Kiwi Call charge rate
+};
+
+/** Chapter flow: pauses between the boss and the upgrade cards / portal / prize. */
+export const CHAPTER_FLOW = {
+  afterBossMs: 1500,
+  portalRadius: 34,
+  travelFadeMs: 600,
 };
 
 export const FEEL = {

@@ -12,14 +12,23 @@ export interface KiwiControls {
 }
 
 export class Kiwi extends Phaser.Physics.Arcade.Sprite {
-  readonly health = new Health(KIWI.maxHealth);
-  readonly dash = new Dash(DODGE.distancePx, DODGE.maxDurationMs, DODGE.cooldownMs);
+  readonly health: Health;
+  readonly dash: Dash;
   private invulnerableUntil = 0;
   private moveDir: Vec2 = { x: 0, y: 0 };
   private nextGhostAt = 0;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, private controls: KiwiControls) {
+  constructor(
+    scene: Phaser.Scene,
+    x: number,
+    y: number,
+    private controls: KiwiControls,
+    maxHealth = KIWI.maxHealth,
+    dashCharges = 1,
+  ) {
     super(scene, x, y, 'kiwi');
+    this.health = new Health(maxHealth);
+    this.dash = new Dash(DODGE.distancePx, DODGE.maxDurationMs, DODGE.cooldownMs, dashCharges);
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.setDepth(10);

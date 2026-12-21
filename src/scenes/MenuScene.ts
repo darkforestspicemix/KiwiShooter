@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
 import { readBest } from '../systems/bestScore';
+import { FRESH_RUN } from '../systems/run';
 
 const FONT = 'sans-serif';
 
@@ -74,7 +75,7 @@ export class MenuScene extends Phaser.Scene {
     const begin = () => {
       sfx.unlock();
       sfx.play('click');
-      this.scene.start('Game');
+      this.scene.start('Game', FRESH_RUN);
     };
     this.input.once('pointerdown', begin);
     this.input.keyboard?.once('keydown-ENTER', begin);

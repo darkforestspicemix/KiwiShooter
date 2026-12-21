@@ -57,10 +57,16 @@ export class WaveManager {
     private cfg = WAVES,
   ) {}
 
-  start(now: number): void {
-    this.wave = 0;
+  /** Starts the loop; the first wave started is `firstWave` (chapters continue the numbering). */
+  start(now: number, firstWave = 1): void {
+    this.wave = firstWave - 1;
     this.state = 'intermission';
     this.nextWaveAt = now + this.cfg.firstDelayMs;
+  }
+
+  /** Stops the loop (after a boss: upgrade cards and portal come next). */
+  halt(): void {
+    this.state = 'idle';
   }
 
   /** Enemies of this wave still to come or still alive. */

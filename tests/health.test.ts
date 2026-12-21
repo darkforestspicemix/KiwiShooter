@@ -31,3 +31,18 @@ describe('Health', () => {
     expect(h.current).toBe(20);
   });
 });
+
+describe('Health.setMax', () => {
+  it('raising the max heals by the same amount', () => {
+    const h = new Health(100);
+    h.damage(50);
+    h.setMax(120);
+    expect(h.max).toBe(120);
+    expect(h.current).toBe(70);
+  });
+  it('lowering the max clamps current', () => {
+    const h = new Health(100);
+    h.setMax(60);
+    expect(h.current).toBe(60);
+  });
+});

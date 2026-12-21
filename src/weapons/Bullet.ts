@@ -3,6 +3,10 @@ import Phaser from 'phaser';
 /** Pooled projectile. Deactivates itself after travelling its range. */
 export class Bullet extends Phaser.Physics.Arcade.Image {
   damage = 0;
+  /** Extra enemies this shot may still pass through. */
+  pierceLeft = 0;
+  /** Enemies already hit, so a piercing shot never hits the same one twice. */
+  readonly hits = new Set<object>();
   knockback = 0;
   stunMs = 0;
   private travelled = 0;
@@ -13,7 +17,9 @@ export class Bullet extends Phaser.Physics.Arcade.Image {
     super(scene, x, y, 'seed');
   }
 
-  fire(x: number, y: number, angle: number, speed: number, range: number, damage: number, texture = 'seed', knockback = 0, stunMs = 0): void {
+  fire(x: number, y: number, angle: number, speed: number, range: number, damage: number, texture = 'seed', knockback = 0, stunMs = 0, pierce = 0): void {
+    this.pierceLeft = pierce;
+    this.hits.clear();
     this.knockback = knockback;
     this.stunMs = stunMs;
     this.setTexture(texture);

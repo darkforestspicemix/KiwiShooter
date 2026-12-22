@@ -3,6 +3,7 @@ import { FEEL, WORLD, type EnemyKind, type EnemyStats } from '../config/balance'
 import { Health } from '../systems/health';
 import { Cooldown } from '../systems/cooldown';
 import { Detour } from '../systems/detour';
+import type { StatusIcon, ViewEvent } from '../view/types';
 
 export type Target = { x: number; y: number };
 
@@ -17,6 +18,8 @@ export interface EnemyHost {
   bossSummon(x: number, y: number, count: number, kind?: EnemyKind): number;
   /** How many of `kind` (rats by default) are on the map right now. */
   ratsAlive(kind?: EnemyKind): number;
+  /** Announces a visual effect (warning rings) so every view can show it. */
+  emitView(e: ViewEvent): void;
 }
 
 /**
@@ -53,6 +56,12 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   get kind() {
     return this.stats.kind;
+  }
+
+  /** The icon over its head, for views: "!" before an attack, stars while dazed. */
+  get status(): StatusIcon {
+    if (!this.statusIcon.visible) return null;
+    return this.statusIcon.texture.key === 'dizzy' ? 'dizzy' : 'alert';
   }
 
   /** True while winding up an attack (the "!" is showing). */

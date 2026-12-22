@@ -32,6 +32,11 @@ import { WaveManager, type WaveEvent } from '../systems/waves';
 import { recordBest } from '../systems/bestScore';
 import type { GameOverData } from './GameOverScene';
 import { Effects } from '../ui/Effects';
+import { ViewBus } from '../view/ViewBus';
+import { WorldHudCameras } from '../view/WorldHudCameras';
+import { actorView, enemyView, obstacleType, pickupViews, projectileViews } from '../view/snapshot';
+import { idOf } from '../view/ids';
+import type { MapDescription, ViewEvent, WorldSnapshot } from '../view/types';
 import { sfx, type SfxName } from '../audio/sfx';
 
 /** Show edge arrows to enemies once this few are left in a wave. */
@@ -82,6 +87,15 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   private waves!: WaveManager;
   private crosshair!: Phaser.GameObjects.Image;
   private hud!: Hud;
+  /** Visual effects as events, for every view (2D now, 3D next). */
+  readonly viewBus = new ViewBus();
+  /** World and HUD cameras: hiding the world camera hands the world over to another view. */
+  cams!: WorldHudCameras;
+  /** The static map, for views that build their own scenery. */
+  mapDescription!: MapDescription;
+  private rockPools: Ellipse[] = [];
+  private removedObstacles = new Set<number>();
+  private crackedObstacles = new Set<number>();
   private specials!: Phaser.Physics.Arcade.Group;
   private pickups: Pickup[] = [];
   private pickupDirector!: PickupDirector;
@@ -121,7 +135,15 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 
     this.physics.world.setBounds(0, 0, WORLD.width, WORLD.height);
     const theme = THEMES[this.chapter.biome];
+    this.viewBus.clear();
+    this.removedObstacles = new Set();
+    this.crackedObstacles = new Set();
+    this.rockPools = [];
+    this.cams = new WorldHudCameras(this);
     this.cameras.main.setBackgroundColor(theme.background);
+    this.cameras.main.on(Phaser.Cameras.Scene2D.Events.SHAKE_START, (_c: unknown, _e: unknown, ms: number, intensity: number) =>
+      this.viewBus.emit({ type: 'shake', ms, intensity: typeof intensity === 'number' ? intensity : 0.01 }),
+    );
     this.add.tileSprite(0, 0, WORLD.width, WORLD.height, theme.ground).setOrigin(0, 0);
 
     const spawn = { x: WORLD.width / 2, y: WORLD.height / 2 };
@@ -133,6 +155,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.tide = null;
     this.tideGfx = null;
     if (this.chapter.biome === 'coast') this.placeCoast(this.chapter.mapSeed + 1);
+    this.mapDescription = this.describeMap();
 
     const kb = this.input.keyboard!;
     const mods = kiwiMods(KIWI.maxHealth, this.run.upgrades);
@@ -195,7 +218,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.input.mouse?.disableContextMenu();
 
     this.hud = new Hud(this);
-    this.fx = new Effects(this);
+    this.fx = new Effects(this, this.viewBus);
     this.callMeter = new ChargeMeter(KIWI_CALL.maxCharge);
     this.callMeter.add(this.run.callCharge);
     this.callWasFull = this.callMeter.isFull;
@@ -241,7 +264,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       this.tide.begin(this.now);
       this.tideWarned = false;
     }
-    this.cameras.main.fadeIn(400);
+    this.cams.fadeIn(400);
   }
 
   update(_time: number, delta: number): void {
@@ -385,8 +408,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       health: this.kiwi.health.current,
       callCharge: this.callMeter.value,
     });
-    this.cameras.main.fadeOut(CHAPTER_FLOW.travelFadeMs, 0, 0, 0);
-    this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.restart(carried));
+    this.cams.fadeOut(CHAPTER_FLOW.travelFadeMs, () => this.scene.restart(carried));
   }
 
   private victory(): void {
@@ -408,7 +430,12 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       case 'bullet':
         return new BulletWeapon(stats, this.bullets);
       case 'mortar':
-        return new MortarWeapon(stats, this, (x, y, r, dmg) => this.onBlast(x, y, r, dmg));
+        return new MortarWeapon(
+          stats,
+          this,
+          (x, y, r, dmg) => this.onBlast(x, y, r, dmg),
+          (from, to, ms) => this.viewBus.emit({ type: 'lob', fromX: from.x, fromY: from.y, toX: to.x, toY: to.y, ms, blastRadius: stats.blastRadius }),
+        );
       case 'boomerang':
         return new BoomerangWeapon(stats, this, this.specials, this.kiwi);
       case 'homing':
@@ -586,11 +613,13 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       });
     }
     this.cameras.main.shake(180, 0.01);
+    this.viewBus.emit({ type: 'shockwave', x, y, radius });
     this.floatText(x, y - 40, 'KIWI CALL!', '#ffd23f', 26);
     sfx.play('kiwiCall');
   }
 
   private floatText(x: number, y: number, text: string, color: string, size = 18): void {
+    this.viewBus.emit({ type: 'floatText', x, y, text, color, size });
     const t = this.add
       .text(x, y, text, { fontFamily: 'sans-serif', fontSize: `${size}px`, color, stroke: '#0b1a08', strokeThickness: 4 })
       .setOrigin(0.5)
@@ -706,6 +735,53 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     return this.spawner.spawnAround(kind, { x, y }, count, this.waves.spec);
   }
 
+  /** EnemyHost: visual effects raised by enemies (warning rings). */
+  emitView(e: ViewEvent): void {
+    this.viewBus.emit(e);
+  }
+
+  /** Everything a view needs to draw this frame, as plain data. */
+  snapshot(): WorldSnapshot {
+    const view = this.cameras.main.worldView;
+    return {
+      time: this.now,
+      kiwi: actorView(this.kiwi),
+      enemies: (this.enemies.getChildren() as Enemy[]).filter((e) => e.active).map((e) => enemyView(e, e.status, e === this.boss)),
+      projectiles: [
+        ...projectileViews(this.bullets.getChildren() as Bullet[], false),
+        ...projectileViews(this.specials.getChildren() as Phaser.Physics.Arcade.Image[], false),
+        ...projectileViews(this.enemyShots.getChildren() as Bullet[], true),
+      ],
+      pickups: pickupViews(this.pickups),
+      portal: this.portal ? { x: this.portal.x, y: this.portal.y } : null,
+      removedObstacles: [...this.removedObstacles],
+      crackedObstacles: [...this.crackedObstacles],
+      tideLevel: this.tide ? this.tide.level(this.now) : null,
+      camera: { x: view.centerX, y: view.centerY },
+      aim: { x: this.crosshair.x, y: this.crosshair.y },
+    };
+  }
+
+  /** The static map as plain data (built once per chapter, after the obstacles are placed). */
+  private describeMap(): MapDescription {
+    return {
+      biome: this.chapter.biome,
+      width: WORLD.width,
+      height: WORLD.height,
+      obstacles: (this.obstacles.getChildren() as Phaser.Physics.Arcade.Image[]).map((o) => ({
+        id: idOf(o),
+        type: obstacleType(o.texture.key),
+        x: o.x,
+        y: o.y,
+        w: o.width,
+        h: o.height,
+      })),
+      ice: [...this.ice],
+      rockPools: [...this.rockPools],
+      floodDepth: this.chapter.biome === 'coast' ? COAST.floodDepth : 0,
+    };
+  }
+
   ratsAlive(kind: EnemyKind = 'rat'): number {
     return (this.enemies.getChildren() as Enemy[]).filter((e) => e.active && e.kind === kind).length;
   }
@@ -738,6 +814,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       const x = 150 + rng() * (WORLD.width - 300);
       const y = 150 + rng() * (WORLD.height - 700);
       const rx = 40 + rng() * 40;
+      this.rockPools.push({ x, y, rx, ry: rx * 0.6 });
       g.fillStyle(0x8a857c, 0.6).fillEllipse(x, y, rx * 2 + 12, rx * 1.2 + 12);
       g.fillStyle(0x2f7f9b, 0.85).fillEllipse(x, y, rx * 2, rx * 1.2);
       g.fillStyle(0x9fe8ff, 0.5).fillEllipse(x - rx * 0.3, y - rx * 0.2, rx * 0.6, rx * 0.25);
@@ -779,8 +856,12 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     if (!drift.active) return;
     const hp = (drift.getData('hp') as number) - damage;
     drift.setData('hp', hp);
-    if (hp <= WINTER.driftHealth / 2 && drift.texture.key === 'drift') drift.setTexture('drift-cracked');
+    if (hp <= WINTER.driftHealth / 2 && drift.texture.key === 'drift') {
+      drift.setTexture('drift-cracked');
+      this.crackedObstacles.add(idOf(drift));
+    }
     if (hp <= 0) {
+      this.removedObstacles.add(idOf(drift));
       this.fx.snowPuff(drift.x, drift.y);
       sfx.play('hit');
       drift.destroy();

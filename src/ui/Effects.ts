@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { EnemyKind } from '../config/balance';
+import type { ViewBus } from '../view/ViewBus';
 
 const FUR: Record<EnemyKind, number> = {
   rat: 0x8a857f,
@@ -20,7 +21,10 @@ export class Effects {
   private dust: Phaser.GameObjects.Particles.ParticleEmitter;
   private hurt: Phaser.GameObjects.Graphics;
 
-  constructor(private scene: Phaser.Scene) {
+  constructor(
+    private scene: Phaser.Scene,
+    private bus: ViewBus,
+  ) {
     this.sparks = scene.add
       .particles(0, 0, 'spark', {
         speed: { min: 80, max: 220 },
@@ -54,18 +58,21 @@ export class Effects {
 
   /** Small spark where a shot lands. */
   hit(x: number, y: number, tint = 0xd8f5a2): void {
+    this.bus.emit({ type: 'hit', x, y, tint });
     this.sparks.particleTint = tint;
     this.sparks.emitParticleAt(x, y, 5);
   }
 
   /** Puff of fur in the predator's colour. */
   death(x: number, y: number, kind: EnemyKind): void {
+    this.bus.emit({ type: 'death', x, y, kind });
     this.fur.particleTint = FUR[kind];
     this.fur.emitParticleAt(x, y, kind === 'boar' ? 60 : 14);
   }
 
   /** Dust burst plus a scorch mark that fades out (mortar, stomp). */
   blast(x: number, y: number, radius: number, scorch = true): void {
+    this.bus.emit({ type: 'blast', x, y, radius, scorch });
     this.dust.emitParticleAt(x, y, Math.round(radius / 4));
     const flash = this.scene.add.circle(x, y, radius, 0xfff1c4, 0.55).setDepth(24);
     this.scene.tweens.add({ targets: flash, alpha: 0, scale: 1.15, duration: 200, onComplete: () => flash.destroy() });
@@ -76,6 +83,7 @@ export class Effects {
 
   /** A snowdrift bursting. */
   snowPuff(x: number, y: number): void {
+    this.bus.emit({ type: 'snowPuff', x, y });
     this.dust.particleTint = 0xffffff;
     this.dust.emitParticleAt(x, y, 22);
     this.dust.particleTint = 0xb8a07a;
@@ -83,6 +91,7 @@ export class Effects {
 
   /** Red flash around the screen edge when the kiwi is hurt. */
   kiwiHurt(): void {
+    this.bus.emit({ type: 'kiwiHurt' });
     const { width, height } = this.scene.scale;
     const g = this.hurt;
     g.clear();

@@ -3,6 +3,7 @@ import { ENEMIES, MATRIARCH, type MatriarchAttack } from '../config/balance';
 import { BossBrain, weightedPick, type BossPhase } from '../systems/boss';
 import { matriarchWeights } from '../systems/terrain';
 import { Enemy, type Target } from './Enemy';
+import { idOf } from '../view/ids';
 
 type Sub = 'none' | 'tunnel' | 'surfacing' | 'aim' | 'pounce';
 
@@ -150,6 +151,7 @@ export class Matriarch extends Enemy {
           this.sub = 'surfacing';
           this.subUntil = now + MATRIARCH.surfaceWarnMs * (this.enraged ? MATRIARCH.enrageWindupMul : 1);
           this.ring = this.scene.add.circle(this.x, this.y, MATRIARCH.surfaceRadius, 0xe0583a, 0.18).setStrokeStyle(3, 0xe0583a, 0.9).setDepth(6);
+          this.host.emitView({ type: 'ring', id: idOf(this.ring), x: this.x, y: this.y, radius: MATRIARCH.surfaceRadius, color: 0xe0583a, grow: false, untilMs: this.subUntil });
           this.showAlert(true);
         }
         break;
@@ -213,6 +215,7 @@ export class Matriarch extends Enemy {
   private cleanup(): void {
     this.bump?.destroy();
     this.bump = undefined;
+    if (this.ring) this.host.emitView({ type: 'ringEnd', id: idOf(this.ring) });
     this.ring?.destroy();
     this.ring = undefined;
   }

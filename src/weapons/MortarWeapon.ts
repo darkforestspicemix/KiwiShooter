@@ -4,6 +4,7 @@ import { clampToRange } from '../systems/aiming';
 import { Weapon } from './Weapon';
 
 export type BlastHandler = (x: number, y: number, radius: number, damage: number) => void;
+export type LaunchHandler = (from: { x: number; y: number }, to: { x: number; y: number }, flightMs: number) => void;
 
 /** Lobs an egg over obstacles to the aim point; it bursts on landing. */
 export class MortarWeapon extends Weapon<MortarWeaponStats> {
@@ -11,6 +12,7 @@ export class MortarWeapon extends Weapon<MortarWeaponStats> {
     stats: MortarWeaponStats,
     private scene: Phaser.Scene,
     private onBlast: BlastHandler,
+    private onLaunch: LaunchHandler = () => {},
   ) {
     super(stats);
   }
@@ -19,6 +21,7 @@ export class MortarWeapon extends Weapon<MortarWeaponStats> {
     const { minRangePx, rangePx, flightMs, blastRadius, damage } = this.stats;
     const target = clampToRange(origin, aim, minRangePx, rangePx);
     const scene = this.scene;
+    this.onLaunch(origin, target, flightMs);
 
     // Where it will land, so the player can read the shot.
     const marker = scene.add.circle(target.x, target.y, blastRadius, 0xffd27a, 0.12).setStrokeStyle(2, 0xffd27a, 0.7).setDepth(6);

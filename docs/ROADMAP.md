@@ -49,7 +49,7 @@ Decisions:
 
 | # | Milestone | Done when |
 |---|---|---|
-| G1 | Split visuals from logic | Entities and map are drawn through a view layer; the game looks the same, ready for a second view |
+| G1 ✅ | Split visuals from logic | Entities and map are drawn through a view layer; the game looks the same, ready for a second view |
 | G2 | 3D engine | Three.js layer, angled camera, light, shadows, toon shading, aiming on the 3D ground, 2D/3D switch in the menu (remembered); placeholder shapes |
 | G3 | 3D characters | Kiwi, enemies and bosses with simple animation; telegraphs ("!", red rings) in 3D |
 | G4 | Character gallery | Menu screen: 2D sprite and rotatable 3D model side by side, stats and tips; unmet characters as silhouettes |

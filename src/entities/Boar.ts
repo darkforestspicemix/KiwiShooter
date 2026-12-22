@@ -3,6 +3,7 @@ import { BOAR, ENEMIES } from '../config/balance';
 import { BossBrain, boarChooser, type BossPhase } from '../systems/boss';
 import type { BoarAttack } from '../config/balance';
 import { Enemy, type Target } from './Enemy';
+import { idOf } from '../view/ids';
 
 /**
  * Wild Boar boss. Roams, then picks an attack, always with a wind-up:
@@ -158,11 +159,12 @@ export class Boar extends Enemy {
     this.telegraph = ring;
     const windup = BOAR.windupMs.stomp * (this.enraged ? BOAR.enrageWindupMul : 1);
     this.scene.tweens.add({ targets: ring, radius: BOAR.stompRadius, duration: windup, ease: 'Sine.Out' });
-    void now;
+    this.host.emitView({ type: 'ring', id: idOf(ring), x: this.x, y: this.y, radius: BOAR.stompRadius, color: 0xe0583a, grow: true, untilMs: now + windup });
   }
 
   private clearTelegraph(): void {
     if (!this.telegraph) return;
+    this.host.emitView({ type: 'ringEnd', id: idOf(this.telegraph) });
     this.scene.tweens.killTweensOf(this.telegraph);
     this.telegraph.destroy();
     this.telegraph = undefined;

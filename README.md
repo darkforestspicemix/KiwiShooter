@@ -119,6 +119,7 @@ What's next, and the decisions behind it: [docs/ROADMAP.md](docs/ROADMAP.md).
 - `src/scenes/`: Boot (placeholder textures), Game, GameOver
 - `src/systems/waves.ts`: difficulty curve and wave loop (no Phaser, fully tested)
 - `src/entities/`, `src/weapons/`, `src/systems/`, `src/ui/`
+- `src/view/`: the view layer. `GameScene.snapshot()` describes each frame as plain data, `mapDescription` the static map, and `viewBus` announces short-lived effects (hits, deaths, blasts, warning rings, mortar lobs, shockwaves). `WorldHudCameras` draws the world and the HUD with separate cameras, so another renderer (the 3D view) can take over the world while the HUD and physics stay in Phaser
 - `tests/`: Vitest tests for pure logic
 
 All art is drawn in code as placeholders, and all sound effects are synthesised in code with the Web Audio API (`src/audio/sfx.ts`), so there are no asset files to license.

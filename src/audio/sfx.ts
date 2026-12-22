@@ -34,10 +34,12 @@ export type SfxName =
   | 'powerDown'
   | 'portalOpen'
   | 'portalEnter'
-  | 'victory';
+  | 'victory'
+  | 'tide'
+  | 'tink';
 
 /** Minimum gap between two plays of the same sound, so a swarm doesn't become noise. */
-const MIN_GAP_MS: Partial<Record<SfxName, number>> = { hit: 35, enemyDie: 40, fern: 45, kiwiHurt: 120, throw: 80 };
+const MIN_GAP_MS: Partial<Record<SfxName, number>> = { hit: 35, enemyDie: 40, fern: 45, kiwiHurt: 120, throw: 80, tink: 60 };
 
 interface ToneSpec {
   wave: Wave;
@@ -129,6 +131,11 @@ const RECIPES: Record<SfxName, Recipe> = {
     tone({ wave: 'sine', from: 880, to: 110, dur: 0.6, gain: 0.18 });
     noise({ dur: 0.5, gain: 0.12, filter: 'bandpass', freq: 900 });
   },
+  tide: ({ noise, tone }) => {
+    noise({ dur: 1.4, gain: 0.25, filter: 'lowpass', freq: 600 });
+    tone({ wave: 'sine', from: 120, to: 90, dur: 1.2, gain: 0.12 });
+  },
+  tink: ({ tone }) => tone({ wave: 'triangle', from: 1800, to: 1400, dur: 0.05, gain: 0.07 }),
   victory: ({ tone }) => {
     [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, i) => tone({ wave: 'triangle', from: f, dur: 0.16, gain: 0.14, delay: i * 0.13 }));
   },

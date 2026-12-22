@@ -9,6 +9,8 @@ const FUR: Record<EnemyKind, number> = {
   boar: 0x3d2a1c,
   stoat: 0xc8a27a,
   matriarch: 0x6b4630,
+  hedgehog: 0x7a5c3e,
+  bighog: 0x5c4330,
 };
 
 /** Particles, the hurt flash and scorch marks. Purely visual: nothing here affects gameplay. */

@@ -73,10 +73,10 @@ export class Matriarch extends Enemy {
     }
   }
 
-  takeHit(damage: number, now: number): boolean {
+  takeHit(damage: number, now: number, fromAngle?: number): boolean {
     if (this.untargetable) return false;
     const mul = now < this.vulnerableUntil ? MATRIARCH.surfaceDazeDamageMul : 1;
-    const died = super.takeHit(damage * mul, now);
+    const died = super.takeHit(damage * mul, now, fromAngle);
     if (!died && !this.brain.enraged && this.health.fraction < MATRIARCH.enrageAt) {
       this.brain.enrage();
       this.speed *= MATRIARCH.enrageSpeedMul;

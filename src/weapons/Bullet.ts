@@ -3,6 +3,8 @@ import Phaser from 'phaser';
 /** Pooled projectile. Deactivates itself after travelling its range. */
 export class Bullet extends Phaser.Physics.Arcade.Image {
   damage = 0;
+  /** Ricochets left (Pāua Disc). */
+  bouncesLeft = 0;
   slowMul = 1;
   slowMs = 0;
   /** Extra enemies this shot may still pass through. */
@@ -19,7 +21,8 @@ export class Bullet extends Phaser.Physics.Arcade.Image {
     super(scene, x, y, 'seed');
   }
 
-  fire(x: number, y: number, angle: number, speed: number, range: number, damage: number, texture = 'seed', knockback = 0, stunMs = 0, pierce = 0, slowMul = 1, slowMs = 0): void {
+  fire(x: number, y: number, angle: number, speed: number, range: number, damage: number, texture = 'seed', knockback = 0, stunMs = 0, pierce = 0, slowMul = 1, slowMs = 0, bounces = 0): void {
+    this.bouncesLeft = bounces;
     this.slowMul = slowMul;
     this.slowMs = slowMs;
     this.pierceLeft = pierce;
@@ -29,7 +32,9 @@ export class Bullet extends Phaser.Physics.Arcade.Image {
     this.setTexture(texture);
     this.enableBody(true, x, y, true, true);
     // Pooled bullets are reused across weapons: fit the hitbox to the current texture.
-    (this.body as Phaser.Physics.Arcade.Body).setSize(this.frame.width, this.frame.height, true);
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    body.setSize(this.frame.width, this.frame.height, true);
+    body.setBounce(bounces > 0 ? 1 : 0); // physics reflects it off obstacles
     this.setRotation(angle);
     this.setDepth(9);
     this.speed = speed;
@@ -43,6 +48,10 @@ export class Bullet extends Phaser.Physics.Arcade.Image {
     if (!this.active) return;
     this.travelled += (this.speed * delta) / 1000;
     if (this.travelled >= this.range) this.kill();
+    else if ((this.body as Phaser.Physics.Arcade.Body).bounce.x > 0) {
+      const v = (this.body as Phaser.Physics.Arcade.Body).velocity;
+      this.setRotation(Math.atan2(v.y, v.x)); // face the way it flies after a ricochet
+    }
   }
 
   kill(): void {

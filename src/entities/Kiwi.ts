@@ -42,7 +42,7 @@ export class Kiwi extends Phaser.Physics.Arcade.Sprite {
    * Moves from keys (or the current dash) and turns to face the aim point (world coordinates).
    * `iceGrip` set: on ice, so velocity eases toward the keys instead of snapping (sliding).
    */
-  updateControl(aimX: number, aimY: number, now: number, iceGrip: number | null = null, dtMs = 16): void {
+  updateControl(aimX: number, aimY: number, now: number, iceGrip: number | null = null, dtMs = 16, speedMul = 1): void {
     const v = velocityFromKeys(
       {
         up: this.controls.up.isDown,
@@ -50,7 +50,7 @@ export class Kiwi extends Phaser.Physics.Arcade.Sprite {
         left: this.controls.left.isDown,
         right: this.controls.right.isDown,
       },
-      KIWI.speed,
+      KIWI.speed * speedMul,
     );
     this.moveDir = v;
 

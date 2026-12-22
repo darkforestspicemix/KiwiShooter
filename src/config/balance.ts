@@ -28,6 +28,7 @@ export interface BulletWeaponStats extends BaseWeaponStats {
   pellets: number;
   spreadDeg: number; // total fan width (or random jitter for single shots)
   pierce?: number; // extra enemies each shot passes through (upgrade)
+  bounces?: number; // ricochets off obstacles this many times before stopping
   slowMul?: number; // hit enemies move at this fraction of their speed...
   slowMs?: number; // ...for this long
   knockback: number; // push speed (px/s) given to an enemy on hit; 0 = none
@@ -97,6 +98,21 @@ export const WEAPONS = {
     stunMs: 0,
     slowMul: 0.6, // 40% slower...
     slowMs: 1200, // ...for 1.2 s
+  },
+  pauaDisc: {
+    kind: 'bullet',
+    name: 'Pāua Disc',
+    short: 'Pāua',
+    texture: 'paua',
+    fireIntervalMs: 230,
+    bulletSpeed: 600,
+    rangePx: 720, // total path, bounces included
+    damage: 14,
+    pellets: 1,
+    spreadDeg: 4,
+    knockback: 0,
+    stunMs: 0,
+    bounces: 2, // ricochets off trees, rocks and logs
   },
   kauriScatter: {
     kind: 'bullet',
@@ -172,7 +188,7 @@ export const OBSTACLES = {
   spawnClearRadius: 200, // keep the spawn point free
 };
 
-export type EnemyKind = 'rat' | 'cat' | 'possum' | 'dog' | 'boar' | 'stoat' | 'matriarch';
+export type EnemyKind = 'rat' | 'cat' | 'possum' | 'dog' | 'boar' | 'stoat' | 'matriarch' | 'hedgehog' | 'bighog';
 
 export interface EnemyStats {
   kind: EnemyKind;
@@ -241,6 +257,28 @@ export const ENEMIES: Record<EnemyKind, EnemyStats> = {
     contactIntervalMs: 650,
     score: 15,
     knockbackTaken: 1,
+  },
+  hedgehog: {
+    kind: 'hedgehog',
+    name: 'Hedgehog',
+    maxHealth: 40,
+    speed: 85,
+    radius: 14,
+    contactDamage: 10, // spiny
+    contactIntervalMs: 800,
+    score: 25,
+    knockbackTaken: 0.5,
+  },
+  bighog: {
+    kind: 'bighog',
+    name: 'Giant Hedgehog',
+    maxHealth: 480, // times the wave's health multiplier: 1440 on wave 15
+    speed: 100,
+    radius: 30,
+    contactDamage: 10, // rolling hits harder: see BIGHOG.rollDamage
+    contactIntervalMs: 900,
+    score: 1000,
+    knockbackTaken: 0,
   },
   matriarch: {
     kind: 'matriarch',
@@ -381,6 +419,64 @@ export const MATRIARCH = {
   dazeTaken: 0.35,
 };
 
+/** Hedgehogs curl up when hit: half damage while curled, then a pause before they can curl again. */
+export const HEDGEHOG = {
+  curlMs: 1000,
+  curlCooldownMs: 1500,
+  curledDamageMul: 0.5,
+};
+
+export type BighogAttack = 'roll' | 'quills' | 'call';
+
+/** The Giant Hedgehog, boss of the Coast. Spines block most damage from the front. */
+export const BIGHOG = {
+  roamMs: 1200,
+  windupMs: { roll: 800, quills: 650, call: 600 } satisfies Record<BighogAttack, number>,
+  actCapMs: { roll: 2800, quills: 400, call: 120 } satisfies Record<BighogAttack, number>,
+  recoverMs: { roll: 500, quills: 600, call: 500 } satisfies Record<BighogAttack, number>,
+  summonAttack: 'call' as BighogAttack,
+  summonCooldownMs: 9000,
+  enrageAt: 0.4,
+  enrageWindupMul: 0.7,
+  enrageRecoverMul: 0.7,
+  enrageSpeedMul: 1.25,
+
+  frontArcDeg: 45, // shots arriving within ±45° of its face...
+  frontDamageMul: 0.5, // ...only do half: hit it from the side or behind
+
+  rollSpeed: 460,
+  rollMs: 2000,
+  rollDamage: 18, // at most once per roll: after hitting, it rolls on through
+  rollMaxBounces: 2, // the roll ends at the second bounce (then dizzy)
+  rollDamageTakenMul: 0.25, // a rolling ball of spines is hard to hurt...
+  dizzyMs: 1800, // ...but it is dizzy afterwards...
+  dizzyDamageMul: 1.6, // ...and takes extra damage from any side
+
+  quillCount: 14,
+  quillSpeed: 300,
+  quillRange: 600,
+  quillDamage: 8,
+  enrageQuillVolleys: 2,
+
+  callCount: 2,
+  enrageCallCount: 3,
+  maxHedgehogsForCall: 4,
+  dazeTaken: 0.35,
+};
+
+/** Coast map: the tide floods the bottom of the map now and then. */
+export const COAST = {
+  firstTideMs: 25000,
+  tideEveryMs: 40000, // from one tide to the next
+  warnMs: 4000, // "The tide is coming in!" before the water rises
+  riseMs: 2500,
+  highMs: 12000, // at full height
+  fallMs: 2500,
+  floodDepth: 520, // px from the bottom edge at high tide (world is 1600 tall)
+  waterSpeedMul: 0.55, // everyone wades
+  rockPools: 6, // boulders and driftwood use the usual obstacle counts (OBSTACLES)
+};
+
 /** Winter map features. */
 export const WINTER = {
   icePatches: 7,
@@ -417,10 +513,22 @@ export const WINTER_MIX: EnemyMixEntry[] = [
   { kind: 'dog', fromWave: 7, weight: 1.5, weightPerWave: 0.4 },
 ];
 
+/** Coast (waves 11-15): hedgehogs join. */
+export const COAST_MIX: EnemyMixEntry[] = [
+  { kind: 'hedgehog', fromWave: 11, weight: 4, weightPerWave: 0.4, hint: 'Hedgehogs curl up when hit. Keep shooting, or use the Mortar.' },
+  { kind: 'stoat', fromWave: 11, weight: 4, weightPerWave: 0.3 },
+  { kind: 'rat', fromWave: 11, weight: 4, weightPerWave: 0 },
+  { kind: 'cat', fromWave: 11, weight: 2.5, weightPerWave: 0.3 },
+  { kind: 'possum', fromWave: 11, weight: 2, weightPerWave: 0.3 },
+  { kind: 'dog', fromWave: 12, weight: 1.5, weightPerWave: 0.4 },
+];
+
 /** Enemies that arrive in packs rather than alone. */
 export const PACK_KINDS: EnemyKind[] = ['rat', 'stoat'];
 
 export const SPAWNER = {
+  /** Minions a boss calls in get this share of the wave's extra health (0.5: x2 instead of x3 at wave 15). */
+  summonHealthShare: 0.5,
   minDistanceFromKiwi: 520, // spawn off-screen-ish
   clearanceFromObstacles: 60,
   packSpreadPx: 45, // how far pack members land from the pack centre

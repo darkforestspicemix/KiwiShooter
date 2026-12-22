@@ -295,6 +295,85 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0xffffff).fillTriangle(6, 4, 16, 2, 16, 6);
     g.generateTexture('frost', 16, 8);
 
+    // --- Coast ---
+    g.clear();
+    g.fillStyle(0xe3cf98).fillRect(0, 0, 64, 64);
+    g.fillStyle(0xd6bf84);
+    for (const [x, y] of [[8, 10], [40, 6], [22, 34], [52, 44], [12, 52], [36, 56], [56, 20]]) g.fillCircle(x, y, 2.5);
+    g.fillStyle(0xf2e2b4);
+    for (const [x, y] of [[28, 16], [48, 34], [14, 26]]) g.fillCircle(x, y, 1.5);
+    g.generateTexture('ground-sand', 64, 64);
+
+    g.clear(); // boulder from above
+    g.fillStyle(0x6f6a62).fillCircle(32, 32, 28);
+    g.fillStyle(0x8a857c).fillCircle(26, 26, 18);
+    g.fillStyle(0xa39d92).fillCircle(22, 21, 8);
+    g.fillStyle(0x5a554e).fillCircle(42, 42, 6);
+    g.generateTexture('rock', 64, 64);
+
+    g.clear(); // driftwood, bleached
+    g.fillStyle(0x9c8a72).fillRoundedRect(0, 4, 140, 28, 12);
+    g.fillStyle(0xc9b89c).fillRoundedRect(6, 9, 128, 8, 4);
+    g.fillStyle(0x8a7860).fillCircle(20, 26, 3).fillCircle(90, 24, 3);
+    g.generateTexture('drift-log', 140, 36);
+    g.clear();
+    g.fillStyle(0x9c8a72).fillRoundedRect(4, 0, 28, 140, 12);
+    g.fillStyle(0xc9b89c).fillRoundedRect(9, 6, 8, 128, 4);
+    g.fillStyle(0x8a7860).fillCircle(26, 20, 3).fillCircle(24, 90, 3);
+    g.generateTexture('drift-logV', 36, 140);
+
+    g.clear(); // hedgehog (faces right): spiky back, pale face
+    g.fillStyle(0x4a3828);
+    for (let i = 0; i < 9; i++) {
+      const a = Math.PI * 0.55 + (i / 8) * Math.PI * 0.9;
+      g.fillTriangle(15 + Math.cos(a) * 9, 16 + Math.sin(a) * 9, 15 + Math.cos(a + 0.25) * 9, 16 + Math.sin(a + 0.25) * 9, 15 + Math.cos(a + 0.12) * 16, 16 + Math.sin(a + 0.12) * 16);
+    }
+    g.fillStyle(0x7a5c3e).fillEllipse(16, 16, 22, 20);
+    g.fillStyle(0xd8c2a0).fillEllipse(26, 16, 10, 10);
+    g.fillStyle(0x000000).fillCircle(31, 16, 1.8).fillCircle(27, 13, 1.2).fillCircle(27, 19, 1.2);
+    g.generateTexture('hedgehog', 34, 32);
+    g.clear(); // curled up
+    g.fillStyle(0x4a3828);
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      g.fillTriangle(17 + Math.cos(a) * 10, 16 + Math.sin(a) * 10, 17 + Math.cos(a + 0.3) * 10, 16 + Math.sin(a + 0.3) * 10, 17 + Math.cos(a + 0.15) * 16, 16 + Math.sin(a + 0.15) * 16);
+    }
+    g.fillStyle(0x6b4f34).fillCircle(17, 16, 11);
+    g.generateTexture('hedgehog-curled', 34, 32);
+
+    g.clear(); // Giant Hedgehog (faces right)
+    g.fillStyle(0x3b2c1f);
+    for (let i = 0; i < 16; i++) {
+      const a = Math.PI * 0.5 + (i / 15) * Math.PI;
+      g.fillTriangle(36 + Math.cos(a) * 22, 34 + Math.sin(a) * 22, 36 + Math.cos(a + 0.2) * 22, 34 + Math.sin(a + 0.2) * 22, 36 + Math.cos(a + 0.1) * 36, 34 + Math.sin(a + 0.1) * 36);
+    }
+    g.fillStyle(0x5c4330).fillEllipse(38, 34, 50, 44);
+    g.fillStyle(0xd8c2a0).fillEllipse(60, 34, 22, 22);
+    g.fillStyle(0x000000).fillCircle(70, 34, 3.5);
+    g.fillStyle(0xd04a2a).fillCircle(62, 27, 2.4).fillCircle(62, 41, 2.4);
+    g.generateTexture('bighog', 76, 68);
+    g.clear(); // rolled up
+    g.fillStyle(0x3b2c1f);
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      g.fillTriangle(38 + Math.cos(a) * 22, 34 + Math.sin(a) * 22, 38 + Math.cos(a + 0.25) * 22, 34 + Math.sin(a + 0.25) * 22, 38 + Math.cos(a + 0.12) * 34, 34 + Math.sin(a + 0.12) * 34);
+    }
+    g.fillStyle(0x4e3826).fillCircle(38, 34, 24);
+    g.lineStyle(3, 0x3b2c1f).strokeCircle(38, 34, 14);
+    g.generateTexture('bighog-ball', 76, 68);
+
+    g.clear(); // quill
+    g.fillStyle(0x3b2c1f).fillTriangle(0, 1, 16, 3, 0, 5);
+    g.fillStyle(0xe8dcc4).fillRect(0, 2, 4, 2);
+    g.generateTexture('quill', 16, 6);
+
+    g.clear(); // pāua disc: iridescent blue-green
+    g.fillStyle(0x1f6f8b).fillCircle(7, 7, 7);
+    g.fillStyle(0x3fd0a8).fillCircle(6, 6, 5);
+    g.fillStyle(0x7a4cff, 0.8).fillCircle(8, 5, 2.5);
+    g.fillStyle(0xe8fbff).fillCircle(5, 5, 1.5);
+    g.generateTexture('paua', 14, 14);
+
     // Small soft dot for particles.
     g.clear();
     g.fillStyle(0xffffff).fillCircle(4, 4, 4);

@@ -59,9 +59,9 @@ export class Boar extends Enemy {
     if (this.brain.phase === 'windup' || this.brain.phase === 'act') this.cancelAttack(now, BOAR.recoverMs.charge);
   }
 
-  takeHit(damage: number, now: number): boolean {
+  takeHit(damage: number, now: number, fromAngle?: number): boolean {
     const mul = now < this.wallStunnedUntil ? BOAR.wallStunDamageMul : 1;
-    const died = super.takeHit(damage * mul, now);
+    const died = super.takeHit(damage * mul, now, fromAngle);
     if (!died && !this.brain.enraged && this.health.fraction < BOAR.enrageAt) {
       this.brain.enrage();
       this.speed *= BOAR.enrageSpeedMul;

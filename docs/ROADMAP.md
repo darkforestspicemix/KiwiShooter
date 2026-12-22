@@ -35,4 +35,23 @@ Fern Flinger (bush) → Frost Flinger (winter, slows) → Pāua Disc (coast, ric
 1. M9 Collectibles ✅
 2. M10 Run structure: chapters, upgrade cards, portal, carried state ✅
 3. M11 Winter Alps chapter: map, stoats, Stoat Matriarch, Frost Flinger ✅
-4. M12+ One chapter at a time; prize screen after the last
+4. M12 The Coast ✅ (prize screen now after wave 15)
+5. M13+ Volcanic plateau, Fiordland: one chapter at a time
+
+## Graphics: 2D/3D view, character gallery, 3D maps (agreed)
+
+Decisions:
+- **Real-time 3D with Three.js.** Phaser keeps all game logic and physics; a Three.js layer draws the same world from an angled top-down camera. The 2D/3D switch changes which layer draws.
+- **Models are built in code first** (stylised low-poly, cel shading, outlines), behind an interface so each can later be swapped for a glTF model from an artist or generator without code changes.
+- **Graphics before the remaining chapters**: G1–G6, then the volcano and Fiordland chapters.
+- **Gallery shows only characters you've met**; the rest appear as silhouettes.
+- Look: angled camera (~55°), chunky characters, saturated colours, toon shading with outlines, per-map lighting. Inspired by the genre's look and feel; all characters and art are original.
+
+| # | Milestone | Done when |
+|---|---|---|
+| G1 | Split visuals from logic | Entities and map are drawn through a view layer; the game looks the same, ready for a second view |
+| G2 | 3D engine | Three.js layer, angled camera, light, shadows, toon shading, aiming on the 3D ground, 2D/3D switch in the menu (remembered); placeholder shapes |
+| G3 | 3D characters | Kiwi, enemies and bosses with simple animation; telegraphs ("!", red rings) in 3D |
+| G4 | Character gallery | Menu screen: 2D sprite and rotatable 3D model side by side, stats and tips; unmet characters as silhouettes |
+| G5 | 3D maps | Bush, winter, coast: props from the same map data, per-map lighting, map edges, animated tide water |
+| G6 | Polish and performance | Effects, frame-rate tuning, 2D fallback on weak devices |

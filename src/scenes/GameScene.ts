@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
-import { CHAPTER_FLOW, KIWI, KIWI_CALL, WINTER, OBSTACLES, PICKUPS, POWER_WEAPONS, WAVES, WEAPONS, WORLD, type PickupKind, type WeaponStats } from '../config/balance';
+import { CHAPTER_FLOW, COAST, KIWI, KIWI_CALL, WINTER, OBSTACLES, PICKUPS, POWER_WEAPONS, WAVES, WEAPONS, WORLD, type PickupKind, type WeaponStats } from '../config/balance';
 import { CHAPTERS, isLastChapter, type ChapterDef } from '../config/chapters';
 import { inEllipse, type Ellipse } from '../systems/terrain';
+import { TideCycle, waterLine } from '../systems/coast';
 import type { EnemyKind } from '../config/balance';
 import { isRunState, newRun, nextChapter, type RunState } from '../systems/run';
 import { drawCards, kiwiMods, upgradeMainWeapon, upgradeMortar, upgradeScatter, type UpgradeId } from '../systems/upgrades';
@@ -39,8 +40,10 @@ const STRAGGLER_ARROWS = 3;
 const CANOPY_RADIUS = 44;
 /** Textures and mood per map. */
 const THEMES = {
-  bush: { ground: 'ground', tree: 'tree', log: 'log', logV: 'logV', background: '#12200f', snowfall: false },
-  winter: { ground: 'ground-snow', tree: 'tree-snow', log: 'log-snow', logV: 'logV-snow', background: '#c9d6e0', snowfall: true },
+  bush: { ground: 'ground', tree: 'tree', log: 'log', logV: 'logV', background: '#12200f', snowfall: false, canopy: true },
+  winter: { ground: 'ground-snow', tree: 'tree-snow', log: 'log-snow', logV: 'logV-snow', background: '#c9d6e0', snowfall: true, canopy: true },
+  // On the coast the "trees" are boulders: solid all the way, no canopy to walk under.
+  coast: { ground: 'ground-sand', tree: 'rock', log: 'drift-log', logV: 'drift-logV', background: '#d9c48f', snowfall: false, canopy: false },
 } as const;
 
 /** What the scene needs from whichever boss is out. */
@@ -50,6 +53,7 @@ type BossLike = Enemy & { enraged: boolean; onEnrage?: () => void };
 const FIRE_SOUND: Record<string, SfxName> = {
   Fern: 'fern',
   Frost: 'fern',
+  Pāua: 'fern',
   Scatter: 'scatter',
   Mortar: 'mortarLaunch',
   Hail: 'fern',
@@ -65,6 +69,9 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   private arrows!: OffscreenArrows;
   private boss: BossLike | null = null;
   private ice: Ellipse[] = [];
+  private tide: TideCycle | null = null;
+  private tideGfx: Phaser.GameObjects.Graphics | null = null;
+  private tideWarned = false;
   private callMeter!: ChargeMeter;
   private callWasFull = false;
   private bullets!: Phaser.Physics.Arcade.Group;
@@ -123,6 +130,9 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.ice = [];
     this.placeObstacles(spawn, this.chapter.mapSeed);
     if (this.chapter.biome === 'winter') this.placeWinter(spawn, this.chapter.mapSeed + 1);
+    this.tide = null;
+    this.tideGfx = null;
+    if (this.chapter.biome === 'coast') this.placeCoast(this.chapter.mapSeed + 1);
 
     const kb = this.input.keyboard!;
     const mods = kiwiMods(KIWI.maxHealth, this.run.upgrades);
@@ -168,7 +178,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     });
 
     this.physics.add.collider(this.kiwi, this.obstacles);
-    this.physics.add.collider(this.enemies, this.obstacles, (e) => (e as Enemy).onHitObstacle(this.now));
+    this.physics.add.collider(this.enemies, this.obstacles, (e, o) => (e as Enemy).onHitObstacle(this.now, o as Phaser.Physics.Arcade.Image));
     this.physics.add.collider(this.enemies, this.enemies);
     this.physics.add.collider(this.bullets, this.obstacles, (b, o) => this.onShotHitsObstacle(b as Bullet, o as Phaser.Physics.Arcade.Image));
     this.physics.add.overlap(this.bullets, this.enemies, (b, e) => this.onBulletHitsEnemy(b as Bullet, e as Enemy));
@@ -226,6 +236,11 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       }
     }
     if (theme.snowfall) this.startSnowfall();
+    if (this.chapter.biome === 'coast') {
+      this.tide = new TideCycle(COAST);
+      this.tide.begin(this.now);
+      this.tideWarned = false;
+    }
     this.cameras.main.fadeIn(400);
   }
 
@@ -240,7 +255,8 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.crosshair.setPosition(aim.x, aim.y);
 
     const onIce = this.ice.some((e) => inEllipse(this.kiwi, e));
-    this.kiwi.updateControl(aim.x, aim.y, time, onIce ? WINTER.iceGrip : null, delta);
+    const line = this.updateTide(time);
+    this.kiwi.updateControl(aim.x, aim.y, time, onIce ? WINTER.iceGrip : null, delta, this.kiwi.y > line ? COAST.waterSpeedMul : 1);
 
     if (pointer.leftButtonDown()) {
       const muzzle = this.kiwi.muzzle();
@@ -249,7 +265,9 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 
     for (const ev of this.waves.update(time)) this.onWaveEvent(ev);
     for (const e of this.enemies.getChildren() as Enemy[]) {
-      if (e.active) e.tick(this.kiwi, time);
+      if (!e.active) continue;
+      e.terrainMul = e.y > line ? COAST.waterSpeedMul : 1;
+      e.tick(this.kiwi, time);
     }
 
     this.hud.update(this.kiwi, this.weapon, this.waves, this.score, time);
@@ -591,11 +609,14 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   }
 
   /** Applies damage; damage actually dealt (not overkill) charges the Kiwi Call. */
-  private damageEnemy(enemy: Enemy, damage: number, charges = true): void {
+  private damageEnemy(enemy: Enemy, damage: number, charges = true, fromAngle?: number): void {
     if (!enemy.active) return;
-    if (charges) this.callMeter.add(Math.min(damage, enemy.health.current) * KIWI_CALL.chargePerDamage * this.callChargeMul);
     const { x, y, kind } = enemy;
-    if (enemy.takeHit(damage, this.now)) {
+    const before = enemy.health.current;
+    const died = enemy.takeHit(damage, this.now, fromAngle);
+    // Charge from what was really dealt (no overkill, no blocked damage).
+    if (charges) this.callMeter.add((before - (died ? 0 : enemy.health.current)) * KIWI_CALL.chargePerDamage * this.callChargeMul);
+    if (died) {
       this.kills++;
       this.score += enemy.stats.score;
       this.fx.death(x, y, kind);
@@ -640,7 +661,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     if (bullet.pierceLeft > 0) bullet.pierceLeft--; // Piercing Shot: keeps flying
     else bullet.kill();
     this.fx.hit(bullet.x, bullet.y);
-    this.damageEnemy(enemy, damage);
+    this.damageEnemy(enemy, damage, true, rotation);
     if (knockback > 0) enemy.knock(rotation, knockback, stunMs, this.now);
   }
 
@@ -655,7 +676,8 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     if (this.over || !enemy.active || enemy.untargetable) return;
     const now = this.now;
     if (!enemy.contact.tryUse(now)) return;
-    this.hurtKiwi(enemy.contactDamage);
+    const damage = enemy.contactDamage;
+    if (damage > 0) this.hurtKiwi(damage); // e.g. a rolling hedgehog that already hit this roll
   }
 
   private onShotHitsKiwi(shot: Bullet): void {
@@ -688,11 +710,63 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     return (this.enemies.getChildren() as Enemy[]).filter((e) => e.active && e.kind === kind).length;
   }
 
-  /** Shots stop at obstacles; snowdrifts take the damage and break. */
+  /** Shots stop at obstacles (Pāua Discs ricochet first); snowdrifts take the damage and break. */
   private onShotHitsObstacle(shot: Bullet, obstacle: Phaser.Physics.Arcade.Image): void {
+    if (!shot.active) return;
     const damage = shot.damage;
-    shot.kill();
     if (obstacle.getData('hp') !== undefined) this.damageDrift(obstacle, damage);
+    if (shot.bouncesLeft > 0) {
+      shot.bouncesLeft--; // physics already reflected it
+      shot.hits.clear(); // a ricochet may hit the same enemy again
+      this.fx.hit(shot.x, shot.y, 0x9fe8ff);
+      return;
+    }
+    shot.kill();
+  }
+
+  /** EnemyHost: spines took most of a hit. */
+  blocked(x: number, y: number): void {
+    this.fx.hit(x, y, 0xbbbbbb);
+    sfx.play('tink');
+  }
+
+  /** Coast: boulders, driftwood, rock pools and the tide. */
+  private placeCoast(seed: number): void {
+    const rng = createRng(seed);
+    const g = this.add.graphics().setDepth(1);
+    for (let i = 0; i < COAST.rockPools; i++) {
+      const x = 150 + rng() * (WORLD.width - 300);
+      const y = 150 + rng() * (WORLD.height - 700);
+      const rx = 40 + rng() * 40;
+      g.fillStyle(0x8a857c, 0.6).fillEllipse(x, y, rx * 2 + 12, rx * 1.2 + 12);
+      g.fillStyle(0x2f7f9b, 0.85).fillEllipse(x, y, rx * 2, rx * 1.2);
+      g.fillStyle(0x9fe8ff, 0.5).fillEllipse(x - rx * 0.3, y - rx * 0.2, rx * 0.6, rx * 0.25);
+    }
+    // Wet sand along the waterline at low tide.
+    g.fillStyle(0xc7b27a, 1).fillRect(0, WORLD.height - 50, WORLD.width, 50);
+    this.tideGfx = this.add.graphics().setDepth(3);
+  }
+
+  /** Draws the water and announces the tide. Returns the y of the waterline (below the world when out). */
+  private updateTide(now: number): number {
+    if (!this.tide || !this.tideGfx) return Infinity;
+    const state = this.tide.state(now);
+    if (state === 'warning' && !this.tideWarned) {
+      this.tideWarned = true;
+      sfx.play('tide');
+      this.hud.announce('The tide is coming in!', 'Get up the beach: the water slows everyone', 2400);
+    }
+    if (state !== 'warning') this.tideWarned = false;
+    const level = this.tide.level(now);
+    const line = waterLine(WORLD.height, COAST.floodDepth, level);
+    const g = this.tideGfx;
+    g.clear();
+    if (level > 0) {
+      g.fillStyle(0x2f8fb3, 0.45).fillRect(0, line, WORLD.width, WORLD.height - line);
+      g.fillStyle(0xffffff, 0.7);
+      for (let x = 0; x < WORLD.width; x += 40) g.fillEllipse(x + 20, line + Math.sin(now / 300 + x / 60) * 4, 36, 8); // foam
+    }
+    return level > 0 ? line : Infinity;
   }
 
   private damageDriftsNear(x: number, y: number, radius: number, damage: number): void {
@@ -769,10 +843,10 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   }
 
   /** EnemyHost: possums throw through this. */
-  fireEnemyShot(x: number, y: number, angle: number, speed: number, range: number, damage: number): void {
+  fireEnemyShot(x: number, y: number, angle: number, speed: number, range: number, damage: number, texture = 'pebble'): void {
     if (this.over) return;
     const shot = this.enemyShots.get(x, y) as Bullet | null;
-    shot?.fire(x, y, angle, speed, range, damage, 'pebble');
+    shot?.fire(x, y, angle, speed, range, damage, texture);
     sfx.play('throw');
   }
 
@@ -804,14 +878,15 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         const upright = key === 'log' && rng() < 0.5;
         const texture = key === 'tree' ? theme.tree : upright ? theme.logV : theme.log;
         const obj = this.obstacles.create(x, y, texture) as Phaser.Physics.Arcade.Image;
-        obj.setDepth(key === 'tree' ? 20 : 5); // canopies draw over the kiwi
-        if (key === 'tree') this.trees.push(obj);
+        obj.setDepth(key === 'tree' && theme.canopy ? 20 : 5); // canopies draw over the kiwi
+        if (key === 'tree' && theme.canopy) this.trees.push(obj);
         const body = obj.body as Phaser.Physics.Arcade.StaticBody;
         if (key === 'tree') {
-          // Only the trunk blocks, not the whole canopy. reset() applies the offset to the position;
-          // setCircle alone leaves the circle in the top-left corner of the sprite.
-          const r = 40 * bodyScale;
-          body.setCircle(r, 40 - r, 40 - r);
+          // Trees: only the trunk blocks, not the canopy. Boulders: the whole rock blocks.
+          // reset() applies the offset to the position; setCircle alone leaves the circle in the top-left corner.
+          const half = obj.width / 2;
+          const r = theme.canopy ? 40 * bodyScale : half - 4;
+          body.setCircle(r, half - r, half - r);
           body.reset();
         } else {
           obj.refreshBody();

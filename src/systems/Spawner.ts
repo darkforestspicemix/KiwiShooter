@@ -8,6 +8,8 @@ import { Dog } from '../entities/Dog';
 import { Boar } from '../entities/Boar';
 import { Stoat } from '../entities/Stoat';
 import { Matriarch } from '../entities/Matriarch';
+import { Hedgehog } from '../entities/Hedgehog';
+import { Bighog } from '../entities/Bighog';
 import type { Vec2 } from './movement';
 import { pickSpawnPoint } from './spawnPoint';
 import { pickEnemyKind } from './behaviours';
@@ -21,11 +23,13 @@ const FACTORIES: Record<EnemyKind, (scene: Phaser.Scene) => Enemy> = {
   boar: (s) => new Boar(s),
   stoat: (s) => new Stoat(s),
   matriarch: (s) => new Matriarch(s),
+  hedgehog: (s) => new Hedgehog(s),
+  bighog: (s) => new Bighog(s),
 };
 
 /** Places enemies away from the kiwi and clear of obstacles, reusing pooled ones per kind. */
 export class Spawner {
-  private pools: Record<EnemyKind, Enemy[]> = { rat: [], cat: [], possum: [], dog: [], boar: [], stoat: [], matriarch: [] };
+  private pools: Record<EnemyKind, Enemy[]> = { rat: [], cat: [], possum: [], dog: [], boar: [], stoat: [], matriarch: [], hedgehog: [], bighog: [] };
   /** Which predators the current chapter draws from. */
   mix: EnemyMixEntry[] = BUSH_MIX;
 
@@ -86,7 +90,9 @@ export class Spawner {
       const x = Phaser.Math.Clamp(centre.x + Math.cos(a) * 75, 40, WORLD.width - 40);
       const y = Phaser.Math.Clamp(centre.y + Math.sin(a) * 75, 40, WORLD.height - 40);
       if (!this.isClear(x, y, -40)) continue; // summons may land close to trees
-      this.obtain(kind).spawn(x, y, spec.healthMul, spec.speedMul, this.clock());
+      // Called-in minions are weaker than wave enemies: only part of the wave's extra health.
+      const healthMul = 1 + (spec.healthMul - 1) * SPAWNER.summonHealthShare;
+      this.obtain(kind).spawn(x, y, healthMul, spec.speedMul, this.clock());
       placed++;
     }
     return placed;

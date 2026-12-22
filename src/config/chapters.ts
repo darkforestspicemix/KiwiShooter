@@ -1,6 +1,6 @@
-import { BUSH_MIX, WAVES, WEAPONS, WINTER_MIX, type BulletWeaponStats, type EnemyKind, type EnemyMixEntry } from './balance';
+import { BUSH_MIX, COAST_MIX, WAVES, WEAPONS, WINTER_MIX, type BulletWeaponStats, type EnemyKind, type EnemyMixEntry } from './balance';
 
-export type Biome = 'bush' | 'winter';
+export type Biome = 'bush' | 'winter' | 'coast';
 
 /** One map: five waves ending in a boss. Data only; the game scene reads it. */
 export interface ChapterDef {
@@ -43,6 +43,18 @@ export const CHAPTERS: ChapterDef[] = [
     mix: WINTER_MIX,
     bossHint: 'Stoat Matriarch! Watch the snow bump, step out of the red ring, then hit her while she is dazed.',
     mainWeaponHint: 'Shots slow enemies down',
+  },
+  {
+    id: 'coast',
+    name: 'The Coast',
+    subtitle: 'Waves 11–15 · dunes, driftwood and the tide',
+    mapSeed: 9001,
+    mainWeapon: WEAPONS.pauaDisc,
+    boss: 'bighog',
+    biome: 'coast',
+    mix: COAST_MIX,
+    bossHint: 'Giant Hedgehog! Its spines block shots from the front: hit it from the side, or while it is dizzy after a roll.',
+    mainWeaponHint: 'Discs bounce off rocks and logs twice',
   },
 ];
 

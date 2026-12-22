@@ -8,7 +8,9 @@ export type Target = { x: number; y: number };
 
 /** What enemies may ask of the game scene. */
 export interface EnemyHost {
-  fireEnemyShot(x: number, y: number, angle: number, speed: number, range: number, damage: number): void;
+  fireEnemyShot(x: number, y: number, angle: number, speed: number, range: number, damage: number, texture?: string): void;
+  /** A hit was mostly blocked (spines): show it. */
+  blocked(x: number, y: number): void;
   /** Boss ground-pound: hurts the kiwi if inside the radius. */
   bossStomp(x: number, y: number, radius: number, damage: number): void;
   /** Boss calls in minions (rats by default) around a point; returns how many came. */
@@ -34,6 +36,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private detour = new Detour();
   /** True while it can't be hit or touched (the Matriarch underground). */
   untargetable = false;
+  /** Set by the scene each frame: 1 normally, lower while wading through the tide. */
+  terrainMul = 1;
   private chillUntil = 0;
   private chillMul = 1;
   private chillFactor = 1;
@@ -138,8 +142,11 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.onKnocked(now);
   }
 
-  /** Returns true if this hit killed the enemy. */
-  takeHit(damage: number, now: number): boolean {
+  /**
+   * Returns true if this hit killed the enemy. `fromAngle` is the direction the shot was travelling,
+   * when known (used by enemies that block hits from the front).
+   */
+  takeHit(damage: number, now: number, _fromAngle?: number): boolean {
     const died = this.health.damage(damage);
     if (died) {
       this.die();
@@ -150,8 +157,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     return died;
   }
 
-  /** The scene calls this every frame the enemy pushes against a tree or log. */
-  onHitObstacle(now: number): void {
+  /** The scene calls this every frame the enemy pushes against a tree, rock or log. */
+  onHitObstacle(now: number, _obstacle?: { x: number; y: number }): void {
     this.detour.blocked(now);
   }
 
@@ -187,7 +194,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   protected moveAt(angle: number, speed: number, face = true): void {
-    this.scene.physics.velocityFromRotation(angle, speed * this.chillFactor, this.velocity);
+    this.scene.physics.velocityFromRotation(angle, speed * this.chillFactor * this.terrainMul, this.velocity);
     if (face) this.setRotation(angle);
   }
 

@@ -37,7 +37,9 @@ import { WorldHudCameras } from '../view/WorldHudCameras';
 import { actorView, enemyView, obstacleType, pickupViews, projectileViews } from '../view/snapshot';
 import { idOf } from '../view/ids';
 import type { MapDescription, ViewEvent, WorldSnapshot } from '../view/types';
-import { getView3D, view3dCreated, type View3D } from '../view3d/View3D';
+import type { View3D } from '../view3d/View3D';
+import { loadView3D, view3dIfLoaded } from '../view3d/loader';
+import { FpsMonitor, loadQuality, saveQuality } from '../view/quality';
 import { markMet } from '../systems/bestiary';
 import { loadViewMode, otherMode, saveViewMode, type ViewMode } from '../view/viewMode';
 import { sfx, type SfxName } from '../audio/sfx';
@@ -102,6 +104,10 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   /** The 3D view while it is drawing the world; null in 2D. */
   private v3: View3D | null = null;
   private offView3d: (() => void) | null = null;
+  /** Bumped on every view change, so a late-arriving 3D download can tell it's stale. */
+  private viewToken = 0;
+  private fpsMonitor = new FpsMonitor();
+  private showFps = false;
   /** Kinds already recorded as met this run (saves re-checking storage every frame). */
   private metKinds = new Set<string>();
   private crackedObstacles = new Set<number>();
@@ -324,7 +330,21 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.fadeCanopies();
     this.updatePickups(time);
     this.updatePortal(time);
-    this.v3?.render(this.snapshot());
+    if (this.v3) {
+      this.v3.render(this.snapshot());
+      // Too slow on High for 5 s: drop to Low and say so.
+      // rawDelta: the real time between frames. Phaser's `delta` is smoothed and capped at 16.7 ms
+      // (on a slow machine the game runs in slow motion rather than skipping), so it always reads 60 fps.
+      this.fpsMonitor.push(this.game.loop.rawDelta);
+      if (this.fpsMonitor.tooSlow && loadQuality() === 'high') {
+        saveQuality('low');
+        this.v3.setQuality('low');
+        this.fpsMonitor.reset();
+        this.hud.announce('3D set to Low quality', 'For smoother play. Change it in the menu.', 2200);
+      }
+    }
+    if (!this.v3) this.fpsMonitor.push(this.game.loop.rawDelta); // keep the readout honest in 2D too
+    if (this.showFps) this.hud.setFps(`${Math.round(this.fpsMonitor.fps)} fps · ${this.v3 ? `3D ${loadQuality()}` : '2D'}`);
     if (this.callMeter.isFull && !this.callWasFull) {
       this.floatText(this.kiwi.x, this.kiwi.y - 40, 'Kiwi Call ready!', '#ffd23f');
       sfx.play('callReady');
@@ -334,26 +354,47 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 
   /**
    * Switches between the 2D view (Phaser draws the world) and the 3D view (Three.js draws it from
-   * snapshots and events; Phaser keeps the HUD and all game logic). Falls back to 2D without WebGL.
+   * snapshots and events; Phaser keeps the HUD and all game logic). The 3D code downloads the first
+   * time it's needed; until then (or without WebGL) the game stays 2D.
    */
   private setViewMode(mode: ViewMode, save: boolean): ViewMode {
-    const v3 = mode === '3d' ? getView3D() : null;
-    if (mode === '3d' && !v3) mode = '2d';
+    const token = ++this.viewToken;
+    this.detachView3D();
+    this.viewMode = mode;
+    if (save) saveViewMode(mode);
+    if (mode === '2d') return mode;
+    const ready = view3dIfLoaded();
+    if (ready) this.attachView3D(ready);
+    else {
+      void loadView3D().then((v3) => {
+        if (token !== this.viewToken || !this.sys.isActive()) return; // switched away, or a new scene
+        if (v3) this.attachView3D(v3);
+        else {
+          this.viewMode = '2d';
+          this.floatText(this.kiwi.x, this.kiwi.y - 40, '3D not available here', '#ffffff');
+        }
+      });
+    }
+    return mode;
+  }
+
+  private attachView3D(v3: View3D): void {
+    v3.setQuality(loadQuality());
+    v3.setMap(this.mapDescription, this.textures.get(THEMES[this.chapter.biome].ground).getSourceImage() as HTMLCanvasElement);
+    this.offView3d = this.viewBus.on((e) => v3.onEvent(e));
+    v3.show();
+    v3.render(this.snapshot());
+    this.v3 = v3;
+    this.cams.setWorldVisible(false);
+    this.fpsMonitor.reset();
+  }
+
+  private detachView3D(): void {
     this.offView3d?.();
     this.offView3d = null;
-    if (v3) {
-      v3.setMap(this.mapDescription, this.textures.get(THEMES[this.chapter.biome].ground).getSourceImage() as HTMLCanvasElement);
-      this.offView3d = this.viewBus.on((e) => v3.onEvent(e));
-      v3.show();
-      v3.render(this.snapshot());
-    } else {
-      getView3DIfCreated()?.hide();
-    }
-    this.v3 = v3;
-    this.viewMode = mode;
-    this.cams.setWorldVisible(mode === '2d');
-    if (save) saveViewMode(mode);
-    return mode;
+    view3dIfLoaded()?.hide();
+    this.v3 = null;
+    this.cams.setWorldVisible(true);
   }
 
   /** Current game time (see clock). */
@@ -589,6 +630,10 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     kb.on('keydown-ESC', () => this.pauseGame());
     kb.on('keydown-P', () => this.pauseGame());
     kb.on('keydown-M', () => this.floatText(this.kiwi.x, this.kiwi.y - 40, sfx.toggleMute() ? 'Sound off' : 'Sound on', '#ffffff'));
+    kb.on('keydown-F', () => {
+      this.showFps = !this.showFps;
+      this.hud.setFps(this.showFps ? '…' : '');
+    });
     kb.on('keydown-V', () => {
       if (this.over) return;
       const mode = this.setViewMode(otherMode(this.viewMode), true);
@@ -1032,9 +1077,4 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 function startChapterFromUrl(): number {
   const n = Number(new URLSearchParams(window.location.search).get('chapter'));
   return Number.isInteger(n) && n >= 1 ? Math.min(n, CHAPTERS.length) - 1 : 0;
-}
-
-/** The 3D view if one was ever created (never creates one just to hide it). */
-function getView3DIfCreated(): View3D | null {
-  return view3dCreated() ? getView3D() : null;
 }

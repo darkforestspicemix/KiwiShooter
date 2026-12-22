@@ -3,7 +3,7 @@ import { ENEMIES, KIWI, type EnemyKind } from '../config/balance';
 import { GALLERY, type GalleryEntry } from '../config/gallery';
 import { sfx } from '../audio/sfx';
 import { firstAppearance, loadMet } from '../systems/bestiary';
-import { ModelViewer, type Rect } from '../view3d/ModelViewer';
+import type { ModelViewer, Rect } from '../view3d/ModelViewer';
 
 const FONT = 'sans-serif';
 const ROLE_COLOR: Record<GalleryEntry['role'], string> = { Hero: '#6fd0ff', Predator: '#cfe8b8', Boss: '#ff9f80' };
@@ -71,14 +71,19 @@ export class GalleryScene extends Phaser.Scene {
 
     this.add.text(width - 24, height - 20, 'Esc · back to menu   ↑ ↓ · browse', { fontFamily: FONT, fontSize: '14px', color: '#cfe8b8' }).setOrigin(1, 1);
 
-    // The 3D stage: its own canvas over the model panel. Without WebGL, the gallery shows 2D only.
-    try {
-      this.viewer = new ModelViewer(document.getElementById('game') ?? document.body, modelRect);
-    } catch {
-      this.viewer = null;
-      this.add.text(modelRect.x + modelRect.width / 2, modelRect.y + modelRect.height / 2, '3D preview unavailable', { fontFamily: FONT, fontSize: '16px', color: '#9fb894' }).setOrigin(0.5);
-    }
+    // The 3D stage: its own canvas over the model panel, downloaded on first use. Without WebGL, 2D only.
+    let closed = false;
+    const loadingText = this.add.text(modelRect.x + modelRect.width / 2, modelRect.y + modelRect.height / 2, 'Loading 3D…', { fontFamily: FONT, fontSize: '16px', color: '#9fb894' }).setOrigin(0.5);
+    void import('../view3d/ModelViewer')
+      .then((m) => {
+        if (closed) return;
+        this.viewer = new m.ModelViewer(document.getElementById('game') ?? document.body, modelRect);
+        loadingText.destroy();
+        this.select(this.index);
+      })
+      .catch(() => loadingText.setText('3D preview unavailable'));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      closed = true;
       this.viewer?.dispose();
       this.viewer = null;
       this.listTexts = [];

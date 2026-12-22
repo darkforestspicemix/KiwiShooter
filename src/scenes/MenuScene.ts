@@ -3,7 +3,8 @@ import { sfx } from '../audio/sfx';
 import { readBest } from '../systems/bestScore';
 import { FRESH_RUN } from '../systems/run';
 import { loadViewMode, otherMode, saveViewMode } from '../view/viewMode';
-import { getView3D, view3dCreated } from '../view3d/View3D';
+import { view3dIfLoaded } from '../view3d/loader';
+import { loadQuality, saveQuality } from '../view/quality';
 import { loadMet } from '../systems/bestiary';
 import { GALLERY } from '../config/gallery';
 
@@ -19,6 +20,7 @@ const CONTROLS: [string, string][] = [
   ['M', 'sound on/off'],
   ['V', 'switch 2D / 3D view'],
   ['G', 'character gallery'],
+  ['F', 'show frame rate (in game)'],
 ];
 
 export class MenuScene extends Phaser.Scene {
@@ -30,7 +32,7 @@ export class MenuScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const cx = width / 2;
     this.input.setDefaultCursor('default');
-    if (view3dCreated()) getView3D()?.hide(); // the menu is 2D
+    view3dIfLoaded()?.hide(); // the menu is 2D
 
     // Bush backdrop.
     this.add.tileSprite(0, 0, width, height, 'ground').setOrigin(0, 0);
@@ -96,6 +98,20 @@ export class MenuScene extends Phaser.Scene {
       toggleView();
     });
     this.input.keyboard?.on('keydown-V', toggleView);
+
+    // 3D quality: High (shadows, sharper) or Low (smoother on slower computers).
+    const qualityLabel = this.add
+      .text(width - 16, height - 62, '', { fontFamily: FONT, fontSize: '16px', color: '#ffe27a' })
+      .setOrigin(1, 1)
+      .setInteractive({ useHandCursor: true });
+    const refreshQuality = () => qualityLabel.setText(`3D quality: ${loadQuality() === 'high' ? 'High' : 'Low'}`);
+    refreshQuality();
+    qualityLabel.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: { stopPropagation(): void }) => {
+      ev.stopPropagation();
+      saveQuality(loadQuality() === 'high' ? 'low' : 'high');
+      refreshQuality();
+      sfx.play('click');
+    });
 
     // Character gallery.
     const met = loadMet();

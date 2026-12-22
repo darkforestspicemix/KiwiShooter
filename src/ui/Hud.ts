@@ -16,6 +16,7 @@ export class Hud {
   private subBanner: Phaser.GameObjects.Text;
   private hint: Phaser.GameObjects.Text;
   private bossBar: Phaser.GameObjects.Graphics;
+  private fpsText: Phaser.GameObjects.Text;
   private bossName: Phaser.GameObjects.Text;
 
   constructor(private scene: Phaser.Scene) {
@@ -41,10 +42,11 @@ export class Hud {
     );
     this.hint = fixed(
       scene.add
-        .text(16, 0, 'WASD move · mouse aim · left click fire · 1/2/3 or wheel switch · Space dodge · E or right click Kiwi Call · V 2D/3D', { fontFamily: FONT, fontSize: '14px', color: '#e4f5d6', stroke: '#0b1a08', strokeThickness: 4 })
+        .text(16, 0, 'WASD move · mouse aim · left click fire · 1/2/3 or wheel switch · Space dodge · E or right click Kiwi Call · V 2D/3D · F fps', { fontFamily: FONT, fontSize: '14px', color: '#e4f5d6', stroke: '#0b1a08', strokeThickness: 4 })
         .setOrigin(0.5, 1),
     );
     this.bossBar = fixed(scene.add.graphics());
+    this.fpsText = fixed(scene.add.text(0, 44, '', { ...style, fontSize: '14px' }).setOrigin(1, 0));
     this.bossName = fixed(
       scene.add
         .text(0, 52, '', { fontFamily: FONT, fontSize: '16px', color: '#ffd9c9', stroke: '#0b1a08', strokeThickness: 3 })
@@ -73,6 +75,11 @@ export class Hud {
     this.banner.setPosition(width / 2, height / 2 - 120);
     this.subBanner.setPosition(width / 2, height / 2 - 75);
     this.hint.setPosition(width / 2, height - 72); // just above the slot bar
+  }
+
+  /** Frame-rate readout under the score (F toggles it); '' hides it. */
+  setFps(text: string): void {
+    this.fpsText.setText(text).setX(this.scene.scale.width - 16);
   }
 
   /** Boss health bar under the wave line; pass null to hide. */

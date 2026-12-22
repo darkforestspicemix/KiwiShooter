@@ -167,6 +167,8 @@ class Foam {
 
 export interface Scenery {
   group: THREE.Group;
+  /** 1 = all decoration, 0.5 = half (low quality). Edges stay complete. */
+  setDensity(f: number): void;
   /** Per frame: animates water; `tideLevel` 0..1 moves the tide. */
   update(time: number, tideLevel: number | null): void;
 }
@@ -240,8 +242,13 @@ export function buildScenery(map: MapDescription): Scenery {
     tide = { water, foam, depth };
   }
 
+  const decor = group.children.filter((c): c is THREE.InstancedMesh => (c as THREE.InstancedMesh).isInstancedMesh);
+  const full = decor.map((m) => m.count);
   return {
     group,
+    setDensity(f) {
+      decor.forEach((m, i) => (m.count = Math.max(1, Math.round(full[i] * f))));
+    },
     update(time, tideLevel) {
       for (const w of waters) w.update(time);
       if (tide) {

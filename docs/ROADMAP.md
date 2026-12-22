@@ -54,4 +54,4 @@ Decisions:
 | G3 ✅ | 3D characters | Kiwi, enemies and bosses with simple animation; telegraphs ("!", red rings) in 3D |
 | G4 ✅ | Character gallery | Menu screen: 2D sprite and rotatable 3D model side by side, stats and tips; unmet characters as silhouettes |
 | G5 ✅ | 3D maps | Bush, winter, coast: props from the same map data, per-map lighting, map edges, animated tide water |
-| G6 | Polish and performance | Effects, frame-rate tuning, 2D fallback on weak devices |
+| G6 ✅ | Polish and performance | Effects, frame-rate tuning, 2D fallback on weak devices |

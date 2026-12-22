@@ -24,6 +24,8 @@ npm run build    # production build into dist/
 - **Esc** or **P**: pause (Q in the pause screen quits to the menu). The game also pauses when the window loses focus
 - **M**: sound on/off (remembered)
 - **V** (or the View option in the menu): switch between the 2D and the 3D view (remembered)
+- **F** in game: show the frame rate
+- **3D quality** (menu): High (shadows, sharper) or Low (smoother on slower computers). If 3D on High stays below 30 fps for 5 s, it switches to Low by itself
 - **G** in the menu: the **character gallery**: everyone you've met, as a 2D sprite and a 3D model you can turn (drag) and zoom (wheel), with stats, attacks, tips and where they first appear. Characters you haven't met yet are silhouettes
 - **R or click** on the game-over screen: restart
 
@@ -122,7 +124,7 @@ What's next, and the decisions behind it: [docs/ROADMAP.md](docs/ROADMAP.md).
 - `src/systems/waves.ts`: difficulty curve and wave loop (no Phaser, fully tested)
 - `src/entities/`, `src/weapons/`, `src/systems/`, `src/ui/`
 - `src/view/`: the view layer. `GameScene.snapshot()` describes each frame as plain data, `mapDescription` the static map, and `viewBus` announces short-lived effects (hits, deaths, blasts, warning rings, mortar lobs, shockwaves). `WorldHudCameras` draws the world and the HUD with separate cameras, so another renderer (the 3D view) can take over the world while the HUD and physics stay in Phaser
-- `src/view3d/`: the 3D view (Three.js): angled camera following the kiwi, cel shading with outlines, shadows, per-map light. It draws only from the snapshot, the map description and the effect events, so it cannot change gameplay. Characters are rigs in `characters.ts` (a registry: each can be swapped for a glTF model later); scenery, shots and pickups are in `models.ts`. Static parts are merged per group (`merge.ts`) to keep draw calls down. `scenery.ts` adds each map's sky, decoration (instanced: one draw per kind), edges and animated water; it is purely visual. Its canvas sits behind Phaser's transparent canvas; aiming casts a ray from the 3D camera to the ground
+- `src/view3d/`: the 3D view (Three.js): angled camera following the kiwi, cel shading with outlines, shadows, per-map light. It draws only from the snapshot, the map description and the effect events, so it cannot change gameplay. Characters are rigs in `characters.ts` (a registry: each can be swapped for a glTF model later); scenery, shots and pickups are in `models.ts`. Static parts are merged per group (`merge.ts`) to keep draw calls down. `scenery.ts` adds each map's sky, decoration (instanced: one draw per kind), edges and animated water; it is purely visual. Its canvas sits behind Phaser's transparent canvas; aiming casts a ray from the 3D camera to the ground. The 3D code (with Three.js) is a separate download, fetched only the first time 3D or the gallery is opened (`loader.ts`)
 - `tests/`: Vitest tests for pure logic
 
 All art is drawn in code as placeholders, and all sound effects are synthesised in code with the Web Audio API (`src/audio/sfx.ts`), so there are no asset files to license.

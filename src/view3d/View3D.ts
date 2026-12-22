@@ -7,6 +7,7 @@ import { buildCharacter, type CharacterId, type CharacterRig } from './character
 import { bodyScale, motion } from './anim';
 import { mergeStatic } from './merge';
 import { buildScenery, LOOK, type Scenery } from './scenery';
+import type { Quality } from '../view/quality';
 
 const u = (px: number) => px / PX_PER_UNIT;
 
@@ -48,6 +49,7 @@ export class View3D {
   private raycaster = new THREE.Raycaster();
   /** Where the camera looks (scene units): follows the kiwi with a little lag, like the 2D camera. */
   private focus: THREE.Vector3 | null = null;
+  private quality: Quality = 'high';
 
   constructor(parent: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -85,6 +87,21 @@ export class View3D {
     window.addEventListener('resize', resize);
     this.resize();
     this.hide();
+  }
+
+  /** High: shadows, sharper image, full decoration. Low: no shadows, lower resolution, half the decoration. */
+  setQuality(q: Quality): void {
+    if (q === this.quality) return;
+    this.quality = q;
+    this.renderer.setPixelRatio(q === 'high' ? Math.min(window.devicePixelRatio, 1.5) : 0.75);
+    this.resize();
+    this.renderer.shadowMap.enabled = q === 'high';
+    this.sun.castShadow = q === 'high';
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      for (const mat of Array.isArray(m) ? m : m ? [m] : []) mat.needsUpdate = true; // recompile for the shadow change
+    });
+    this.scenery?.setDensity(q === 'high' ? 1 : 0.5);
   }
 
   show(): void {
@@ -141,6 +158,7 @@ export class View3D {
     ground.receiveShadow = true;
     // Sky, decoration, edges and water around and on the arena.
     this.scenery = buildScenery(map);
+    this.scenery.setDensity(this.quality === 'high' ? 1 : 0.5);
     this.mapGroup.add(ground, this.scenery.group);
 
     for (const o of map.obstacles) {
@@ -193,11 +211,11 @@ export class View3D {
     const basic = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
     switch (e.type) {
       case 'hit': {
-        const m = new THREE.Mesh(geo('fxHit', () => new THREE.SphereGeometry(0.35, 8, 6)), basic(e.tint));
+        const m = glow(e.tint, 1.4, 0.9);
         m.position.copy(at(e.x, e.y, 0.9));
         add(m, 160, (t) => {
-          m.scale.setScalar(1 + t);
-          (m.material as THREE.MeshBasicMaterial).opacity = 1 - t;
+          m.scale.setScalar(1.4 + t * 1.2);
+          m.material.opacity = 0.9 * (1 - t);
         });
         break;
       }
@@ -220,6 +238,9 @@ export class View3D {
           m.scale.set(r * (0.4 + t * 0.7), r * 0.5 * (1 - t), r * (0.4 + t * 0.7));
           (m.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - t);
         });
+        const flash = glow(0xffd890, r * 2.6, 1);
+        flash.position.copy(at(e.x, e.y, 1.2));
+        add(flash, 260, (t) => (flash.material.opacity = 1 - t));
         if (e.scorch) {
           const s = new THREE.Mesh(geo('disc', () => new THREE.CircleGeometry(1, 40)), basic(0x1b120a, 0.35));
           s.rotation.x = -Math.PI / 2;
@@ -236,6 +257,12 @@ export class View3D {
         add(m, 400, (t) => {
           m.scale.setScalar(0.5 + u(e.radius) * t);
           (m.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t);
+        });
+        const flash = glow(0xffd23f, 6, 1);
+        flash.position.copy(at(e.x, e.y, 1.2));
+        add(flash, 450, (t) => {
+          flash.scale.setScalar(6 + u(e.radius) * 1.5 * t);
+          flash.material.opacity = 1 - t;
         });
         break;
       }
@@ -310,7 +337,13 @@ export class View3D {
       obj.rotation.y = headingToYaw(p.rotation);
     }
     for (const p of s.pickups) {
-      const obj = this.ensure(p.id, `pickup:${p.kind}`, () => buildPickup(p.kind), seen);
+      const obj = this.ensure(p.id, `pickup:${p.kind}`, () => {
+        const pick = buildPickup(p.kind);
+        const halo = glow(p.kind === 'honey' ? 0xffd23f : p.kind === 'feather' ? 0x6fd0ff : 0xff7a3a, 2.6, 0.7);
+        halo.position.y = 0.9;
+        pick.add(halo);
+        return pick;
+      }, seen);
       const pos = toScene(p.x, p.y);
       obj.position.set(pos.x, 0, pos.z);
       obj.visible = p.visible;
@@ -328,6 +361,9 @@ export class View3D {
     // Portal.
     if (s.portal && !this.portal) {
       this.portal = buildPortal();
+      const halo = glow(0x9b7aff, 7, 0.9);
+      halo.position.y = 1.9;
+      this.portal.add(halo);
       this.scene.add(this.portal);
     }
     if (this.portal) {
@@ -525,22 +561,33 @@ function textSprite(text: string, color: string, size: number): THREE.Sprite {
   return sprite;
 }
 
-let instance: View3D | null | undefined;
-
-/** The shared 3D view, created on first use; null if WebGL isn't available (then the game stays 2D). */
-export function getView3D(): View3D | null {
-  if (instance !== undefined) return instance;
+/** Creates the 3D view; null if WebGL isn't available (then the game stays 2D). */
+export function createView3D(): View3D | null {
   try {
-    const parent = document.getElementById('game') ?? document.body;
-    instance = new View3D(parent);
+    return new View3D(document.getElementById('game') ?? document.body);
   } catch (err) {
     console.warn('3D view unavailable, staying in 2D', err);
-    instance = null;
+    return null;
   }
-  return instance;
 }
 
-/** True if a 3D view has already been created (does not create one). */
-export function view3dCreated(): boolean {
-  return !!instance;
+let glowTexture: THREE.CanvasTexture | null = null;
+
+/** A soft additive light sprite: cheap glow for effects, portal and pickups. */
+export function glow(color: number, size: number, opacity = 0.8): THREE.Sprite {
+  if (!glowTexture) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const ctx = c.getContext('2d')!;
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.35, 'rgba(255,255,255,0.45)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    glowTexture = new THREE.CanvasTexture(c);
+  }
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color, blending: THREE.AdditiveBlending, transparent: true, opacity, depthWrite: false }));
+  s.scale.setScalar(size);
+  return s;
 }

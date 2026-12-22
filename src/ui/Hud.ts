@@ -41,7 +41,7 @@ export class Hud {
     );
     this.hint = fixed(
       scene.add
-        .text(16, 0, 'WASD move · mouse aim · left click fire · 1/2/3 or wheel switch · Space dodge · E or right click Kiwi Call', { fontFamily: FONT, fontSize: '14px', color: '#e4f5d6', stroke: '#0b1a08', strokeThickness: 4 })
+        .text(16, 0, 'WASD move · mouse aim · left click fire · 1/2/3 or wheel switch · Space dodge · E or right click Kiwi Call · V 2D/3D', { fontFamily: FONT, fontSize: '14px', color: '#e4f5d6', stroke: '#0b1a08', strokeThickness: 4 })
         .setOrigin(0.5, 1),
     );
     this.bossBar = fixed(scene.add.graphics());

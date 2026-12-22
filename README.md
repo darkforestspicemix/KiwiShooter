@@ -23,6 +23,7 @@ npm run build    # production build into dist/
 - **E** or **right click**: Kiwi Call, once its meter is full
 - **Esc** or **P**: pause (Q in the pause screen quits to the menu). The game also pauses when the window loses focus
 - **M**: sound on/off (remembered)
+- **V** (or the View option in the menu): switch between the 2D and the 3D view (remembered)
 - **R or click** on the game-over screen: restart
 
 ## Weapons
@@ -120,6 +121,7 @@ What's next, and the decisions behind it: [docs/ROADMAP.md](docs/ROADMAP.md).
 - `src/systems/waves.ts`: difficulty curve and wave loop (no Phaser, fully tested)
 - `src/entities/`, `src/weapons/`, `src/systems/`, `src/ui/`
 - `src/view/`: the view layer. `GameScene.snapshot()` describes each frame as plain data, `mapDescription` the static map, and `viewBus` announces short-lived effects (hits, deaths, blasts, warning rings, mortar lobs, shockwaves). `WorldHudCameras` draws the world and the HUD with separate cameras, so another renderer (the 3D view) can take over the world while the HUD and physics stay in Phaser
+- `src/view3d/`: the 3D view (Three.js): angled camera following the kiwi, cel shading with outlines, shadows, per-map light. It draws only from the snapshot, the map description and the effect events, so it cannot change gameplay. Models are built in `models.ts` (placeholders for now) so they can be swapped one by one. Its canvas sits behind Phaser's transparent canvas; aiming casts a ray from the 3D camera to the ground
 - `tests/`: Vitest tests for pure logic
 
 All art is drawn in code as placeholders, and all sound effects are synthesised in code with the Web Audio API (`src/audio/sfx.ts`), so there are no asset files to license.

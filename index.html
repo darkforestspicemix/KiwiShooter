@@ -6,8 +6,10 @@
     <title>Kiwi Shooter</title>
     <style>
       html, body { margin: 0; height: 100%; background: #12200f; overflow: hidden; }
-      #game { width: 100%; height: 100%; }
-      canvas { display: block; }
+      #game { width: 100%; height: 100%; position: relative; }
+      canvas { display: block; position: relative; z-index: 1; }
+      /* The 3D view draws behind Phaser's transparent canvas; the HUD and input stay on top. */
+      canvas.view3d { position: absolute; inset: 0; z-index: 0; }
     </style>
   </head>
   <body>

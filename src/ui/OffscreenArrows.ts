@@ -13,19 +13,23 @@ export class OffscreenArrows {
     private texture = 'arrow',
   ) {}
 
-  /** `targets` in world coordinates. Pass [] to hide all arrows. */
-  update(targets: { x: number; y: number }[], now: number): void {
-    const cam = this.scene.cameras.main;
-    const view = cam.worldView;
+  /**
+   * `targets` in world coordinates. Pass [] to hide all arrows.
+   * `project` maps a world point to the screen; by default the 2D camera's, the 3D view passes its own.
+   */
+  update(targets: { x: number; y: number }[], now: number, project?: (x: number, y: number) => { x: number; y: number }): void {
+    const view = this.scene.cameras.main.worldView;
+    const toScreen = project ?? ((x: number, y: number) => ({ x: x - view.x, y: y - view.y }));
+    const screen = { x: 0, y: 0, width: this.scene.scale.width, height: this.scene.scale.height };
     let used = 0;
     for (const t of targets.slice(0, this.maxShown)) {
-      const m = edgeMarker(view, t, MARGIN);
+      const m = edgeMarker(screen, toScreen(t.x, t.y), MARGIN);
       if (!m) continue;
       const arrow = this.arrows[used] ?? (this.arrows[used] = this.scene.add.image(0, 0, this.texture).setScrollFactor(0).setDepth(95));
       const bob = Math.sin(now / 150) * 3;
       arrow
         .setVisible(true)
-        .setPosition(m.x - view.x + Math.cos(m.angle) * bob, m.y - view.y + Math.sin(m.angle) * bob)
+        .setPosition(m.x + Math.cos(m.angle) * bob, m.y + Math.sin(m.angle) * bob)
         .setRotation(m.angle);
       used++;
     }

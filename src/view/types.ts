@@ -75,6 +75,7 @@ export interface WorldSnapshot {
   crackedObstacles: number[];
   /** 0 = low tide, 1 = high tide; null on maps without a tide. */
   tideLevel: number | null;
+  /** Centre of the 2D camera's view. Only meaningful in 2D: Phaser stops updating a hidden camera. */
   camera: { x: number; y: number };
   aim: { x: number; y: number };
 }

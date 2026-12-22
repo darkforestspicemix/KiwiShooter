@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
 import { readBest } from '../systems/bestScore';
 import { FRESH_RUN } from '../systems/run';
+import { loadViewMode, otherMode, saveViewMode } from '../view/viewMode';
+import { getView3D, view3dCreated } from '../view3d/View3D';
 
 const FONT = 'sans-serif';
 
@@ -13,6 +15,7 @@ const CONTROLS: [string, string][] = [
   ['E / right click', 'Kiwi Call (when charged)'],
   ['Esc / P', 'pause'],
   ['M', 'sound on/off'],
+  ['V', 'switch 2D / 3D view'],
 ];
 
 export class MenuScene extends Phaser.Scene {
@@ -24,6 +27,7 @@ export class MenuScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const cx = width / 2;
     this.input.setDefaultCursor('default');
+    if (view3dCreated()) getView3D()?.hide(); // the menu is 2D
 
     // Bush backdrop.
     this.add.tileSprite(0, 0, width, height, 'ground').setOrigin(0, 0);
@@ -71,6 +75,24 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(1, 1);
     const refreshSound = () => soundLabel.setText(sfx.muted ? 'Sound off (M)' : 'Sound on (M)');
     refreshSound();
+
+    // View: 2D / 3D, remembered. Click it or press V.
+    const viewLabel = this.add
+      .text(width - 16, height - 38, '', { fontFamily: FONT, fontSize: '16px', color: '#ffe27a' })
+      .setOrigin(1, 1)
+      .setInteractive({ useHandCursor: true });
+    const refreshView = () => viewLabel.setText(`View: ${loadViewMode() === '3d' ? '3D' : '2D'}  (V to switch)`);
+    const toggleView = () => {
+      saveViewMode(otherMode(loadViewMode()));
+      refreshView();
+      sfx.play('click');
+    };
+    refreshView();
+    viewLabel.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: { stopPropagation(): void }) => {
+      ev.stopPropagation(); // don't also start the game
+      toggleView();
+    });
+    this.input.keyboard?.on('keydown-V', toggleView);
 
     const begin = () => {
       sfx.unlock();

@@ -12,6 +12,7 @@ const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   backgroundColor: '#12200f',
+  transparent: true, // lets the 3D view show through where the world camera is off
   scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
   physics: { default: 'arcade', arcade: { debug: false } },
   scene: [BootScene, MenuScene, GameScene, PauseScene, UpgradeScene, GameOverScene, PrizeScene],

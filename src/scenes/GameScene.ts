@@ -37,6 +37,8 @@ import { WorldHudCameras } from '../view/WorldHudCameras';
 import { actorView, enemyView, obstacleType, pickupViews, projectileViews } from '../view/snapshot';
 import { idOf } from '../view/ids';
 import type { MapDescription, ViewEvent, WorldSnapshot } from '../view/types';
+import { getView3D, view3dCreated, type View3D } from '../view3d/View3D';
+import { loadViewMode, otherMode, saveViewMode, type ViewMode } from '../view/viewMode';
 import { sfx, type SfxName } from '../audio/sfx';
 
 /** Show edge arrows to enemies once this few are left in a wave. */
@@ -95,6 +97,10 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   mapDescription!: MapDescription;
   private rockPools: Ellipse[] = [];
   private removedObstacles = new Set<number>();
+  private viewMode: ViewMode = '2d';
+  /** The 3D view while it is drawing the world; null in 2D. */
+  private v3: View3D | null = null;
+  private offView3d: (() => void) | null = null;
   private crackedObstacles = new Set<number>();
   private specials!: Phaser.Physics.Arcade.Group;
   private pickups: Pickup[] = [];
@@ -156,6 +162,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.tideGfx = null;
     if (this.chapter.biome === 'coast') this.placeCoast(this.chapter.mapSeed + 1);
     this.mapDescription = this.describeMap();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.setViewMode('2d', false));
 
     const kb = this.input.keyboard!;
     const mods = kiwiMods(KIWI.maxHealth, this.run.upgrades);
@@ -249,6 +256,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.bindWeaponKeys();
     this.bindAbilityKeys();
     this.bindSystemKeys();
+    this.setViewMode(loadViewMode(), false);
     this.waves.start(this.now, this.run.firstWave);
     if (this.run.chapter === 0) this.hud.announce('Defend the bush!', 'Rats incoming');
     else {
@@ -274,7 +282,9 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 
     const pointer = this.input.activePointer;
     // Pointer world position must be recomputed each frame, since the camera moves.
-    const aim = pointer.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
+    // In 3D, aim where the mouse ray meets the ground; in 2D, through the 2D camera.
+    const aim3 = this.v3?.screenToWorld(pointer.x, pointer.y);
+    const aim = aim3 ? new Phaser.Math.Vector2(aim3.x, aim3.y) : (pointer.positionToCamera(this.cameras.main) as Phaser.Math.Vector2);
     this.crosshair.setPosition(aim.x, aim.y);
 
     const onIce = this.ice.some((e) => inEllipse(this.kiwi, e));
@@ -302,15 +312,41 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       this.waves.state === 'active' && this.waves.remaining <= STRAGGLER_ARROWS
         ? (this.enemies.getChildren() as Enemy[]).filter((e) => e.active)
         : [];
-    this.arrows.update(stragglers, time);
+    const project = this.v3 ? (x: number, y: number) => this.v3!.worldToScreen(x, y) : undefined;
+    this.arrows.update(stragglers, time, project);
     this.fadeCanopies();
     this.updatePickups(time);
     this.updatePortal(time);
+    this.v3?.render(this.snapshot());
     if (this.callMeter.isFull && !this.callWasFull) {
       this.floatText(this.kiwi.x, this.kiwi.y - 40, 'Kiwi Call ready!', '#ffd23f');
       sfx.play('callReady');
     }
     this.callWasFull = this.callMeter.isFull;
+  }
+
+  /**
+   * Switches between the 2D view (Phaser draws the world) and the 3D view (Three.js draws it from
+   * snapshots and events; Phaser keeps the HUD and all game logic). Falls back to 2D without WebGL.
+   */
+  private setViewMode(mode: ViewMode, save: boolean): ViewMode {
+    const v3 = mode === '3d' ? getView3D() : null;
+    if (mode === '3d' && !v3) mode = '2d';
+    this.offView3d?.();
+    this.offView3d = null;
+    if (v3) {
+      v3.setMap(this.mapDescription, this.textures.get(THEMES[this.chapter.biome].ground).getSourceImage() as HTMLCanvasElement);
+      this.offView3d = this.viewBus.on((e) => v3.onEvent(e));
+      v3.show();
+      v3.render(this.snapshot());
+    } else {
+      getView3DIfCreated()?.hide();
+    }
+    this.v3 = v3;
+    this.viewMode = mode;
+    this.cams.setWorldVisible(mode === '2d');
+    if (save) saveViewMode(mode);
+    return mode;
   }
 
   /** Current game time (see clock). */
@@ -394,7 +430,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   }
 
   private updatePortal(now: number): void {
-    this.portalArrow.update(this.portal ? [this.portal] : [], now);
+    this.portalArrow.update(this.portal ? [this.portal] : [], now, this.v3 ? (x, y) => this.v3!.worldToScreen(x, y) : undefined);
     if (!this.portal || this.leaving) return;
     if (Phaser.Math.Distance.Between(this.portal.x, this.portal.y, this.kiwi.x, this.kiwi.y) > CHAPTER_FLOW.portalRadius + KIWI.radius) return;
     // Travel: fade out, then restart this scene as the next chapter with everything carried over.
@@ -465,7 +501,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     for (const p of [...this.pickups]) {
       if (Phaser.Math.Distance.Between(p.x, p.y, this.kiwi.x, this.kiwi.y) <= PICKUPS.radius + KIWI.radius) this.collect(p, now);
     }
-    this.pickupArrows.update(this.pickups, now);
+    this.pickupArrows.update(this.pickups, now, this.v3 ? (x, y) => this.v3!.worldToScreen(x, y) : undefined);
 
     const { slot, expired } = this.power.update(now, this.slot);
     this.slot = slot;
@@ -546,6 +582,11 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     kb.on('keydown-ESC', () => this.pauseGame());
     kb.on('keydown-P', () => this.pauseGame());
     kb.on('keydown-M', () => this.floatText(this.kiwi.x, this.kiwi.y - 40, sfx.toggleMute() ? 'Sound off' : 'Sound on', '#ffffff'));
+    kb.on('keydown-V', () => {
+      if (this.over) return;
+      const mode = this.setViewMode(otherMode(this.viewMode), true);
+      this.floatText(this.kiwi.x, this.kiwi.y - 40, mode === '3d' ? '3D view' : '2D view', '#ffffff');
+    });
     // Pause when the window loses focus, so tabbing away never costs a run.
     const onBlur = () => this.pauseGame();
     this.game.events.on(Phaser.Core.Events.BLUR, onBlur);
@@ -984,4 +1025,9 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 function startChapterFromUrl(): number {
   const n = Number(new URLSearchParams(window.location.search).get('chapter'));
   return Number.isInteger(n) && n >= 1 ? Math.min(n, CHAPTERS.length) - 1 : 0;
+}
+
+/** The 3D view if one was ever created (never creates one just to hide it). */
+function getView3DIfCreated(): View3D | null {
+  return view3dCreated() ? getView3D() : null;
 }

@@ -44,10 +44,14 @@ export class WorldHudCameras {
     this.hud.fadeIn(ms);
   }
 
-  /** Fades both cameras; `done` runs when the world camera finishes. */
+  /**
+   * Fades both cameras; `done` runs when the HUD camera finishes. Not the world camera: in 3D it is
+   * hidden, and Phaser doesn't run effects on hidden cameras, so its fade would never complete.
+   * The HUD camera covers the whole screen, so its fade also darkens the 3D view underneath.
+   */
   fadeOut(ms: number, done: () => void): void {
     this.world.fadeOut(ms, 0, 0, 0);
     this.hud.fadeOut(ms, 0, 0, 0);
-    this.world.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, done);
+    this.hud.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, done);
   }
 }

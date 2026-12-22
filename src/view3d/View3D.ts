@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import type { Biome } from '../config/chapters';
 import type { ActorView, MapDescription, ViewEvent, WorldSnapshot } from '../view/types';
 import { PX_PER_UNIT, cameraPosition, DEFAULT_RIG, groundHit, headingToYaw, toScene, toWorld } from './coords';
 import { geo, toon } from './materials';
@@ -7,6 +6,7 @@ import { buildObstacle, buildPickup, buildPortal, buildProjectile } from './mode
 import { buildCharacter, type CharacterId, type CharacterRig } from './characters';
 import { bodyScale, motion } from './anim';
 import { mergeStatic } from './merge';
+import { buildScenery, LOOK, type Scenery } from './scenery';
 
 const u = (px: number) => px / PX_PER_UNIT;
 
@@ -17,11 +17,7 @@ interface Fx {
   update(t: number): void; // t: 0 → 1
 }
 
-const BIOME_LOOK: Record<Biome, { sky: number; ground: number; hemi: [number, number]; sun: number; border: number }> = {
-  bush: { sky: 0x9fd4ff, ground: 0x2c4a22, hemi: [0xdff6ff, 0x2a3a1a], sun: 0xfff2d6, border: 0x1d3317 },
-  winter: { sky: 0xcfe2f2, ground: 0xe6eef5, hemi: [0xffffff, 0x9fb3c4], sun: 0xf4f8ff, border: 0xb9cbd9 },
-  coast: { sky: 0x9ed8f5, ground: 0xe3cf98, hemi: [0xfff6e0, 0xb89a5a], sun: 0xfff0cc, border: 0x2f8fb3 },
-};
+
 
 /**
  * The 3D view (Three.js). It draws only from plain data: the map description, each frame's snapshot
@@ -42,8 +38,7 @@ export class View3D {
   private actors = new Map<number, THREE.Object3D>();
   private fx: Fx[] = [];
   private rings = new Map<number, Fx>();
-  private tide: THREE.Mesh | null = null;
-  private map: MapDescription | null = null;
+  private scenery: Scenery | null = null;
   private crosshair: THREE.Mesh;
   private portal: THREE.Object3D | null = null;
   private now = 0;
@@ -110,7 +105,6 @@ export class View3D {
 
   /** Builds the scenery for a chapter. Call once per chapter (each game scene start). */
   setMap(map: MapDescription, groundSource: CanvasImageSource | null): void {
-    this.map = map;
     for (const obj of [...this.mapGroup.children]) this.mapGroup.remove(obj);
     for (const obj of [...this.actorGroup.children]) this.actorGroup.remove(obj);
     this.obstacles.clear();
@@ -121,17 +115,19 @@ export class View3D {
     this.portal = null;
     this.focus = null; // snap to the kiwi on the first frame of a chapter
 
-    const look = BIOME_LOOK[map.biome];
-    this.scene.background = new THREE.Color(look.sky);
-    this.scene.fog = new THREE.Fog(look.sky, 70, 150);
+    const look = LOOK[map.biome];
+    this.scene.background = new THREE.Color(look.horizon);
+    this.scene.fog = new THREE.Fog(look.horizon, 90, 260);
     this.hemi.color.set(look.hemi[0]);
     this.hemi.groundColor.set(look.hemi[1]);
-    this.sun.color.set(look.sun);
+    this.hemi.intensity = look.hemi[2];
+    this.sun.color.set(look.sun[0]);
+    this.sun.intensity = look.sun[1];
 
     const W = u(map.width);
     const H = u(map.height);
     // Ground, textured with the same tile the 2D view uses.
-    const groundMat = new THREE.MeshToonMaterial({ color: groundSource ? 0xffffff : look.ground });
+    const groundMat = new THREE.MeshToonMaterial({ color: groundSource ? 0xffffff : look.horizon });
     if (groundSource) {
       const tex = new THREE.CanvasTexture(groundSource as HTMLCanvasElement);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -143,14 +139,12 @@ export class View3D {
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(W / 2, 0, H / 2);
     ground.receiveShadow = true;
-    // Beyond the arena: a wide border, so the camera never looks into the void.
-    const border = new THREE.Mesh(new THREE.PlaneGeometry(W * 4, H * 4), new THREE.MeshToonMaterial({ color: look.border }));
-    border.rotation.x = -Math.PI / 2;
-    border.position.set(W / 2, -0.05, H / 2);
-    this.mapGroup.add(ground, border);
+    // Sky, decoration, edges and water around and on the arena.
+    this.scenery = buildScenery(map);
+    this.mapGroup.add(ground, this.scenery.group);
 
     for (const o of map.obstacles) {
-      const obj = buildObstacle(o.type, map.biome, o.w, o.h);
+      const obj = buildObstacle(o.type, map.biome, o.w, o.h, o.id);
       mergeStatic(obj);
       const p = toScene(o.x, o.y);
       obj.position.set(p.x, 0, p.z);
@@ -160,7 +154,7 @@ export class View3D {
       this.mapGroup.add(obj);
     }
     const flat = (e: { x: number; y: number; rx: number; ry: number }, color: number, y: number, opacity: number) => {
-      const m = new THREE.Mesh(geo('disc', () => new THREE.CircleGeometry(1, 40)), new THREE.MeshStandardMaterial({ color, roughness: 0.15, metalness: 0.1, transparent: true, opacity }));
+      const m = new THREE.Mesh(geo('disc', () => new THREE.CircleGeometry(1, 40)), new THREE.MeshStandardMaterial({ color, roughness: 0.05, metalness: 0.15, transparent: true, opacity }));
       m.rotation.x = -Math.PI / 2;
       m.scale.set(u(e.rx), u(e.ry), 1);
       const p = toScene(e.x, e.y, y);
@@ -168,16 +162,20 @@ export class View3D {
       m.receiveShadow = true;
       this.mapGroup.add(m);
     };
-    for (const e of map.ice) flat(e, 0xbfe6ff, 0.02, 0.85);
+    for (const e of map.ice) {
+      flat(e, 0xcdeeff, 0.02, 0.9);
+      // Light streaks so it reads as glossy ice.
+      for (const k of [-0.3, 0.15]) {
+        const streak = new THREE.Mesh(geo('streak', () => new THREE.PlaneGeometry(1, 0.12)), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 }));
+        streak.rotation.set(-Math.PI / 2, 0, 0.6);
+        streak.scale.set(u(e.rx) * 0.7, u(e.ry) * 0.8, 1);
+        const p = toScene(e.x + e.rx * k, e.y - e.ry * k * 0.6);
+        streak.position.set(p.x, 0.03, p.z);
+        this.mapGroup.add(streak);
+      }
+    }
     for (const e of map.rockPools) flat(e, 0x2f7f9b, 0.02, 0.9);
 
-    this.tide = null;
-    if (map.floodDepth > 0) {
-      this.tide = new THREE.Mesh(new THREE.PlaneGeometry(W, 1), new THREE.MeshStandardMaterial({ color: 0x2f8fb3, transparent: true, opacity: 0.55, roughness: 0.1 }));
-      this.tide.rotation.x = -Math.PI / 2;
-      this.tide.visible = false;
-      this.mapGroup.add(this.tide);
-    }
   }
 
   /** Visual effect from the game: build it now, animate it in render(). */
@@ -361,14 +359,8 @@ export class View3D {
       setOpacity(c, under ? 0.35 : 1);
     }
 
-    // Tide.
-    if (this.tide && this.map) {
-      const level = s.tideLevel ?? 0;
-      this.tide.visible = level > 0;
-      const depth = u(this.map.floodDepth * level);
-      this.tide.scale.y = Math.max(0.001, depth);
-      this.tide.position.set(u(this.map.width) / 2, 0.08, u(this.map.height) - depth / 2);
-    }
+    // Water: waves, and the tide sliding in from the sea.
+    this.scenery?.update(s.time, s.tideLevel);
 
     // Effects.
     this.fx = this.fx.filter((f) => {

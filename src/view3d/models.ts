@@ -30,7 +30,7 @@ const OBSTACLE_COLORS: Record<Biome, { trunk: number; canopy: number; log: numbe
 };
 
 /** Trees, boulders, logs and snowdrifts, sized from the obstacle's sprite. */
-export function buildObstacle(type: ObstacleType, biome: Biome, wPx: number, hPx: number): THREE.Object3D {
+export function buildObstacle(type: ObstacleType, biome: Biome, wPx: number, hPx: number, id = 0): THREE.Object3D {
   const c = OBSTACLE_COLORS[biome];
   const g = new THREE.Group();
   if (type === 'tree' && biome === 'winter') {
@@ -40,20 +40,32 @@ export function buildObstacle(type: ObstacleType, biome: Biome, wPx: number, hPx
     [2.2, 1.7, 1.15].forEach((r, i) => {
       const tier = outlined(mesh(cone(r, 2), toon(c.canopy)));
       tier.position.y = 1.6 + i * 1.1;
+      // Snow caps are siblings of the tiers (not children), so the whole pine can be merged.
       const snow = mesh(cone(r * 0.55, 0.8), toon(c.top!));
-      snow.position.y = 1.0;
-      tier.add(snow);
-      g.add(tier);
+      snow.position.y = tier.position.y + 1.0;
+      g.add(tier, snow);
     });
     g.userData.canopy = true;
   } else if (type === 'tree') {
     const trunk = outlined(mesh(cyl(0.45, 2.2), toon(c.trunk)));
     trunk.position.y = 1.1;
     g.add(trunk);
+    // About a third of the bush trees are pōhutukawa: darker leaves and red blossoms.
+    const pohutukawa = id % 3 === 0;
+    const leafColor = pohutukawa ? 0x2b5a22 : c.canopy;
     for (const [x, y, z, r] of [[0, 3, 0, 1.9], [0.8, 3.4, -0.5, 1.2], [-0.7, 3.3, 0.6, 1.1]]) {
-      const leaf = outlined(mesh(sphere(r), toon(c.canopy)));
+      const leaf = outlined(mesh(sphere(r), toon(leafColor)));
       leaf.position.set(x, y, z);
       g.add(leaf);
+    }
+    if (pohutukawa) {
+      for (let i = 0; i < 16; i++) {
+        const a = i * 2.4;
+        const yy = 0.4 + ((i * 37) % 10) / 12;
+        const bloom = mesh(sphere(0.22), toon(0xd62828), false);
+        bloom.position.set(Math.cos(a) * 1.7 * Math.sqrt(1 - yy * yy * 0.5), 3 + yy * 1.4, Math.sin(a) * 1.7 * Math.sqrt(1 - yy * yy * 0.5));
+        g.add(bloom);
+      }
     }
     g.userData.canopy = true;
   } else if (type === 'rock') {

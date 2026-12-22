@@ -38,6 +38,7 @@ import { actorView, enemyView, obstacleType, pickupViews, projectileViews } from
 import { idOf } from '../view/ids';
 import type { MapDescription, ViewEvent, WorldSnapshot } from '../view/types';
 import { getView3D, view3dCreated, type View3D } from '../view3d/View3D';
+import { markMet } from '../systems/bestiary';
 import { loadViewMode, otherMode, saveViewMode, type ViewMode } from '../view/viewMode';
 import { sfx, type SfxName } from '../audio/sfx';
 
@@ -101,6 +102,8 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   /** The 3D view while it is drawing the world; null in 2D. */
   private v3: View3D | null = null;
   private offView3d: (() => void) | null = null;
+  /** Kinds already recorded as met this run (saves re-checking storage every frame). */
+  private metKinds = new Set<string>();
   private crackedObstacles = new Set<number>();
   private specials!: Phaser.Physics.Arcade.Group;
   private pickups: Pickup[] = [];
@@ -299,6 +302,10 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     for (const ev of this.waves.update(time)) this.onWaveEvent(ev);
     for (const e of this.enemies.getChildren() as Enemy[]) {
       if (!e.active) continue;
+      if (!this.metKinds.has(e.kind)) {
+        this.metKinds.add(e.kind);
+        markMet(e.kind); // for the gallery
+      }
       e.terrainMul = e.y > line ? COAST.waterSpeedMul : 1;
       e.tick(this.kiwi, time);
     }

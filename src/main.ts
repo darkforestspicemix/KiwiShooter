@@ -6,6 +6,7 @@ import { MenuScene } from './scenes/MenuScene';
 import { PauseScene } from './scenes/PauseScene';
 import { UpgradeScene } from './scenes/UpgradeScene';
 import { PrizeScene } from './scenes/PrizeScene';
+import { GalleryScene } from './scenes/GalleryScene';
 import { sfx } from './audio/sfx';
 
 const game = new Phaser.Game({
@@ -15,7 +16,7 @@ const game = new Phaser.Game({
   transparent: true, // lets the 3D view show through where the world camera is off
   scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
   physics: { default: 'arcade', arcade: { debug: false } },
-  scene: [BootScene, MenuScene, GameScene, PauseScene, UpgradeScene, GameOverScene, PrizeScene],
+  scene: [BootScene, MenuScene, GalleryScene, GameScene, PauseScene, UpgradeScene, GameOverScene, PrizeScene],
 });
 
 // Dev-only handle for automated playtests; stripped from production builds.

@@ -4,6 +4,8 @@ import { readBest } from '../systems/bestScore';
 import { FRESH_RUN } from '../systems/run';
 import { loadViewMode, otherMode, saveViewMode } from '../view/viewMode';
 import { getView3D, view3dCreated } from '../view3d/View3D';
+import { loadMet } from '../systems/bestiary';
+import { GALLERY } from '../config/gallery';
 
 const FONT = 'sans-serif';
 
@@ -16,6 +18,7 @@ const CONTROLS: [string, string][] = [
   ['Esc / P', 'pause'],
   ['M', 'sound on/off'],
   ['V', 'switch 2D / 3D view'],
+  ['G', 'character gallery'],
 ];
 
 export class MenuScene extends Phaser.Scene {
@@ -93,6 +96,23 @@ export class MenuScene extends Phaser.Scene {
       toggleView();
     });
     this.input.keyboard?.on('keydown-V', toggleView);
+
+    // Character gallery.
+    const met = loadMet();
+    const galleryLabel = this.add
+      .text(16, height - 14, `Gallery · met ${GALLERY.filter((g) => met.has(g.id)).length} of ${GALLERY.length}  (G)`, { fontFamily: FONT, fontSize: '16px', color: '#ffe27a' })
+      .setOrigin(0, 1)
+      .setInteractive({ useHandCursor: true });
+    const openGallery = () => {
+      sfx.unlock();
+      sfx.play('click');
+      this.scene.start('Gallery');
+    };
+    galleryLabel.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: { stopPropagation(): void }) => {
+      ev.stopPropagation(); // don't also start the game
+      openGallery();
+    });
+    this.input.keyboard?.on('keydown-G', openGallery);
 
     const begin = () => {
       sfx.unlock();

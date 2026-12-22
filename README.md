@@ -24,6 +24,7 @@ npm run build    # production build into dist/
 - **Esc** or **P**: pause (Q in the pause screen quits to the menu). The game also pauses when the window loses focus
 - **M**: sound on/off (remembered)
 - **V** (or the View option in the menu): switch between the 2D and the 3D view (remembered)
+- **G** in the menu: the **character gallery**: everyone you've met, as a 2D sprite and a 3D model you can turn (drag) and zoom (wheel), with stats, attacks, tips and where they first appear. Characters you haven't met yet are silhouettes
 - **R or click** on the game-over screen: restart
 
 ## Weapons

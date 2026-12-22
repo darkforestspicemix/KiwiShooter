@@ -1,0 +1,77 @@
+import type { CharacterId } from '../view3d/characters';
+
+/** What the gallery says about each character. Stats and first appearance come from the game config. */
+export interface GalleryEntry {
+  id: CharacterId;
+  name: string;
+  /** 2D texture key. */
+  sprite: string;
+  role: 'Hero' | 'Predator' | 'Boss';
+  description: string;
+  /** How it fights, in a line or two. */
+  attacks: string;
+  tip: string;
+}
+
+export const GALLERY: GalleryEntry[] = [
+  {
+    id: 'kiwi', name: 'Kiwi', sprite: 'kiwi', role: 'Hero',
+    description: 'A flightless bird with a long beak, defending the bush from introduced predators.',
+    attacks: 'Main weapon (changes per map), Kauri Scatter, Moa Egg Mortar; dodge dash and the Kiwi Call shockwave.',
+    tip: 'Keep moving. Every predator that attacks shows a "!" first.',
+  },
+  {
+    id: 'rat', name: 'Rat', sprite: 'rat', role: 'Predator',
+    description: 'Fast, weak and never alone. Rats come in packs that grow every wave.',
+    attacks: 'Bites on contact.',
+    tip: 'Mortar the pack while it bunches up.',
+  },
+  {
+    id: 'cat', name: 'Cat', sprite: 'cat', role: 'Predator',
+    description: 'Stalks quietly, then crouches and pounces where you were standing.',
+    attacks: 'Pounce after a short crouch ("!"); hits harder than a bite.',
+    tip: 'Sidestep while it crouches.',
+  },
+  {
+    id: 'possum', name: 'Possum', sprite: 'possum', role: 'Predator',
+    description: 'Keeps its distance, strafes and throws pebbles.',
+    attacks: 'Pebble throws from range after rearing up.',
+    tip: 'Trees, rocks and logs block its throws. Close in from cover.',
+  },
+  {
+    id: 'dog', name: 'Dog', sprite: 'dog', role: 'Predator',
+    description: 'Big, tough and hard to push. Charges in a straight line.',
+    attacks: 'Long charge after a "!" wind-up.',
+    tip: 'Put a tree between you: it hits the tree and is dazed.',
+  },
+  {
+    id: 'stoat', name: 'Stoat', sprite: 'stoat', role: 'Predator',
+    description: 'Quick and slippery: weaves side to side on the way in, in packs.',
+    attacks: 'Bites on contact.',
+    tip: 'Lead your shots, or let them close in and use the Scatter.',
+  },
+  {
+    id: 'hedgehog', name: 'Hedgehog', sprite: 'hedgehog', role: 'Predator',
+    description: 'Slow and spiny. Curls into a ball when hit and takes half damage while curled.',
+    attacks: 'Spiny contact.',
+    tip: 'Keep shooting through the curl, or use the Mortar.',
+  },
+  {
+    id: 'boar', name: 'Wild Boar', sprite: 'boar', role: 'Boss',
+    description: 'Boss of the Native Bush. Immovable, bristly and short-tempered.',
+    attacks: 'Charge; stomp (red circle); squeals for rats. Enraged below 40% health.',
+    tip: 'Make it charge into a tree: it is stunned and takes 1.5× damage.',
+  },
+  {
+    id: 'matriarch', name: 'Stoat Matriarch', sprite: 'matriarch', role: 'Boss',
+    description: 'Boss of the Winter Alps. Tunnels under the snow and calls her pack.',
+    attacks: 'Burrow and erupt (red ring); triple lunge; calls stoats. Enraged below 40% health.',
+    tip: 'Step out of the ring, then hit her while she is dazed after bursting out (1.5× damage).',
+  },
+  {
+    id: 'bighog', name: 'Giant Hedgehog', sprite: 'bighog', role: 'Boss',
+    description: 'Boss of the Coast. Its spines take most of the sting out of shots to the face.',
+    attacks: 'Rolls at you bouncing off rocks; fires a ring of quills; calls hedgehogs.',
+    tip: 'Hit it from the side or behind, or while it is dizzy after a roll (1.6× damage).',
+  },
+];

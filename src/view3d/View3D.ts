@@ -3,7 +3,10 @@ import type { Biome } from '../config/chapters';
 import type { ActorView, MapDescription, ViewEvent, WorldSnapshot } from '../view/types';
 import { PX_PER_UNIT, cameraPosition, DEFAULT_RIG, groundHit, headingToYaw, toScene, toWorld } from './coords';
 import { geo, toon } from './materials';
-import { buildEnemy, buildKiwi, buildObstacle, buildPickup, buildPortal, buildProjectile } from './models';
+import { buildObstacle, buildPickup, buildPortal, buildProjectile } from './models';
+import { buildCharacter, type CharacterId, type CharacterRig } from './characters';
+import { bodyScale, motion } from './anim';
+import { mergeStatic } from './merge';
 
 const u = (px: number) => px / PX_PER_UNIT;
 
@@ -44,6 +47,7 @@ export class View3D {
   private crosshair: THREE.Mesh;
   private portal: THREE.Object3D | null = null;
   private now = 0;
+  private lastFrame = 0;
   private shakeUntil = 0;
   private shakeAmp = 0;
   private raycaster = new THREE.Raycaster();
@@ -147,6 +151,7 @@ export class View3D {
 
     for (const o of map.obstacles) {
       const obj = buildObstacle(o.type, map.biome, o.w, o.h);
+      mergeStatic(obj);
       const p = toScene(o.x, o.y);
       obj.position.set(p.x, 0, p.z);
       obj.rotation.y = (o.id * 1.7) % (Math.PI * 2) * (o.type === 'tree' || o.type === 'rock' ? 1 : 0); // vary trees and rocks
@@ -289,15 +294,16 @@ export class View3D {
 
   /** Draws one frame from the game's snapshot. */
   render(s: WorldSnapshot): void {
+    const dtMs = this.lastFrame ? Math.min(100, Math.max(0, s.time - this.lastFrame)) : 16;
+    this.lastFrame = s.time;
     this.now = s.time;
     const seen = new Set<number>();
 
-    this.syncActor(s.kiwi, 'kiwi', () => buildKiwi(), seen);
+    this.syncCharacter(s.kiwi, 'kiwi', s.kiwi.pose, 1, dtMs, seen);
     for (const e of s.enemies) {
-      const obj = this.syncActor(e, `enemy:${e.kind}`, () => buildEnemy(e.kind), seen);
-      if (e.boss) obj.scale.multiplyScalar(1.15);
-      // Curled / rolled-up poses: a round ball.
-      if (e.pose.endsWith('curled') || e.pose.endsWith('ball')) obj.scale.set(obj.scale.z, obj.scale.z, obj.scale.z);
+      // Underground (the Matriarch tunnelling): the game hides her; the 3D view shows her snow mound.
+      const burrowed = e.untargetable && !e.visible;
+      this.syncCharacter({ ...e, visible: e.visible || burrowed }, e.kind, burrowed ? 'burrowed' : e.pose, e.boss ? 1.15 : 1, dtMs, seen);
     }
     for (const p of s.projectiles) {
       const obj = this.ensure(p.id, `shot:${p.texture}`, () => buildProjectile(p.texture), seen);
@@ -429,13 +435,29 @@ export class View3D {
     return obj;
   }
 
-  private syncActor(a: ActorView, model: string, build: () => THREE.Object3D, seen: Set<number>): THREE.Object3D {
-    const obj = this.ensure(a.id, model, build, seen);
+  /** Places, poses and animates a character from its snapshot entry. */
+  private syncCharacter(a: ActorView, id: CharacterId, pose: string, size: number, dtMs: number, seen: Set<number>): THREE.Object3D {
+    const obj = this.ensure(a.id, `char:${id}`, () => {
+      const rig = buildCharacter(id);
+      rig.root.userData.rig = rig;
+      rig.root.userData.tintTarget = rig.body;
+      return rig.root;
+    }, seen);
+    const rig = obj.userData.rig as CharacterRig;
     const p = toScene(a.x, a.y);
+    const m = motion(obj.userData.prev as { x: number; z: number } | undefined, p, dtMs);
+    obj.userData.prev = { x: p.x, z: p.z };
     obj.position.set(p.x, 0, p.z);
-    obj.rotation.y = headingToYaw(a.rotation);
-    obj.scale.set(a.scaleX, 1, a.scaleY);
-    obj.visible = a.visible;
+    // A rolling ball faces where it's going; everything else faces where the game says.
+    const rolling = pose.endsWith('ball') || pose.endsWith('curled');
+    if (!rolling) obj.rotation.y = headingToYaw(a.rotation);
+    else if (m.speed > 0.5) obj.rotation.y = m.heading;
+    // Crouches and lunges are subtle in 2D; doubled here so they read from the angled camera.
+    const amp = (v: number) => 1 + (v - 1) * 2;
+    const sc = bodyScale(amp(a.scaleX), amp(a.scaleY));
+    obj.scale.set(sc.length * size, sc.height * size, sc.width * size);
+    obj.visible = a.visible && a.alpha > 0.5; // the kiwi blinks while it can't be hurt
+    rig.animate({ dtMs, time: this.now, speed: m.speed, pose });
     // Hit flash and frost tint on the body.
     const body = obj.userData.tintTarget as THREE.Mesh | undefined;
     if (body) {
@@ -452,7 +474,7 @@ export class View3D {
         if (icon) obj.remove(icon);
         icon = textSprite(a.status === 'alert' ? '!' : '✦✦✦', a.status === 'alert' ? '#ffd23f' : '#ffe27a', 30);
         icon.userData.kind = a.status;
-        icon.position.y = ((obj.userData.radius as number) ?? 1) * 2.6 + 1.2;
+        icon.position.y = rig.iconHeight;
         obj.add(icon);
         obj.userData.icon = icon;
       }

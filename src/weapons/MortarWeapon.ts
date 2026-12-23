@@ -22,7 +22,7 @@ export class MortarWeapon extends Weapon<MortarWeaponStats> {
   }
 
   protected fire(origin: Phaser.Math.Vector2, _angle: number, aim: Phaser.Math.Vector2): void {
-    const { minRangePx, rangePx, flightMs, blastRadius, damage, look, lureMs, cloud } = this.stats;
+    const { minRangePx, rangePx, flightMs, blastRadius, damage, look, lureMs, cloud, again } = this.stats;
     const target = clampToRange(origin, aim, minRangePx, rangePx);
     const scene = this.scene;
     this.onLaunch(origin, target, flightMs);
@@ -48,16 +48,23 @@ export class MortarWeapon extends Weapon<MortarWeaponStats> {
       onComplete: () => {
         egg.destroy();
         shadow.destroy();
-        const burst = () => {
-          marker.destroy();
+        const burst = (last = true) => {
+          if (last) marker.destroy();
           this.burst(target.x, target.y);
           this.onBlast(target.x, target.y, blastRadius, damage);
-          this.clusterBlasts(target.x, target.y);
+          if (last) this.clusterBlasts(target.x, target.y);
           if (cloud) this.onCloud(target);
         };
+        if (again) {
+          // The first one straight away, the others from where it stands.
+          burst(false);
+          this.onStand(target, again.times * again.everyMs);
+          for (let i = 1; i <= again.times; i++) scene.time.delayedCall(i * again.everyMs, () => burst(i === again.times));
+          return;
+        }
         if (!lureMs) return burst();
         this.onStand(target, lureMs);
-        scene.time.delayedCall(lureMs, burst);
+        scene.time.delayedCall(lureMs, () => burst());
       },
     });
   }

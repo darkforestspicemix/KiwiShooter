@@ -492,6 +492,25 @@ def ferret(size=2048):
               (lambda P, N: (P[:, 0] > -0.90) * (P[:, 0] < 0.60) * (N[:, 2] > 0.88) * (np.abs(P[:, 1]) < 0.09), 34, 0.06, 0.22, 0.11, A(-1, 0, 0.1), 0.42, 0.28)])
 
 
+def otter(size=1024):
+    """The Giant Otter: long, sleek and wet, with a cream bib no two of them share, and a tail like a paddle."""
+    cream = A(0.86, 0.66, 0.36)
+
+    def own(P, c, tone, h, t, l):
+        line = 0.60 + 0.24 * smooth(P[:, 0], 0.60, 1.20) + 0.05 * np.sin(P[:, 1] * 19 + P[:, 0] * 9) + 0.015 * tone
+        c = mix(c, cream, smooth(P[:, 2], line + 0.02, line - 0.02) * smooth(P[:, 0], 0.62, 0.72) * (1 - l) * (1 - t))
+        blot = smooth(fbm(P, 5.5, 2, 13), 0.15, 0.20) * smooth(P[:, 2], line, line - 0.03) * smooth(P[:, 0], 0.62, 0.75) * smooth(P[:, 0], 1.40, 1.25)
+        c = mix(c, (0.075, 0.034, 0.016), blot * 0.9 * (1 - l))
+        c = mix(c, (0.30, 0.17, 0.085), 0.5 * h * smooth(P[:, 0], 1.35, 1.60))
+        return mix(c, (0.045, 0.022, 0.012), l * smooth(P[:, 2], 0.24, 0.12))
+    beast('otter', size, torso=[((0.62, 0, 0.56), (0.42, 0.30, 0.29)), ((0.0, 0, 0.57), (0.68, 0.32, 0.31)), ((-0.76, 0, 0.55), (0.52, 0.36, 0.32))], ridge=0.70,
+          head=(1.24, 0, 0.84), hr=0.345, snout=(0.02, 0.255, 0.165, 0.085), eye=(0.80, 0.50, 0.26, 0.080, 0.48), iris=(0.24, 0.10, 0.03), brow=0.9, neck=(0.285, 0.285), jaw=0.045, cheeks=1.12,
+          legs=(0.66, 0.22, 0.40, -0.78, 0.27, 0.40, 0.108, 0.160), nose=(0.030, 0.016, 0.014), nosesize=0.078, whisk=0.32, claws=0.10, teeth=[(0.30, 0.42, 0.105, 0.026, 0), (0.05, 0.50, 0.085, 0.022, 1)],
+          ear=dict(at=(-0.24, 0.80, 0.42), kind='round', dims=(0.17, 0.15, 0.55, 0.0), pink=(0.34, 0.17, 0.12)), slant=0.45, lidup=22, lids=(0.075, 0.036, 0.018),
+          tail=[(-1.24, 0, 0.56), (-1.62, 0.02, 0.44), (-2.00, 0.02, 0.34), (-2.36, 0.0, 0.28), (-2.70, 0.0, 0.26)], tailr=[0.20, 0.185, 0.165, 0.130, 0.050], taillen=0.7,
+          fur=0.095, aspect=0.42, relief=0.050, budget=8000, colour=coatfn((0.050, 0.020, 0.009), (0.135, 0.056, 0.024), (0.26, 0.120, 0.052), (0.17, 0.080, 0.036), 0.36, extra=own))
+
+
 def wallaby(size=2048):
     """The stormy fiord's boss: a rain-soaked wallaby on its hind legs, fists wrapped like a boxer's."""
     def own(P, c, tone, h, t, l):

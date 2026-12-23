@@ -24,6 +24,11 @@ export class Goat extends Boss<GoatAttack, typeof GOAT> {
     super(scene, 'goat', ENEMIES.goat, GOAT, (ctx, last, rng) => weightedPick({ ram: ctx.distance > 200 ? 3 : 1.5, leap: 2.5, quake: ctx.canSummon ? 2.5 : 0 }, last, rng, 'ram'));
   }
 
+  /** Fire in its horns: lava is home to it. */
+  get fireproof(): boolean {
+    return true;
+  }
+
   get contactDamage(): number {
     return this.ramming ? GOAT.ramDamage : this.stats.contactDamage;
   }

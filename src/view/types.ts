@@ -114,7 +114,7 @@ export interface PickupView {
 }
 
 /** Things that belong to a goal: what to gather, guard, or bring it to. */
-export type PropKind = 'grub' | 'egg' | 'nest' | 'burrow' | 'lantern' | 'web' | 'vortex';
+export type PropKind = 'grub' | 'egg' | 'nest' | 'burrow' | 'lantern' | 'web' | 'vortex' | 'geyser' | 'buoy';
 
 export interface PropView {
   id: number;
@@ -181,7 +181,16 @@ export type ViewEvent =
   /** A ball of mud bursting. */
   | { type: 'splat'; x: number; y: number; radius: number }
   /** A spark jumping from one enemy to the next. */
-  | { type: 'spark'; path: { x: number; y: number }[] }
+  /** `from`: how high it starts (3D units), if not at an enemy's back. */
+  | { type: 'spark'; path: { x: number; y: number }[]; from?: number }
+  /** An electric eel lets go of everything it has. */
+  | { type: 'zap'; x: number; y: number; radius: number }
+  /** A toad's tongue, out and back. */
+  | { type: 'tongue'; x: number; y: number; toX: number; toY: number; ms: number }
+  /** About to blow up. */
+  | { type: 'fuse'; x: number; y: number; ms: number }
+  /** Everything here goes up in the air on a column of water. */
+  | { type: 'gush'; x: number; y: number; radius: number }
   | { type: 'kiwiHurt' }
   | { type: 'shake'; ms: number; intensity: number }
   | { type: 'floatText'; x: number; y: number; text: string; color: string; size: number }
@@ -190,6 +199,6 @@ export type ViewEvent =
   | { type: 'ringEnd'; id: number }
   /** A lobbed mortar egg: from, to, flight time. It lands as a 'blast'. */
   | { type: 'lob'; fromX: number; fromY: number; toX: number; toY: number; ms: number; blastRadius: number; look?: MortarLook; standsMs?: number }
-  /** Spores hang about here for a while. */
-  | { type: 'cloud'; x: number; y: number; radius: number; ms: number }
+  /** Spores hang about here for a while, or lava lies about. */
+  | { type: 'cloud'; x: number; y: number; radius: number; ms: number; look?: 'spores' | 'lava' }
   | { type: 'shockwave'; x: number; y: number; radius: number };

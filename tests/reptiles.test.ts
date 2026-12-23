@@ -84,7 +84,7 @@ describe('clouds and whirls', () => {
 
   it('a cloud hurts and slows who stands in it, and then is gone', () => {
     const hits: unknown[] = [];
-    const f = new Fields(scene, (e) => hits.push(e), () => undefined);
+    const f = new Fields(scene, (e) => hits.push(e), () => undefined, () => undefined);
     const [inside, outside] = [animal('basilisk', 40), animal('basilisk', 400)];
     f.addCloud({ x: 0, y: 0 }, 120, WEAPONS.mushroomPot.cloud, 0);
     run(f, [inside, outside], 4200);
@@ -97,7 +97,7 @@ describe('clouds and whirls', () => {
   });
 
   it('a whirl drags the light ones in, hardly moves a boss, and shows only while it turns', () => {
-    const f = new Fields(scene, () => undefined, () => undefined);
+    const f = new Fields(scene, () => undefined, () => undefined, () => undefined);
     const [snake, boss] = [animal('rattler', 180), animal('cobra', 180)];
     f.addVortex({ x: 0, y: 0 }, 2300, WEAPONS.sandVortex.pull, 0);
     expect(f.views()).toHaveLength(1);

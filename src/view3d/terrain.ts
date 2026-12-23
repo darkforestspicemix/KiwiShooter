@@ -159,30 +159,44 @@ export function leafBurst(n: number, ms: number): { obj: THREE.InstancedMesh; up
 }
 
 /** A zigzag of light along a path, seen from above. */
-export function lightning(path: { x: number; y: number }[], color: number): THREE.Mesh {
+export function lightning(path: { x: number; y: number }[], color: number, from = 1.1): THREE.Mesh {
   const pts: THREE.Vector2[] = [new THREE.Vector2(u(path[0].x), u(path[0].y))];
   for (let i = 1; i < path.length; i++) {
     const a = pts[pts.length - 1].clone();
     const b = new THREE.Vector2(u(path[i].x), u(path[i].y));
-    const steps = Math.max(3, Math.round(a.distanceTo(b) / 0.8));
+    const steps = Math.max(from > 1.1 ? 5 : 3, Math.round(a.distanceTo(b) / 0.8));
     for (let k = 1; k <= steps; k++) {
       const p = a.clone().lerp(b, k / steps);
       if (k < steps) p.add(new THREE.Vector2(Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(1.1));
       pts.push(p);
     }
   }
-  const pos: number[] = [];
-  const idx: number[] = [];
-  pts.forEach((p, i) => {
-    const d = pts[Math.min(i + 1, pts.length - 1)].clone().sub(pts[Math.max(0, i - 1)]).normalize();
-    for (const e of [-0.09, 0.09]) pos.push(p.x - d.y * e, 1.1, p.y + d.x * e);
-    if (i < pts.length - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-  });
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(idx);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(4), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-  m.frustumCulled = false;
+  const first = pts.length - 1;
+  const ribbon = (half: number, material: THREE.MeshBasicMaterialParameters) => {
+    const pos: number[] = [];
+    const idx: number[] = [];
+    pts.forEach((p, i) => {
+      const high = 1.1 + (from - 1.1) * Math.max(0, 1 - i / first); // down from where it starts
+      const d = pts[Math.min(i + 1, first)].clone().sub(pts[Math.max(0, i - 1)]).normalize();
+      for (const e of [-half, half]) pos.push(p.x - d.y * e, high, p.y + d.x * e);
+      if (i < first) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    const r = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, ...material }));
+    r.frustumCulled = false;
+    r.userData.once = true; // drawn for this strike only
+    return r;
+  };
+  const bright = new THREE.Color(color).multiplyScalar(4);
+  if (from <= 1.1) return ribbon(0.09, { color: bright, blending: THREE.AdditiveBlending });
+  // Struck from above: with a blue edge, and seen over whoever crowds round it.
+  const m = ribbon(0.1, { color: new THREE.Color(5, 6, 7), depthTest: false });
+  const edge = ribbon(0.24, { color: new THREE.Color(0.1, 0.75, 3), opacity: 0.8, depthTest: false });
+  edge.renderOrder = 8;
+  m.renderOrder = 9;
+  m.add(edge);
   return m;
 }
 

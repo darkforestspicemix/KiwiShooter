@@ -232,6 +232,100 @@ def squelch(i):
     return mix(0.35, (0, 1.0, thud(0.14, f, f * 2.6, 0.09, 0.05)), (0.09, 0.8, thud(0.12, f * 2.2, f * 0.8, 0.08, 0.03)), (0, 0.8, lowpass(air(0.26, [(0, 700), (0.5, 1900), (1, 800)], 1.6), 3000) * env(int(0.26 * SR), 0.02, 0.18)))
 
 
+def flameShot(i):
+    """A lick of flame; a breath of them, one over the next, makes a roar."""
+    p = u(0.88, 1.12)
+    n = int(0.3 * SR)
+    return mix(0.32, (0, 1.0, air(0.3, [(0, 520 * p), (0.3, 1150 * p), (1, 420 * p)], 2.0) * curve([(0, 0), (0.16, 1), (0.5, 0.6), (1, 0)], n)), (0, 0.6, lowpass(air(0.3, 160 * p, 1.6), 420) * curve([(0, 0), (0.2, 1), (1, 0)], n)), (0.02, 0.4, crackle(0.24, 5, 1500, 4200, peak=0.3)))
+
+
+def fireSpit(i):
+    p = u(0.9, 1.1)
+    n = int(0.26 * SR)
+    return mix(0.28, (0, 1.0, air(0.26, [(0, 380 * p), (0.3, 820 * p), (1, 300 * p)], 2.0) * curve([(0, 0), (0.2, 1), (1, 0)], n)), (0.02, 0.35, crackle(0.2, 4, 1200, 3600, peak=0.3)))
+
+
+def fireBreath(i):
+    """It draws the fire up, and out it comes."""
+    d = 1.1
+    n = int(d * SR)
+    return drive(mix(d, (0, 0.8, growl(0.5, 74)), (0, 1.2, air(d, [(0, 260), (0.12, 900), (0.5, 620), (1, 260)], 2.2) * curve([(0, 0), (0.08, 1), (0.6, 0.7), (1, 0)], n)), (0.05, 0.5, crackle(0.9, 22, 1200, 4200, peak=0.3))), 1.4)
+
+
+def steamShot(i):
+    """A burst from a boiler, with a thump behind it."""
+    p = u(0.94, 1.07)
+    n = int(0.6 * SR)
+    return drive(mix(0.62, (0, 0.9, thud(0.2, 210 * p, 70, 0.14, 0.03)), (0, 1.0, air(0.6, [(0, 2600 * p), (0.1, 5200 * p), (1, 3400 * p)], 1.8) * env(n, 0.004, 0.4)), (0, 0.25, voice([(0, 1500 * p), (0.15, 2100 * p), (1, 1700 * p)], [(2100, 500, 1)], 0.35, [(0, 0), (0.1, 1), (1, 0)], 0.6, 0.6, 0.02))), 1.2)
+
+
+def arc(d, rate, hz, dirt=1.0):
+    """Electricity: a buzz that can't keep still."""
+    n = int(d * SR)
+    t = np.cumsum(hz * (1 + 0.25 * wander(n, 40))) / SR
+    buzz = np.sign(np.sin(2 * np.pi * t)) * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * rate * np.arange(n) / SR + 2 * wander(n, 25))))
+    return highpass(buzz * 0.5 + dirt * air(d, 5200, 1.6) * (np.abs(buzz) > 0.5) * 0.8, 500)
+
+
+def sparkShot(i):
+    p = u(0.93, 1.09)
+    n = int(0.22 * SR)
+    return mix(0.3, (0, 0.9, arc(0.22, 62 * p, 340 * p) * env(n, 0.0008, 0.11)), (0, 0.9, air(0.04, 5600 * p, 2.0) * env(int(0.04 * SR), 0.0004, 0.014)), (0, 0.5, thud(0.09, 900 * p, 160 * p, 0.05, 0.012)), (0.02, 0.18, struck(0.25, [2640 * p, 4100 * p], [0.16, 0.08], [1, 0.5], 0.004)))
+
+
+def zap(i):
+    p = u(0.92, 1.1)
+    n = int(0.42 * SR)
+    return drive(mix(0.5, (0, 1.0, arc(0.42, 48 * p, 170 * p) * env(n, 0.001, 0.24)), (0, 1.0, air(0.06, 4800, 2.2) * env(int(0.06 * SR), 0.0004, 0.02)), (0, 0.7, thud(0.2, 260, 60, 0.13, 0.015))), 1.4)
+
+
+def shock(i):
+    """The current gets into the water."""
+    n = int(1.0 * SR)
+    return drive(mix(1.1, (0, 1.0, arc(1.0, 31, 100) * curve([(0, 1), (0.15, 0.6), (0.5, 0.7), (1, 0)], n)), (0, 0.9, thud(0.3, 170, 48, 0.2, 0.02)), (0.02, 0.6, bubbles(0.9, 14, 300, 1100))), 1.4)
+
+
+def fuse(i):
+    """Fizz, and a tick that gets quicker."""
+    n = int(0.75 * SR)
+    return mix(0.8, (0, 0.7, highpass(air(0.75, [(0, 4200), (1, 7000)], 1.5), 2500) * (0.7 + 0.3 * wander(n, 40)) * curve([(0, 0.4), (0.9, 1), (1, 0)], n)), *[(0.72 * (1 - (1 - k / 9) ** 1.6), 0.6, struck(0.04, [1700, 3500], [0.014, 0.008], [1, 0.5], 0.02, 0.5)) for k in range(9)])
+
+
+def buoy(i):
+    """A bell on the water, and the hum of a storm in a bottle."""
+    bell = struck(1.6, [392, 784, 1176, 1580, 2350], [1.4, 1.0, 0.6, 0.4, 0.2], [1, 0.6, 0.4, 0.3, 0.2], 0.003)
+    return mix(1.7, (0, 0.9, bell), (0.42, 0.5, bell[: int(1.2 * SR)]), (0, 0.5, arc(0.7, 24, 90) * curve([(0, 0), (0.3, 1), (1, 0)], int(0.7 * SR))))
+
+
+def acidPuff(i):
+    """A little cannon at the wrong end of a beetle."""
+    p = u(0.92, 1.1)
+    return drive(mix(0.6, (0, 1.2, thud(0.12, 420 * p, 120, 0.08, 0.012)), (0, 0.9, air(0.05, 3000, 2.2) * env(int(0.05 * SR), 0.0005, 0.02)), (0.02, 0.8, air(0.5, [(0, 3400 * p), (1, 1500 * p)], 1.5) * env(int(0.5 * SR), 0.004, 0.3))), 1.5)
+
+
+def ribbit(i):
+    """A high invented chirrup, two notes."""
+    f = u(620, 860)
+    return mix(0.3, *[(0.11 * k, 0.8, voice([(0, f * (1 + 0.2 * k)), (0.5, f * (1.35 + 0.2 * k)), (1, f * (1.1 + 0.2 * k))], [(f * 2.2, 500, 1), (f * 4.4, 900, 0.5)], 0.1, [(0, 0), (0.2, 1), (1, 0)], 0.1, 0.9, 0.02)) for k in range(2)])
+
+
+def tongue(i):
+    """Out it goes, wet and very fast, and sticks."""
+    return mix(0.4, (0, 0.9, air(0.16, [(0, 900), (0.6, 3000), (1, 1800)], 1.1, [(0, 0), (0.5, 1), (1, 0)])), (0, 0.6, thud(0.16, 240, 760, 0.12, 0.08)), (0.13, 1.1, squelch(i)[: int(0.24 * SR)]))
+
+
+def flop(i):
+    """A very heavy, very wet landing."""
+    return drive(mix(0.8, (0, 1.4, thud(0.35, 130, 44, 0.24, 0.03)), (0, 1.0, lowpass(air(0.4, [(0, 2600), (0.3, 1200), (1, 500)], 2.0), 3200) * env(int(0.4 * SR), 0.003, 0.22)), (0.1, 0.5, bubbles(0.5, 7, 260, 800))), 1.4)
+
+
+def slide(i):
+    """On its belly, over wet stone, with a squeak of joy."""
+    d = 0.7
+    n = int(d * SR)
+    return mix(d, (0, 1.0, air(d, [(0, 1500), (0.3, 3300), (1, 1400)], 1.5) * curve([(0, 0), (0.12, 1), (0.6, 0.7), (1, 0)], n)), (0, 0.5, lowpass(air(d, 420, 1.6), 900) * curve([(0, 0), (0.2, 1), (1, 0)], n)), (0.02, 0.35, voice([(0, 900), (0.5, 1500), (1, 1250)], [(1700, 500, 1), (3500, 900, 0.5)], 0.16, [(0, 0), (0.2, 1), (1, 0)], 0.15, 0.7, 0.04)))
+
+
 def storm(i):
     """Wind picking up a desert and carrying it."""
     d = 8.0
@@ -518,6 +612,67 @@ def die_snake(i):
 def die_scorpion(i):
     p = u(0.92, 1.08)
     return mix(0.7, (0, 1.0, air(0.08, 2100 * p, 1.7) * env(int(0.08 * SR), 0.001, 0.04)), (0.03, 0.8, struck(0.12, [620 * p, 1420 * p, 2600 * p], [0.05, 0.03, 0.02], [1, 0.7, 0.4], 0.03, 0.8)), *ticks(0.4, 28, 1100, 2100, 0.5), (0.02, 0.5, air(0.35, [(0, 3000), (1, 1300)], 1.3, [(0, 0), (0.1, 1), (1, 0)])), (0.12, 0.6, poof(0.32)))
+
+
+def die_salamander(i):
+    """The fire goes out."""
+    p = u(0.93, 1.08)
+    return mix(0.9, (0, 0.8, voice([(0, 210 * p), (0.25, 330 * p), (1, 85 * p)], [(800, 300, 1), (2100, 600, 0.6)], 0.5, [(0, 0), (0.08, 1), (0.5, 0.7), (1, 0)], 0.5, 0.95, 0.05)), (0.12, 0.9, air(0.7, [(0, 5200), (1, 2400)], 1.6) * env(int(0.7 * SR), 0.01, 0.4)), (0.2, 0.5, poof(0.34)))
+
+
+def die_beetle(i):
+    p = u(0.92, 1.08)
+    return mix(0.6, (0, 1.0, struck(0.14, [480 * p, 1120 * p, 2300 * p], [0.07, 0.04, 0.02], [1, 0.7, 0.4], 0.03, 0.9)), (0, 0.8, air(0.06, 2000 * p, 1.7) * env(int(0.06 * SR), 0.001, 0.03)), *ticks(0.35, 30, 800, 1700, 0.45), (0.1, 0.5, poof(0.3)))
+
+
+def die_toad(i):
+    p = u(0.93, 1.07)
+    return mix(0.9, (0, 1.1, voice([(0, 95 * p), (0.3, 130 * p), (1, 48 * p)], [(420, 160, 1), (1150, 380, 0.6)], 0.62, [(0, 0), (0.08, 1), (0.6, 0.7), (1, 0)], 0.25, 1.0, 0.04, 0.5)), (0.25, 0.6, squelch(i)), (0.3, 0.6, poof(0.36)))
+
+
+def die_frog(i):
+    p = u(0.9, 1.15)
+    return mix(0.36, (0, 0.9, voice([(0, 900 * p), (0.25, 1500 * p), (1, 420 * p)], [(1800, 600, 1), (3600, 900, 0.5)], 0.2, [(0, 0), (0.1, 1), (1, 0)], 0.15, 0.8, 0.04)), (0.06, 0.6, thud(0.1, 300 * p, 780 * p, 0.06, 0.03)), (0.05, 0.4, poof(0.24)))
+
+
+def die_eel(i):
+    """The lamps go out, one after another."""
+    p = u(0.92, 1.08)
+    n = int(0.7 * SR)
+    return mix(0.9, (0, 0.9, arc(0.7, 30 * p, 150 * p) * curve([(0, 1), (0.3, 0.5), (1, 0)], n)), *[(0.08 * k, 0.4, struck(0.2, [1500 * p * 0.86 ** k, 3000 * p * 0.86 ** k], [0.1, 0.05], [1, 0.4], 0.004)) for k in range(5)], (0.15, 0.7, squelch(i)), (0.3, 0.5, poof(0.32)))
+
+
+def die_otter(i):
+    p = u(0.93, 1.09)
+    return mix(0.7, (0, 0.9, voice([(0, 760 * p), (0.2, 1250 * p), (0.55, 980 * p), (1, 430 * p)], [(1300, 420, 1), (2900, 800, 0.6)], 0.42, [(0, 0), (0.06, 1), (0.6, 0.6), (1, 0)], 0.2, 0.85, 0.05)), (0.18, 0.6, poof(0.34)))
+
+
+def warn_salamander(i):
+    """It breathes in, and something inside catches."""
+    return mix(0.6, (0, 0.8, air(0.5, [(0, 500), (0.9, 1900), (1, 1500)], 1.2, [(0, 0), (0.85, 1), (1, 0)])), (0.05, 0.7, crackle(0.5, 14, 1300, 4000, g0=0.2, g1=1.2, peak=0.3)), (0, 0.5, growl(0.5, 88)))
+
+
+def warn_beetle(i):
+    """Wing cases up, and a kettle starts."""
+    return mix(0.62, (0, 0.9, struck(0.09, [620, 1430, 2700], [0.045, 0.03, 0.015], [1, 0.7, 0.4], 0.03, 0.8)), (0.06, 0.6, voice([(0, 520), (1, 1650)], [(1800, 700, 1), (3700, 900, 0.5)], 0.5, [(0, 0), (0.4, 0.5), (0.9, 1), (1, 0)], 0.7, 0.5, 0.01)), (0.05, 0.5, bubbles(0.5, 12, 380, 1200)))
+
+
+def warn_toad(i):
+    """A croak from the bottom of a barrel."""
+    return mix(0.6, (0, 1.0, voice([(0, 58), (0.4, 78), (1, 66)], [(360, 150, 1), (950, 320, 0.6), (2100, 700, 0.25)], 0.52, [(0, 0), (0.12, 1), (0.8, 0.8), (1, 0)], 0.15, 1.0, 0.03, 0.5)))
+
+
+def warn_eel(i):
+    """The hum climbs until your feathers stand up."""
+    d = 0.75
+    n = int(d * SR)
+    hum = np.sin(2 * np.pi * np.cumsum(curve([(0, 90), (1, 420)], n)) / SR + 2.2 * np.sin(2 * np.pi * np.cumsum(curve([(0, 45), (1, 210)], n)) / SR))
+    return mix(d, (0, 0.6, hum * curve([(0, 0), (0.9, 1), (1, 0)], n)), (0.1, 0.6, arc(0.62, 40, 200) * curve([(0, 0), (1, 1)], int(0.62 * SR))))
+
+
+def warn_otter(i):
+    """A snort and a squeak."""
+    return mix(0.4, (0, 0.8, air(0.12, 1500, 1.5) * env(int(0.12 * SR), 0.004, 0.06)), (0.1, 0.8, voice([(0, 820), (0.6, 1500), (1, 1350)], [(1500, 450, 1), (3200, 800, 0.6)], 0.2, [(0, 0), (0.2, 1), (1, 0)], 0.15, 0.8, 0.03)))
 
 
 def warn_lizard(i):
@@ -976,13 +1131,17 @@ SOUNDS = {
     'hit': (hit, 5, -20), 'tink': (tink, 4, -21), 'throw': (throw, 3, -21),
     'leafShot': (leafShot, 4, -20), 'glowShot': (glowShot, 4, -21), 'emberShot': (emberShot, 4, -18), 'mudShot': (mudShot, 4, -19), 'waveShot': (waveShot, 4, -18), 'echoShot': (echoShot, 4, -19), 'lantern': (lantern, 1, -18), 'webShot': (webShot, 3, -19),
     'dartShot': (dartShot, 4, -21), 'whipShot': (whipShot, 4, -17), 'cactusShot': (cactusShot, 4, -19), 'sandShot': (sandShot, 3, -15), 'spitShot': (spitShot, 3, -20), 'spores': (spores, 2, -18), 'vortex': (vortex, 1, -16),
+    'flameShot': (flameShot, 5, -23), 'steamShot': (steamShot, 3, -16), 'sparkShot': (sparkShot, 4, -20), 'fireSpit': (fireSpit, 4, -24), 'fireBreath': (fireBreath, 2, -16), 'zap': (zap, 3, -18), 'shock': (shock, 2, -15), 'fuse': (fuse, 1, -17), 'buoy': (buoy, 1, -17),
     'step-bush': (step_bush, 6, -29), 'step-winter': (step_winter, 6, -27), 'step-coast': (step_coast, 6, -29), 'step-autumn': (step_autumn, 6, -28), 'step-caves': (step_caves, 6, -29), 'step-volcano': (step_volcano, 6, -28), 'step-geysers': (step_geysers, 6, -29), 'step-fiord': (step_fiord, 6, -28), 'step-swamp': (step_swamp, 6, -28), 'step-desert': (step_desert, 6, -29),
     'rustle': (rustle, 2, -18), 'leaves': (leaves, 3, -17), 'gust': (gust, 1, -15), 'rockfall': (rockfall, 3, -13), 'crumble': (crumble, 2, -20), 'lava': (lava, 2, -17), 'rumble': (rumble, 1, -15), 'thunk': (thunk, 2, -11),
     'bubble': (bubble, 2, -22), 'geyser': (geyser, 3, -15), 'thunder': (thunder, 3, -11), 'plop': (plop, 4, -19), 'boing': (boing, 2, -17), 'splash': (splash, 3, -13),
     'whoosh': (whoosh, 2, -15), 'snap': (snap, 2, -12), 'snakeStrike': (snakeStrike, 3, -16), 'sandBurst': (sandBurst, 2, -14), 'sting': (sting, 2, -14), 'squelch': (squelch, 3, -19), 'storm': (storm, 1, -17),
+    'acidPuff': (acidPuff, 3, -16), 'ribbit': (ribbit, 4, -22), 'tongue': (tongue, 2, -16), 'flop': (flop, 2, -14), 'slide': (slide, 2, -18),
     'dash': (dash, 3, -18), 'kiwiHurt': (kiwiHurt, 4, -17), 'kiwiCall': (kiwiCall, 1, -11),
     'die-rat': (die_rat, 4, -18), 'die-stoat': (die_stoat, 3, -18), 'die-cat': (die_cat, 3, -17), 'die-possum': (die_possum, 3, -17), 'die-dog': (die_dog, 3, -16), 'die-hedgehog': (die_hedgehog, 3, -17), 'die-skitter': (die_skitter, 4, -20), 'die-spider': (die_spider, 3, -17), 'die-centipede': (die_centipede, 4, -18),
     'die-leech': (die_leech, 4, -20), 'die-lizard': (die_lizard, 3, -16), 'die-basilisk': (die_basilisk, 3, -18), 'die-snake': (die_snake, 3, -18), 'die-scorpion': (die_scorpion, 3, -16),
+    'die-salamander': (die_salamander, 3, -17), 'die-beetle': (die_beetle, 3, -17), 'die-toad': (die_toad, 3, -15), 'die-frog': (die_frog, 4, -20), 'die-eel': (die_eel, 3, -17), 'die-otter': (die_otter, 3, -18),
+    'warn-salamander': (warn_salamander, 2, -18), 'warn-beetle': (warn_beetle, 2, -18), 'warn-toad': (warn_toad, 2, -15), 'warn-eel': (warn_eel, 2, -18), 'warn-otter': (warn_otter, 2, -19),
     'warn-dog': (warn_dog, 2, -17), 'warn-cat': (warn_cat, 2, -19), 'warn-possum': (warn_possum, 2, -21), 'warn-spider': (warn_spider, 2, -17), 'warn-centipede': (warn_centipede, 2, -17), 'warn-lizard': (warn_lizard, 2, -17), 'warn-basilisk': (warn_basilisk, 2, -19), 'warn-rattler': (warn_rattler, 2, -16), 'warn-scorpion': (warn_scorpion, 2, -17),
     'roar-boar': (roar_boar, 2, -12), 'roar-matriarch': (roar_matriarch, 2, -13), 'roar-bighog': (roar_bighog, 2, -12), 'roar-stag': (roar_stag, 2, -12), 'roar-whitepossum': (roar_whitepossum, 2, -13), 'roar-goat': (roar_goat, 2, -12), 'roar-ferret': (roar_ferret, 2, -13), 'roar-wallaby': (roar_wallaby, 2, -12), 'roar-croc': (roar_croc, 2, -11), 'roar-cobra': (roar_cobra, 2, -12),
     'roll': (roll, 1, -14), 'stomp': (stomp, 2, -9), 'erupt': (erupt, 1, -9), 'burrow': (burrow, 1, -16),

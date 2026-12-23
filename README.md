@@ -65,12 +65,18 @@ Some maps swap slots 2 and 3 as well (your upgrades carry over). So far:
 | Swamp | 3 | Mushroom Pot | Bursts, and leaves a cloud of spores for 4 s that hurts and slows whoever stands in it. |
 | Desert | 2 | Sand Blaster | A short, wide gust: pushes back, slows, and **blows vipers out of the sand**. |
 | Desert | 3 | Sand Vortex | Drags everyone near to its middle for 2 s, then bursts. |
+| Volcano | 2 | Flamethrower | A jet of fire for as long as you hold it: short, goes through everyone, slows them and leaves them burning. |
+| Volcano | 3 | Lava Ball | Bursts, and leaves a burning pool. Frogs jump over it, salamanders don't mind it. |
+| Geyser Fields | 2 | Steam Jet | Blows everyone in front of you far away, and you back a step: hop away while you shoot. |
+| Geyser Fields | 3 | Pocket Geyser | Stands where it lands and goes off three times, throwing whoever is on it into the air. |
+| Stormy Fiord | 2 | Sparker | Three sparks that jump from one predator to the next and stop them for a moment. |
+| Stormy Fiord | 3 | Storm Buoy | Floats there for almost 3 s, striking everyone near with lightning in turn, then bursts. |
 
 Each weapon keeps its own cooldown, so switching never resets it.
 
 ## Predators
 
-Don't like spiders? **Spiders: off** in the menu (**B**) sends rats, possums and dogs in their place (scorpions count as spiders).
+Don't like spiders? **Spiders: off** in the menu (**B**) sends rats, possums and dogs in their place (scorpions and big beetles count as spiders).
 
 | Predator | From wave | Behaviour | How to beat it |
 |---|---|---|---|
@@ -89,6 +95,12 @@ Don't like spiders? **Spiders: off** in the menu (**B**) sends rats, possums and
 | Rattlesnake | 11 (desert) | Coils, rattles (**!**), and strikes in a straight line, very fast | Step off the line, then hit it while it lies stretched out |
 | Sand Viper | 12 (desert) | Follows you under the sand as a moving bump, and bursts out on the red circle | Keep moving; the Sand Blaster or a Kiwi Call blows it out, belly up |
 | Scorpion | 13 (desert) | Its claws stop most of what hits it from the front; stings the red circle | Go round it, or hit it while its sting is stuck in the ground |
+| Mud Toad | 7 (geysers) | From afar its cheeks puff up (**!**) and the tongue drags you in; from close by the whole toad lands on the red circle | Step sideways when the cheeks puff up; hit it while it lies flat after a flop |
+| Dart Frog | 6 (geysers) | Comes in troops, leaps over your shots, and rides geysers straight at you | You can't hit it in the air: wait for the landing, then use the Steam Jet |
+| Fire Salamander | 11 (volcano) | Slow. Its throat glows (**!**), then it sweeps a jet of fire after you. Fire and lava do nothing to it | Run round behind it; it turns slowly |
+| Bombardier Beetle | 12 (volcano) | Turns its back on you and lets off three boiling puffs (**!**). Beaten, it blows up a second later | Step aside; finish it off among its friends, the bang hurts them more than you |
+| Giant Otter | 11 (fiord) | Slides past on its belly (**!**), bounces off trees, stands up and throws a stone | Jump aside, then hit it while it stands there |
+| Electric Eel | 12 (fiord) | Travels from puddle to puddle, then gives everything in the red circle a shock (**!**) that numbs your legs. Lightning charges it up | Keep off the puddles and out of the circle; after a shock its battery is flat |
 | **Wild Boar** (boss) | 5 | Charges, stomps (red circle), squeals for rats. Enraged below 40% health | Step out of the circle or dodge through it; make it charge into a tree to stun it and deal 1.5× damage |
 
 | **Stoat Warlord** (boss) | 10 | Burrows under the snow (a bump tunnels toward you, a red ring shows where it bursts out), triple lunge, calls stoat packs. Enraged below 40% | Step out of the ring, then hit it while it's dazed after bursting out (1.5× damage). A Kiwi Call digs it out |
@@ -203,6 +215,7 @@ Best with headphones: every sound comes from where it happens, so a growl on the
 | Geyser Fields and Stormy Fiord | ✅ |
 | Every map its own predators and weapons: the Caves (skitters, spiders, centipedes, Echo Blaster, Glow-worm Lantern) | ✅ |
 | Two new maps: the Swamp (leeches, monitor lizards, basilisks, the Old Crocodile) and the Desert (rattlesnakes, vipers, scorpions, the King Cobra), each with three weapons of its own | ✅ |
+| New animals and weapons for the Volcano (fire salamanders, bombardier beetles), the Geyser Fields (mud toads, dart frogs) and the Fiord (electric eels, giant otters) | ✅ |
 
 What's next, and the decisions behind it: [docs/ROADMAP.md](docs/ROADMAP.md).
 

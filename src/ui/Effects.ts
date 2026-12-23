@@ -28,6 +28,12 @@ const FUR: Record<EnemyKind, number> = {
   viper: 0xd8a860,
   scorpion: 0x5a2e18,
   cobra: 0xc89a3a,
+  salamander: 0xff9a1e,
+  beetle: 0xd8621e,
+  toad: 0x8a6a3a,
+  dartfrog: 0x2f8aff,
+  eel: 0x4a6a78,
+  otter: 0x7a5232,
 };
 
 /** Particles, the hurt flash and scorch marks. Purely visual: nothing here affects gameplay. */
@@ -105,8 +111,8 @@ export class Effects {
   }
 
   /** The Glow-worm Beam's spark, jumping from one enemy to the next. */
-  spark(path: { x: number; y: number }[]): void {
-    this.bus.emit({ type: 'spark', path });
+  spark(path: { x: number; y: number }[], from?: number): void {
+    this.bus.emit({ type: 'spark', path: path.map(({ x, y }) => ({ x, y })), from });
     const g = this.scene.add.graphics().setDepth(29);
     for (const [w, c] of [[7, 0x2f9dff], [2.5, 0xe8fbff]]) {
       g.lineStyle(w, c, w > 5 ? 0.5 : 1).beginPath().moveTo(path[0].x, path[0].y);
@@ -118,6 +124,50 @@ export class Effects {
       g.strokePath();
     }
     this.scene.tweens.add({ targets: g, alpha: 0, duration: 220, onComplete: () => g.destroy() });
+  }
+
+  /** Current through the whole circle. */
+  zap(x: number, y: number, radius: number): void {
+    this.bus.emit({ type: 'zap', x, y, radius });
+    const g = this.scene.add.graphics().setDepth(24);
+    g.fillStyle(0xbfeaff, 0.45).fillCircle(x, y, radius);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + Math.random() * 0.4;
+      for (const [w, c] of [[6, 0x3aa8ff], [2, 0xf2fdff]]) {
+        g.lineStyle(w, c, w > 5 ? 0.5 : 1).beginPath().moveTo(x, y);
+        for (let k = 1; k <= 5; k++) g.lineTo(x + Math.cos(a + Math.sin(k * 3 + i) * 0.22) * radius * (k / 5), y + Math.sin(a + Math.sin(k * 3 + i) * 0.22) * radius * (k / 5));
+        g.strokePath();
+      }
+    }
+    this.scene.tweens.add({ targets: g, alpha: 0, duration: 340, onComplete: () => g.destroy() });
+  }
+
+  /** A toad's tongue: out, and back in. */
+  tongue(from: { x: number; y: number }, to: { x: number; y: number }, ms: number): void {
+    const { x, y } = from;
+    this.bus.emit({ type: 'tongue', x, y, toX: to.x, toY: to.y, ms });
+    const g = this.scene.add.graphics().setDepth(9);
+    const run = { t: 0 };
+    this.scene.tweens.add({
+      targets: run,
+      t: 1,
+      duration: ms,
+      onUpdate: () => {
+        const k = Math.min(1, 2.3 * Math.min(run.t, 1 - run.t));
+        const [ex, ey] = [x + (to.x - x) * k, y + (to.y - y) * k];
+        g.clear().lineStyle(11, 0xb83a52, 1).lineBetween(x, y, ex, ey).lineStyle(6, 0xf0708a, 1).lineBetween(x, y, ex, ey).fillStyle(0xf0708a, 1).fillCircle(ex, ey, 10);
+      },
+      onComplete: () => g.destroy(),
+    });
+  }
+
+  /** A column of water that throws everyone on it up. */
+  gush(x: number, y: number, radius: number): void {
+    this.bus.emit({ type: 'gush', x, y, radius });
+    for (const [r, c, a] of [[1, 0xbfeef5, 0.55], [0.7, 0xe2fbff, 0.8], [0.4, 0xffffff, 1]]) {
+      const ring = this.scene.add.circle(x, y, radius * r, c, a).setDepth(24);
+      this.scene.tweens.add({ targets: ring, alpha: 0, scale: { from: 0.7, to: 1.1 }, duration: 420, onComplete: () => ring.destroy() });
+    }
   }
 
   /** A lick of flame on something burning. */

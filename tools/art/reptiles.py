@@ -165,7 +165,8 @@ def reptile(name, size, p, seed=3):
             col = mix(col, (0.30, 0.060, 0.055), smooth(N[:, 2], -0.45, -0.85) * p['mouth'](P))
         if o['paint'] == 'stud':
             return np.clip(col * p.get('studtone', 1.2), 0, 1), None, 0.6
-        col = col * (0.42 + 0.58 * smooth(e, 0.02, 0.34))[:, None] * (1 + 0.10 * sc.tone[i])[:, None]
+        g = p.get('grout', 0.58)
+        col = col * (1 - g + g * smooth(e, 0.02, 0.34))[:, None] * (1 + 0.10 * sc.tone[i])[:, None]
         col = mix(col, (0.008, 0.006, 0.005), 0.9 * smooth(eye_d(P), 1.42, 1.08))
         return np.clip(col, 0, 1), relief(high, tx, 0.004, 0.9), 0.48 + 0.12 * np.clip(fbm(P, 3, 2, 8), -1, 1)
     finish(name, an.items, an.rig, painter, size)
@@ -329,7 +330,7 @@ def croc(size=2048):
 
 # ---------------------------------------------------------------- snakes
 
-def serpent(name, size, *, n, seg, radius, head, z0, colour, iris, lids, er, eyeat, yaw, jaw, budget, hood=(), extras=None, gap=0.055, seed=3, fang=0.17, slant=0.7, lidup=16, res=0.019):
+def serpent(name, size, *, n, seg, radius, head, z0, colour, iris, lids, er, eyeat, yaw, jaw, budget, hood=(), extras=None, gap=0.055, seed=3, fang=0.17, slant=0.7, lidup=16, res=0.019, tongue=True, deep=1.0, plates=True, rough=0.42, blend=0.12):
     """A snake stretched out along X, its neck at the origin. Bones: b0..bn-1 down the body (each with a leaf of the same place that
     carries the skin: s0.., so the hood can open without moving what follows), head, jaw, tongue."""
     rng = np.random.default_rng(seed)
@@ -343,7 +344,7 @@ def serpent(name, size, *, n, seg, radius, head, z0, colour, iris, lids, er, eye
     reach['head'] = [(at(0) + A(0.10, 0, 0.02), at(0) + A(0.5, 0, 0.02), 0.20)]
     b = Sculpt().path([at(i * 0.5) for i in range(2 * n + 1)], [radius(i / (2 * n)) for i in range(2 * n + 1)], 0.05)
     for c, r in hood:
-        b.ell(c, r, k=0.12)
+        b.ell(c, r, k=blend)
     head(b, z0)
     for y in (1, -1):
         e = A(*eyeat) * A(1, y, 1) + A(0, 0, z0)
@@ -366,7 +367,7 @@ def serpent(name, size, *, n, seg, radius, head, z0, colour, iris, lids, er, eye
     red = M.vcol(0.35, 0.0, 30.0, 'tongue')
     t = tube('tongue', [A(0.30, 0, z0 - 0.07), A(0.62, 0, z0 - 0.07), A(0.86, 0, z0 - 0.05)], 0.022, red, 5, flat=0.5)
     fork = [tube('tongue', [A(0.85, 0, z0 - 0.05), A(0.96, 0.03 * y, z0 - 0.03), A(1.06, 0.085 * y, z0 - 0.02)], 0.016, red, 4, taper=[1, 0.8, 0.2]) for y in (1, -1)]
-    for o in (t, *fork):
+    for o in (t, *fork) if tongue else ():
         set_cols(o.data, np.tile(A(0.42, 0.015, 0.03), (len(o.data.vertices), 1)))
         an.solid(o, 'tongue')
     if extras:
@@ -377,8 +378,8 @@ def serpent(name, size, *, n, seg, radius, head, z0, colour, iris, lids, er, eye
     def high(P, N):
         e, _ = sc.at(P)
         u = under_(P, N)
-        plates = 0.012 * smooth(np.abs(np.sin(P[:, 0] / 0.115 * np.pi)), 0.02, 0.35)
-        return (0.013 * smooth(e, 0.0, 0.45) * (1 - u) + plates * u) * smooth(eye_d(P), 1.05, 1.5)
+        ribs = 0.012 * plates * smooth(np.abs(np.sin(P[:, 0] / 0.115 * np.pi)), 0.02, 0.35)
+        return (0.013 * deep * smooth(e, 0.0, 0.45) * (1 - u) + ribs * u) * smooth(eye_d(P), 1.05, 1.5)
 
     def painter(o, tx):
         P, N = tx['P'], tx['N']
@@ -390,10 +391,10 @@ def serpent(name, size, *, n, seg, radius, head, z0, colour, iris, lids, er, eye
         inside = smooth(P[:, 0], 0.08, 0.16) * smooth(np.abs(P[:, 1]), 0.17, 0.12)
         col = mix(col, (0.42, 0.085, 0.090), inside * smooth(N[:, 2] * (1 if o['paint'] == 'jaw' else -1), 0.35, 0.75) * (P[:, 2] < z0 + 0.05))
         u = under_(P, N)
-        groove = 1 - (1 - smooth(e, 0.02, 0.34)) * 0.55 * (1 - u) - (1 - smooth(np.abs(np.sin(P[:, 0] / 0.115 * np.pi)), 0.02, 0.35)) * 0.45 * u
+        groove = 1 - (1 - smooth(e, 0.02, 0.34)) * 0.55 * min(1, deep * 2) * (1 - u) - (1 - smooth(np.abs(np.sin(P[:, 0] / 0.115 * np.pi)), 0.02, 0.35)) * 0.45 * u * plates
         col = col * groove[:, None] * (1 + 0.08 * sc.tone[i])[:, None]
         col = mix(col, (0.008, 0.006, 0.005), 0.9 * smooth(eye_d(P), 1.42, 1.08))
-        return np.clip(col, 0, 1), relief(high, tx, 0.004, 0.9), 0.42
+        return np.clip(col, 0, 1), relief(high, tx, 0.004, 0.9), rough
     finish(name, an.items, an.rig, painter, size)
 
 

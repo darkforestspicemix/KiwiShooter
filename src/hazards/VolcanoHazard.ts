@@ -9,8 +9,6 @@ import { Hazard, type Ground, type HazardHost } from './Hazard';
 import { RockFall } from './RockFall';
 
 const V = VOLCANO;
-/** Fire in its horns: lava is home to it. */
-const FIREPROOF = 'goat';
 
 /** The Volcano: cracks that glow, fill with lava and cool, each in its turn, and rocks thrown up by the crater. */
 export class VolcanoHazard extends Hazard {
@@ -90,7 +88,7 @@ export class VolcanoHazard extends Hazard {
       host.hurtKiwi(V.damage);
     }
     for (const e of hot.length ? host.enemies() : []) {
-      if (e.untargetable || e.kind === FIREPROOF || now - (this.burnt.get(e) ?? -1e9) < V.everyMs) continue;
+      if (e.untargetable || e.fireproof || now - (this.burnt.get(e) ?? -1e9) < V.everyMs) continue;
       if (!hot.some((c) => distanceToPath(e, c.path) < reach + e.stats.radius * 0.4)) continue;
       this.burnt.set(e, now);
       host.hurtEnemy(e, V.enemyDamage);

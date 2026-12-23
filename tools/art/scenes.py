@@ -39,7 +39,7 @@ def character(kind, loc=(0, 0, 0), rz=0.0, s=1.0, rot=None, piece=0):
     for m in {m for o in new if o.type == 'MESH' for m in o.data.materials}:
         if m.name.startswith('glow'):  # the energy arm, charged as in the game
             b = m.node_tree.nodes['Principled BSDF']
-            b.inputs['Emission Color'].default_value, b.inputs['Emission Strength'].default_value = (*{'goat': (1.0, 0.20, 0.015), 'spider': (1.0, 0.16, 0.01), 'skitter': (0.03, 0.9, 0.55), 'centipede': (1.0, 0.45, 0.03)}.get(kind, (0.06, 0.72, 1.0)), 1), 7.0
+            b.inputs['Emission Color'].default_value, b.inputs['Emission Strength'].default_value = (*{'goat': (1.0, 0.20, 0.015), 'salamander': (1.0, 0.26, 0.015), 'beetle': (1.0, 0.50, 0.03), 'eel': (0.10, 0.80, 1.0), 'spider': (1.0, 0.16, 0.01), 'skitter': (0.03, 0.9, 0.55), 'centipede': (1.0, 0.45, 0.03)}.get(kind, (0.06, 0.72, 1.0)), 1), 7.0
     bpy.context.view_layer.update()
     if piece > 1:  # up from where it is parked
         b = rig.pose.bones[('seg', 'tail')[piece - 2]]
@@ -237,6 +237,10 @@ def finish_key(scale, samples):
 
 
 PORTRAIT = {  # camera target height, distance, pose, scale, yaw
+    'salamander': (0.62, 5.2, {'head': (0, -0.12, -0.35), 'jaw': (0, 0.22, 0)}, 1.05, 0.15, -0.45), 'beetle': (0.62, 4.6, {'wingL': (-0.15, 0.50, -0.45), 'wingR': (0.15, 0.50, 0.45), 'belly': (0, 0.12, 0)}, 1.15, 0.05, -0.15),
+    'toad': (0.72, 4.8, {'head': (0, -0.10, -0.30)}, 1.20, 0.12), 'dartfrog': (0.66, 4.4, {'head': (0, -0.10, -0.30)}, 1.12, 0.15),
+    'otter': (0.78, 5.2, {'head': (0, -0.05, -0.45)}, 1.10, 0.10, -0.40),
+    'eel': (0.62, 5.0, {'curve': (0.30, 0.45, (0, 12, 25, 35, 20, -40, -60, -55, 30, 50, 45, 30, 20), (0, 28, 42, 20, 0)), 'jaw': (0, 0.24, 0)}, 1.10, -0.35),
     'kiwi': (1.62, 6.7, {'head': (0, 0.05, -0.12)}, 1.0, -0.35), 'rat': (0.72, 5.2, {'head': (0, -0.10, -0.25)}, 1.0, -0.25), 'cat': (1.05, 5.4, {'head': (0, 0.08, -0.30)}, 1.0, -0.25), 'possum': (0.86, 5.2, {'head': (0, -0.05, -0.30)}, 1.0, -0.25),
     'dog': (1.12, 5.9, {'head': (0, 0.05, -0.30)}, 1.0, -0.25), 'stoat': (0.80, 4.9, {'head': (0, -0.05, -0.30)}, 1.0, -0.30), 'matriarch': (0.86, 4.7, {'head': (0, 0.05, -0.25)}, 1.05, -0.30), 'hedgehog': (0.62, 4.6, {'head': (0, -0.10, -0.15)}, 1.0, -0.35),
     'goat': (1.38, 7.2, {'head': (0, 0.05, -0.12)}, 1.0, -0.32), 'stag': (2.02, 9.0, {'head': (0, 0.05, -0.10)}, 1.0, -0.34), 'whitepossum': (0.92, 5.3, {'head': (0, -0.05, -0.25)}, 1.05, -0.28),
@@ -254,7 +258,7 @@ TONE = {'bush': ((0.050, 0.115, 0.118), (0.42, 0.88, 0.90)), 'winter': (( 0.16, 
         'volcano': ((0.105, 0.040, 0.026), (1.0, 0.42, 0.16)), 'autumn': ((0.215, 0.120, 0.045), (1.0, 0.72, 0.36)), 'caves': ((0.012, 0.050, 0.075), (0.25, 0.80, 1.0)),
         'swamp': ((0.082, 0.098, 0.050), (0.80, 1.0, 0.55)), 'desert': ((0.27, 0.150, 0.075), (1.0, 0.80, 0.52)),
         'geysers': ((0.190, 0.200, 0.190), (0.45, 0.95, 0.92)), 'fiord': ((0.050, 0.078, 0.105), (0.55, 0.70, 1.0))}
-HOME = {'stoat': 'winter', 'matriarch': 'winter', 'hedgehog': 'coast', 'bighog': 'coast', 'goat': 'volcano', 'stag': 'autumn', 'whitepossum': 'caves', 'ferret': 'geysers', 'wallaby': 'fiord', 'spider': 'caves', 'skitter': 'caves', 'centipede': 'caves',
+HOME = {'salamander': 'volcano', 'beetle': 'volcano', 'toad': 'geysers', 'dartfrog': 'geysers', 'otter': 'fiord', 'eel': 'fiord', 'stoat': 'winter', 'matriarch': 'winter', 'hedgehog': 'coast', 'bighog': 'coast', 'goat': 'volcano', 'stag': 'autumn', 'whitepossum': 'caves', 'ferret': 'geysers', 'wallaby': 'fiord', 'spider': 'caves', 'skitter': 'caves', 'centipede': 'caves',
         'leech': 'swamp', 'lizard': 'swamp', 'basilisk': 'swamp', 'croc': 'swamp', 'rattler': 'desert', 'viper': 'desert', 'scorpion': 'desert', 'cobra': 'desert'}
 
 
@@ -601,6 +605,114 @@ def icon(name, px=192, samples=40):
             a, t = rng.uniform(0, 6.283), rng.uniform(0.05, 1)
             r, q = 0.25 + 1.0 * t ** 1.3, 0.03 + 0.05 * rng.random() ** 2
             Sculpt().ell((r * math.cos(a), r * math.sin(a), -1.05 + 1.9 * t), (q, q, q)).mesh('grain', q * 0.45, gold.m)
+    elif name in ('flame', 'steam'):  # a nozzle, and what comes out of it
+        d = C(0.15, 0.80, 0.60)
+        d /= np.linalg.norm(d)
+        p = C(0.1, -0.95, -0.78)
+        side = np.cross(d, C(1, 0, 0))
+        hot = name == 'flame'
+        lathe('barrel', p, d, [(-0.14, 0), (-0.14, 0.22), (0.0, 0.29), (0.26, 0.29), (0.34, 0.20), (0.62, 0.17), (0.66, 0.25), (0.80, 0.27), (0.82, 0.20), (0.7, 0.12), (0.6, 0)], M.metal('rust' if hot else 'steel'), 32)
+        for t in (0.05, 0.40):
+            lathe('band', p + d * t, d, [(0, 0.20), (0.02, 0.32 if t < 0.2 else 0.22), (0.10, 0.32 if t < 0.2 else 0.22), (0.12, 0.20)], M.leather((0.42, 0.20, 0.07)) if hot else M.metal('rust'), 32)
+        if hot:
+            for k, (col, w, ln, x) in enumerate((((0.95, 0.075, 0.006), 1.0, 1.0, 0.0), ((1.0, 0.27, 0.012), 0.70, 0.84, 0.16), ((1.0, 0.66, 0.06), 0.38, 0.60, 0.32))):
+                fire = M.N(f'fire{k}')
+                fire.to((*col, 1), 'Emission Color').to(0.75, 'Emission Strength').to((0, 0, 0, 1), 'Base Color')
+                for a, l, r, sw in ((0, 1.55, 0.44, 0.08), (0.46, 1.12, 0.29, 0.13), (-0.46, 1.16, 0.29, -0.13), (0.22, 1.36, 0.27, -0.09), (-0.22, 1.40, 0.27, 0.09)):
+                    e = d * math.cos(a) + side * math.sin(a)
+                    q = p + d * 0.74 + C(x, 0, 0)
+                    n = np.cross(e, C(1, 0, 0))
+                    tube('flame', [q, q + e * l * ln * 0.34 + n * sw, q + e * l * ln * 0.68 - n * sw, q + e * l * ln + n * sw * 0.6], r * w, fire.m, 14, taper=[0.30, 1.0, 0.72, 0.02], flat=0.6, up=(1, 0, 0))
+        else:
+            puff = M.N('puff')
+            puff.to((0.86, 0.94, 0.98, 1), 'Base Color').to(0.9, 'Roughness').to((0.55, 0.78, 0.90, 1), 'Emission Color').to(0.28, 'Emission Strength')
+            s = Sculpt()
+            for t, o, r in ((0.90, 0, 0.17), (1.12, 0.10, 0.23), (1.16, -0.13, 0.21), (1.42, 0.26, 0.28), (1.44, -0.05, 0.31), (1.42, -0.34, 0.25), (1.74, 0.46, 0.27), (1.80, 0.12, 0.36), (1.76, -0.28, 0.34), (2.06, 0.34, 0.26), (2.10, -0.06, 0.27), (1.66, -0.58, 0.20)):
+                s.ell(tuple(p + d * t + side * o + C(0.1 * math.sin(t * 9), 0, 0)), (r, r, r), k=0.05)
+            s.mesh('cloud', 0.03, puff.m, noise=lambda P: 0.03 * fbm(P, 3.2, 3, 5))
+            drop = M.N('drop')
+            drop.to((0.10, 0.62, 0.85, 1), 'Base Color').to(0.08, 'Roughness').to((0.05, 0.45, 0.7, 1), 'Emission Color').to(0.3, 'Emission Strength')
+            for t, o, r in ((1.02, 0.42, 0.07), (1.30, -0.62, 0.08), (1.20, 0.62, 0.05), (0.98, -0.42, 0.05)):
+                Sculpt().ell(tuple(p + d * t + side * o), (r, r, r * 1.2)).mesh('drop', 0.015, drop.m)
+    elif name == 'lavaball':  # half set, and dripping
+        k = M.N('crust')
+        e = k.n('ShaderNodeTexVoronoi', {'Vector': k.coord(1.0), 'Scale': 2.3}, feature='DISTANCE_TO_EDGE').outputs[0]
+        hot = k.val(e, [(0.04, 1), (0.13, 0)])
+        k.to(k.mix(hot, (0.045, 0.026, 0.022), (1.0, 0.20, 0.01)), 'Base Color').to((1.0, 0.24, 0.012, 1), 'Emission Color').to(k.math('MULTIPLY', hot, 0.95), 'Emission Strength').to(0.75, 'Roughness').to(k.bump(e, 0.9, 0.09), 'Normal')
+        Sculpt().ell((0.1, 0.22, 0.24), (0.70, 0.70, 0.68)).mesh('ball', 0.025, k.m, noise=lambda P: 0.05 * fbm(P, 2.2, 3, 4))
+        for i, (col, w, x) in enumerate((((0.95, 0.10, 0.008), 1.0, -0.35), ((1.0, 0.45, 0.03), 0.6, -0.12))):
+            fire = M.N(f'fire{i}')
+            fire.to((*col, 1), 'Emission Color').to(0.7, 'Emission Strength').to((0, 0, 0, 1), 'Base Color')
+            for a, l, r in ((0, 1.65, 0.42), (0.42, 1.30, 0.30), (-0.42, 1.30, 0.30)):
+                b = 3.9 + a
+                u, v = C(0, math.cos(b), math.sin(b)), C(0, -math.sin(b), math.cos(b))
+                q = C(x, 0.18, 0.20) + v * a * 0.75
+                tube('tail', [q, q + u * l * 0.45 + v * 0.07, q + u * l * 0.75 - v * 0.05, q + u * l], r * w, fire.m, 12, taper=[1.1, 0.95, 0.5, 0.02], flat=0.6, up=(1, 0, 0))
+    elif name == 'pocketgeyser':  # a small cone of stone, and its great ambition
+        stone = M.rock(0.5, -1.2, (0.46, 0.33, 0.19), (0.80, 0.64, 0.42))
+        up = (0, 0, 1)
+        lathe('cone', (0, 0, -1.08), up, [(0, 0), (0, 0.82), (0.08, 0.84), (0.26, 0.60), (0.56, 0.42), (0.70, 0.46), (0.76, 0.40), (0.68, 0.30), (0.60, 0)], stone, 40)
+        lathe('ring', (0, 0, -0.64), up, [(0, 0.42), (0.02, 0.52), (0.12, 0.50), (0.14, 0.40)], M.metal('rust'), 40)
+        w = M.N('water')
+        w.to((0.10, 0.62, 0.85, 1), 'Base Color').to(0.10, 'Roughness').to((0.03, 0.42, 0.65, 1), 'Emission Color').to(0.35, 'Emission Strength')
+        foam = M.N('foam')
+        foam.to((0.88, 0.96, 1.0, 1), 'Base Color').to(0.5, 'Roughness').to((0.55, 0.80, 0.92, 1), 'Emission Color').to(0.30, 'Emission Strength')
+        tube('jet', [C(0, 0, -0.48), C(0, 0.02, 0.05), C(0, -0.02, 0.62)], 0.27, w.m, 16, taper=[0.9, 0.85, 1.15], up=(1, 0, 0))
+        for a, l, h in ((-1, 0.62, 0.30), (1, 0.66, 0.26), (-1, 0.36, 0.44), (1, 0.34, 0.46)):
+            tube('arc', [C(0.12, 0, 0.35), C(0.14, a * l * 0.45, 0.62 + h), C(0.14, a * l * 0.92, 0.50 + h * 0.9), C(0.14, a * l * 1.18, 0.08 + h * 0.6)], 0.115, w.m, 10, taper=[1.2, 1.1, 0.9, 0.35], up=(1, 0, 0))
+        s = Sculpt()
+        for y, z, r in ((0, 0.86, 0.27), (-0.26, 0.76, 0.20), (0.27, 0.78, 0.20), (-0.10, 1.04, 0.16), (0.14, 1.05, 0.14), (-0.46, 0.68, 0.12), (0.48, 0.68, 0.12)):
+            s.ell((0.2, y, z), (r, r, r), k=0.05)
+        s.mesh('foam', 0.025, foam.m, noise=lambda P: 0.02 * fbm(P, 5, 3, 4))
+        for y, z, r in ((-0.88, 0.10, 0.09), (0.92, 0.02, 0.08), (-0.66, -0.12, 0.06), (0.70, -0.18, 0.07), (-0.80, 0.86, 0.06), (0.84, 0.84, 0.07)):
+            Sculpt().ell((0.1, y, z), (r, r, r * 1.25)).mesh('drop', 0.015, foam.m)
+    elif name == 'zap':  # one bolt, and the sparks round it
+        import bpy
+        for k, (grow, x, col, e) in enumerate(((1.0, 0.0, (0.02, 0.22, 0.95), 0.85), (0.72, 0.20, (0.35, 0.85, 1.0), 0.95))):
+            m = M.N(f'bolt{k}')
+            m.to((*col, 1), 'Emission Color').to(e, 'Emission Strength').to((0.0, 0.03, 0.10, 1), 'Base Color').to(0.3, 'Roughness')
+            o = [(0.36, 1.10), (-0.46, 0.02), (-0.06, 0.02), (-0.34, -1.12), (0.52, 0.24), (0.10, 0.24), (0.62, 1.10)]
+            cy, cz = 0.05, 0.10
+            q = [((y - cy) * grow + cy, (z - cz) * grow + cz) for y, z in o]
+            n = len(q)
+            v = [(x + 0.12, y, z) for y, z in q] + [(x - 0.12, y, z) for y, z in q]
+            me = bpy.data.meshes.new('bolt')
+            me.from_pydata(v, [], [list(range(n)), list(range(2 * n - 1, n - 1, -1))] + [[i, n + i, n + (i + 1) % n, (i + 1) % n] for i in range(n)])
+            me.materials.append(m.m)
+            ob = bpy.data.objects.new('bolt', me)
+            bpy.context.collection.objects.link(ob)
+            b = ob.modifiers.new('b', 'BEVEL')
+            b.width, b.segments = 0.035, 3
+        spark = M.N('spark')
+        spark.to((0.12, 0.65, 1.0, 1), 'Emission Color').to(0.9, 'Emission Strength').to((0, 0, 0, 1), 'Base Color')
+        for y, z, a, l in ((-0.82, 0.62, 2.5, 0.42), (0.90, -0.30, -0.6, 0.42), (-0.78, -0.42, 3.7, 0.36), (0.98, 0.52, 0.3, 0.30)):
+            u, w = C(0, math.cos(a), math.sin(a)), C(0, -math.sin(a), math.cos(a))
+            q = C(0, y, z)
+            tube('spark', [q - u * l * 0.5, q - u * l * 0.1 + w * 0.10, q + u * l * 0.1 - w * 0.10, q + u * l * 0.5], 0.05, spark.m, 6, taper=[0.2, 1, 1, 0.2], up=(1, 0, 0))
+    elif name == 'buoy':  # a storm on a string
+        def paint(n, c, r=0.35):
+            m = M.N(n)
+            return m.to((*c, 1), 'Base Color').to(r, 'Roughness').m
+        red, white, iron = paint('red', (0.72, 0.045, 0.022)), paint('white', (0.86, 0.82, 0.72)), M.metal('steel')
+        up = C(0, 0.16, 1)
+        up /= np.linalg.norm(up)
+        b = C(0, -0.10, -1.08)
+        lathe('hull', b, up, [(0, 0), (0.0, 0.52), (0.20, 0.80), (0.36, 0.80), (0.50, 0.66)], red, 48)
+        lathe('band', b, up, [(0.50, 0.66), (0.74, 0.52), (0.86, 0.46)], white, 48)
+        lathe('top', b, up, [(0.86, 0.46), (0.98, 0.40), (1.02, 0)], red, 48)
+        side = np.cross(up, C(1, 0, 0))
+        for i in range(5):
+            a = i * 1.257 + 0.3
+            o = b + (C(1, 0, 0) * math.cos(a) + side * math.sin(a)) * 0.32
+            tube('bar', [o + up * 0.98, o + up * 1.30, o + up * 1.62], 0.028, iron, 8, up=(1, 0, 0))
+        lathe('cap', b, up, [(1.60, 0), (1.60, 0.40), (1.70, 0.36), (1.80, 0.12), (2.04, 0.035), (2.18, 0)], iron, 32)
+        orb = M.N('orb')
+        orb.to((0.15, 0.70, 1.0, 1), 'Emission Color').to(1.0, 'Emission Strength').to((0, 0.05, 0.1, 1), 'Base Color')
+        c = b + up * 1.30
+        Sculpt().ell(tuple(c), (0.19, 0.19, 0.19)).mesh('orb', 0.02, orb.m)
+        for a, l in ((0.25, 0.92), (2.75, 0.90), (1.05, 0.80), (3.75, 0.70), (-0.55, 0.72)):
+            u, w = C(0, math.cos(a), math.sin(a)), C(0, -math.sin(a), math.cos(a))
+            tube('arc', [c + C(0.3, 0, 0), c + C(0.3, 0, 0) + u * l * 0.35 + w * 0.09, c + C(0.3, 0, 0) + u * l * 0.55 - w * 0.09, c + C(0.3, 0, 0) + u * l], 0.042, orb.m, 6, taper=[0.8, 1, 0.9, 0.15], up=(1, 0, 0))
     elif name == 'dodge':
         n = 5
         a = np.linspace(-0.15, 0.95, n)
@@ -642,7 +754,7 @@ def icon(name, px=192, samples=40):
     print('saved icon', name)
 
 
-ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest', 'leaf', 'ember', 'glow', 'mud', 'wave', 'echo', 'lantern', 'dart', 'whip', 'pot', 'cactus', 'sand', 'vortex']
+ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest', 'leaf', 'ember', 'glow', 'mud', 'wave', 'echo', 'lantern', 'dart', 'whip', 'pot', 'cactus', 'sand', 'vortex', 'flame', 'lavaball', 'steam', 'pocketgeyser', 'zap', 'buoy']
 
 if __name__ == '__main__':
     what = sys.argv[1]

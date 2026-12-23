@@ -89,6 +89,7 @@ export function worldTextures(scene: Phaser.Scene, g: G): void {
   g.fillStyle(0xf0b8ff).fillCircle(7, 6, 4);
   g.generateTexture('spore', 16, 16);
   crawlers(g);
+  fireSteamAndStorm(g);
   swampAndDesert(g, speckled, stone, ridge, bits);
   painted(scene, 'whirl', 240, 240, (x) => {
     for (let arm = 0; arm < 4; arm++)
@@ -336,6 +337,206 @@ function crawlers(g: Phaser.GameObjects.Graphics): void {
 
 type Speckled = (key: string, base: number, bits: [number, number][], r: number, colors: number[]) => void;
 type Tones = (key: string, tones: number[]) => void;
+
+/** The animals and shots of the Volcano, the Geyser Fields and the Stormy Fiord. All look to the right. */
+function fireSteamAndStorm(g: G): void {
+  const eye = (x: number, y: number, r: number, color: number) => {
+    for (const s of [-1, 1]) {
+      g.fillStyle(0x0c0806).fillCircle(x, y * 1 + s * r * 2.2, r * 1.35);
+      g.fillStyle(color).fillCircle(x, y + s * r * 2.2, r);
+      g.fillStyle(0x100c04).fillEllipse(x + r * 0.2, y + s * r * 2.2, r * 0.55, r * 1.4);
+    }
+  };
+
+  // Fire Salamander: black and wet, splashed with orange; its marks light up before it breathes.
+  const salamander = (key: string, hot: boolean) => {
+    const cy = 28;
+    g.clear();
+    if (hot) g.fillStyle(0xff7a1c, 0.35).fillCircle(82, cy, 24);
+    g.lineStyle(7, 0x1a1618);
+    for (const [x, back] of [[44, -5], [68, 5]]) for (const s of [-1, 1]) g.beginPath().moveTo(x, cy + s * 7).lineTo(x + back, cy + s * 20).lineTo(x + back + 6, cy + s * 22).strokePath();
+    g.fillStyle(0xf07818);
+    for (const [x, back] of [[44, -5], [68, 5]]) for (const s of [-1, 1]) g.fillCircle(x + back * 0.7, cy + s * 16, 3.4);
+    for (let i = 0; i <= 18; i++) {
+      const k = i / 18;
+      g.fillStyle(i % 5 < 2 ? 0xf07818 : 0x1a1618).fillCircle(4 + k * 34, cy + Math.sin((1 - k) * 4) * 5 * (1 - k), 2 + 7.5 * k);
+    }
+    g.fillStyle(0x1a1618).fillEllipse(56, cy, 50, 25).fillEllipse(84, cy, 27, 25).fillEllipse(94, cy, 17, 18);
+    g.fillStyle(0xf07818).fillEllipse(47, cy - 6, 14, 7).fillEllipse(62, cy + 6, 16, 7).fillEllipse(36, cy + 5, 9, 6).fillEllipse(70, cy - 8, 9, 5);
+    g.fillStyle(0xffa030).fillEllipse(82, cy - 8, 12, 7).fillEllipse(82, cy + 8, 12, 7);
+    g.fillStyle(hot ? 0xfff0a0 : 0xff5a14);
+    for (let i = 0; i < 6; i++) g.fillCircle(38 + i * 7, cy, hot ? 2.6 : 1.7);
+    eye(86, cy, 3.3, 0xffd030);
+    if (hot) g.fillStyle(0xffe070).fillCircle(101, cy, 4);
+    g.generateTexture(key, 108, 56);
+  };
+  salamander('salamander', false);
+  salamander('salamander-hot', true);
+
+  // Bombardier Beetle: blue cases with orange marks; open, they show what it is boiling.
+  const shell = (cx: number, cy: number, spread: number) => {
+    for (const s of [-1, 1]) {
+      const y = cy + s * (8 + spread);
+      g.fillStyle(0x0c2438).fillEllipse(cx, y, 44, 19);
+      g.fillStyle(0x1a6a8a).fillEllipse(cx + 1, y - s, 39, 14);
+      g.fillStyle(0xf08a24).fillEllipse(cx + 11, y, 10, 8).fillEllipse(cx - 11, y, 9, 7);
+      g.lineStyle(1.2, 0x0c2438).beginPath().moveTo(cx - 19, y).lineTo(cx + 19, y).strokePath();
+    }
+  };
+  const beetle = (key: string, open: boolean) => {
+    const cy = 34;
+    g.clear();
+    for (const s of [-1, 1])
+      for (const [x, dx] of [[60, 9], [50, 0], [38, -11]]) {
+        g.lineStyle(4, 0x2a1610).beginPath().moveTo(x, cy + s * 10).lineTo(x + dx * 0.7, cy + s * 23).lineTo(x + dx * 1.4, cy + s * 31).strokePath();
+        g.fillStyle(0xf08a24).fillCircle(x + dx, cy + s * 27, 2.4);
+      }
+    g.lineStyle(2.5, 0xd8761c);
+    for (const s of [-1, 1]) g.beginPath().moveTo(77, cy + s * 4).lineTo(87, cy + s * 11).lineTo(97, cy + s * 17).strokePath();
+    if (open) {
+      g.fillStyle(0xd8761c).fillEllipse(32, cy, 48, 25);
+      for (let i = 0; i < 5; i++) g.fillStyle(i % 2 ? 0xffe070 : 0xff8a1c).fillEllipse(17 + i * 7.5, cy, 5, 19 - Math.abs(i - 2) * 2);
+      g.fillStyle(0xfff4b0).fillCircle(7, cy - 4, 3).fillCircle(7, cy + 4, 3);
+    }
+    shell(36, cy, open ? 9 : 0);
+    g.fillStyle(0xd8761c).fillEllipse(60, cy, 21, 28);
+    g.fillStyle(0x14405a).fillCircle(60, cy - 6, 3.5).fillCircle(60, cy + 6, 3.5);
+    g.fillStyle(0xe8882a).fillEllipse(74, cy, 19, 20);
+    g.fillStyle(0x2a1610).fillTriangle(80, cy - 5, 88, cy - 2, 80, cy).fillTriangle(80, cy + 5, 88, cy + 2, 80, cy);
+    eye(75, cy, 3, 0xffd030);
+    g.generateTexture(key, 100, 68);
+  };
+  beetle('beetle', false);
+  beetle('beetle-open', true);
+  g.clear();
+  shell(24, 18, 0);
+  g.fillStyle(0xffc040).fillEllipse(24, 18, 34, 4);
+  g.generateTexture('beetle-shell', 48, 36);
+
+  /** Frogs and toads from above, legs folded. */
+  const frog = (key: string, k: number, c: { skin: number; dark: number; leg: number; light: number; eye: number }, spots: [number, number, number][], puffed = false) => {
+    const [cx, cy] = [34 * k, 33 * k];
+    g.clear();
+    for (const s of [-1, 1]) {
+      g.lineStyle(8 * k, c.leg).beginPath().moveTo(cx - 12 * k, cy + s * 12 * k).lineTo(cx + 5 * k, cy + s * 23 * k).lineTo(cx - 15 * k, cy + s * 26 * k).strokePath();
+      g.lineStyle(4.5 * k, c.leg).beginPath().moveTo(cx - 15 * k, cy + s * 26 * k).lineTo(cx + 2 * k, cy + s * 29 * k).strokePath();
+      g.lineStyle(5 * k, c.leg).beginPath().moveTo(cx + 12 * k, cy + s * 13 * k).lineTo(cx + 18 * k, cy + s * 23 * k).lineTo(cx + 26 * k, cy + s * 21 * k).strokePath();
+      g.fillStyle(c.leg).fillCircle(cx + 27 * k, cy + s * 21 * k, 3.6 * k).fillCircle(cx + 3 * k, cy + s * 29 * k, 3.4 * k);
+    }
+    if (puffed) for (const s of [-1, 1]) g.fillStyle(c.light).fillCircle(cx + 14 * k, cy + s * 14 * k, 10 * k);
+    g.fillStyle(c.dark).fillEllipse(cx - 1 * k, cy, 50 * k, 37 * k).fillEllipse(cx + 17 * k, cy, 27 * k, 33 * k);
+    g.fillStyle(c.skin).fillEllipse(cx - 1 * k, cy, 45 * k, 32 * k).fillEllipse(cx + 17 * k, cy, 23 * k, 28 * k);
+    for (const [x, y, r] of spots) g.fillStyle(c.dark).fillCircle(cx + x * k, cy + y * k, r * k);
+    g.fillStyle(c.light).fillEllipse(cx - 4 * k, cy, 26 * k, 3 * k);
+    for (const s of [-1, 1]) {
+      g.fillStyle(c.dark).fillCircle(cx + 15 * k, cy + s * 11 * k, 7 * k);
+      g.fillStyle(c.eye).fillCircle(cx + 16 * k, cy + s * 11.5 * k, 5 * k);
+      g.fillStyle(0x0c0806).fillEllipse(cx + 17 * k, cy + s * 11.5 * k, 2.4 * k, 6.4 * k);
+    }
+    g.generateTexture(key, Math.ceil(68 * k), Math.ceil(66 * k));
+  };
+  const toad = { skin: 0x7a5a2c, dark: 0x3a2814, leg: 0x5a3f1e, light: 0xe0a850, eye: 0xffb020 };
+  const warts: [number, number, number][] = [[-14, -7, 3], [-6, 9, 2.6], [-16, 5, 2.2], [2, -10, 2.8], [8, 6, 2], [-3, -4, 2]];
+  frog('toad', 1, toad, warts);
+  frog('toad-puffed', 1, toad, warts, true);
+  frog('dartfrog', 0.62, { skin: 0xffcc10, dark: 0x101014, leg: 0x1f5af0, light: 0xffe860, eye: 0xff5a1c }, [[-12, -6, 6], [-4, 9, 5], [6, -9, 4], [-17, 6, 4]]);
+
+  // Electric Eel: slate blue over orange, a row of lamps down each side; charged, it lies in a ring and every lamp is lit.
+  const eel = (n: number, at: (k: number) => [number, number], wide: (k: number) => number, lit: boolean, r = 0) => {
+    if (lit) g.fillStyle(0x58d0ff, 0.3).fillCircle(at(0.5)[0], at(0.5)[1], r);
+    for (const [grow, color] of [[2.4, lit ? 0x8ae8ff : 0x0a1a22], [0.6, 0xe06a24], [-0.8, 0x24606e], [-3.4, 0x123640]] as const)
+      for (let i = 0; i <= n; i++) {
+        const [x, y] = at(i / n);
+        g.fillStyle(color).fillCircle(x, y, Math.max(0.6, wide(i / n) + grow));
+      }
+    for (let i = 3; i < n - 2; i += 4) {
+      const [x, y] = at(i / n);
+      const [px, py] = at((i - 1) / n);
+      const a = Math.atan2(y - py, x - px) + Math.PI / 2;
+      const w = wide(i / n) * 0.62;
+      g.fillStyle(lit ? 0xf0ffff : 0x5ae0ff);
+      for (const s of [-1, 1]) g.fillCircle(x + Math.cos(a) * w * s, y + Math.sin(a) * w * s, lit ? 2.1 : 1.5);
+    }
+  };
+  const eelHead = (x: number, y: number) => {
+    g.fillStyle(0x0a1a22).fillEllipse(x, y, 23, 19).fillEllipse(x + 7, y, 14, 14);
+    g.fillStyle(0x24606e).fillEllipse(x, y, 20, 16).fillEllipse(x + 7, y, 12, 11);
+    eye(x + 3, y, 2.7, 0xc8f050);
+  };
+  g.clear();
+  eel(44, (k) => [5 + k * 70, 19 + Math.sin(k * 10) * 7 * Math.min(1, (1 - k) * 4)], (k) => 2 + 6 * Math.min(1, k * 1.9), false);
+  eelHead(80, 19);
+  g.generateTexture('eel', 98, 38);
+  g.clear();
+  eel(56, (k) => [32 + Math.cos(k * 10 - 0.3) * (24 - 12 * k), 32 + Math.sin(k * 10 - 0.3) * (24 - 12 * k)], (k) => 2 + 6 * Math.min(1, k * 1.9), true, 0);
+  eelHead(42, 32);
+  g.generateTexture('eel-charged', 64, 64);
+
+  // Giant Otter: sleek, brown, cream at the throat; sliding, it is all one line.
+  const otter = (key: string, sliding: boolean) => {
+    const cy = 24;
+    g.clear();
+    const long = sliding ? 1.12 : 1;
+    g.fillStyle(0x4a2812).fillTriangle(2, cy, 32, cy - 7, 32, cy + 7).fillEllipse(20, cy, 32, 10);
+    g.lineStyle(7, 0x3a1e0e);
+    for (const s of [-1, 1]) {
+      if (sliding) {
+        g.beginPath().moveTo(34, cy + s * 8).lineTo(17, cy + s * 13).strokePath();
+        g.beginPath().moveTo(60, cy + s * 9).lineTo(45, cy + s * 14).strokePath();
+      } else for (const x of [36, 60]) g.beginPath().moveTo(x, cy + s * 7).lineTo(x + 5, cy + s * 16).strokePath();
+    }
+    g.fillStyle(0x5a3218).fillEllipse(48, cy, 46 * long, 23);
+    g.fillStyle(0x7a4826).fillEllipse(47, cy, 38 * long, 13);
+    g.fillStyle(0x5a3218).fillCircle(72, cy - 9, 3.6).fillCircle(72, cy + 9, 3.6).fillEllipse(77, cy, 25, 21);
+    g.fillStyle(0xf0d094).fillEllipse(84, cy, 13, 15);
+    g.fillStyle(0x140a06).fillEllipse(91, cy, 5, 6).fillCircle(80, cy - 5.5, 2.4).fillCircle(80, cy + 5.5, 2.4);
+    g.fillStyle(0xffffff).fillCircle(80.8, cy - 6, 0.9).fillCircle(80.8, cy + 5, 0.9);
+    if (sliding) for (const s of [-1, 1]) g.lineStyle(2, 0xd8f0ff, 0.8).beginPath().moveTo(12, cy + s * 19).lineTo(52, cy + s * 20).strokePath();
+    g.generateTexture(key, 96, 48);
+  };
+  otter('otter', false);
+  otter('otter-sliding', true);
+
+  // Shots.
+  g.clear();
+  g.fillStyle(0xff4a10, 0.5).fillCircle(12, 14, 12).fillCircle(22, 14, 12);
+  g.fillStyle(0xff9a20, 0.8).fillCircle(23, 14, 9).fillCircle(15, 14, 6);
+  g.fillStyle(0xfff0a0, 0.95).fillCircle(26, 14, 5);
+  g.generateTexture('flame', 36, 28);
+  g.clear();
+  g.fillStyle(0xd8eef4, 0.5).fillCircle(9, 11, 8).fillCircle(12, 19, 8);
+  g.fillStyle(0xf4fcff, 0.75).fillCircle(20, 15, 10);
+  g.fillStyle(0xffffff, 0.9).fillCircle(24, 13, 5);
+  g.generateTexture('steam', 32, 30);
+  g.clear();
+  for (const [w, c] of [[6, 0x3a8cff], [2.6, 0xe8faff]]) g.lineStyle(w, c).beginPath().moveTo(2, 8).lineTo(10, 4).lineTo(13, 11).lineTo(21, 5).lineTo(24, 10).lineTo(32, 8).strokePath();
+  g.generateTexture('zap', 34, 16);
+  g.clear();
+  g.fillStyle(0xff4a20, 0.75).fillCircle(20, 12, 11).fillCircle(11, 12, 8);
+  g.fillStyle(0xe8a020).fillCircle(12, 12, 6.5).fillCircle(19, 12, 9);
+  g.fillStyle(0xffee80).fillCircle(21, 10, 5);
+  g.generateTexture('acid', 32, 24);
+  g.clear();
+  g.fillStyle(0xff7a1c, 0.45).fillCircle(17, 17, 17);
+  g.fillStyle(0xff8a24).fillCircle(17, 17, 13);
+  g.fillStyle(0x2a1814).fillCircle(12, 13, 5.5).fillCircle(22, 12, 5).fillCircle(20, 22, 6).fillCircle(11, 22, 4);
+  g.generateTexture('lavaball', 34, 34);
+  g.clear();
+  g.fillStyle(0x8a7450).fillCircle(22, 22, 20);
+  g.fillStyle(0xd8c49c).fillCircle(20, 20, 17);
+  g.lineStyle(4, 0xc06a30).strokeCircle(21, 21, 10.5);
+  g.fillStyle(0x3ac4e8).fillCircle(21, 21, 8.5);
+  g.fillStyle(0xf0feff).fillCircle(18, 18, 3).fillCircle(24, 23, 2);
+  g.generateTexture('geyser', 44, 44);
+  g.clear();
+  g.fillStyle(0x8a1c10).fillCircle(22, 22, 20);
+  g.fillStyle(0xe03a22).fillCircle(22, 22, 18);
+  g.fillStyle(0xf4f0e4).fillCircle(22, 22, 13);
+  g.fillStyle(0x3a4452).fillCircle(22, 22, 8.5);
+  g.fillStyle(0x7ad4ff).fillCircle(22, 22, 6);
+  g.fillStyle(0xffffff).fillCircle(20, 20, 2.4);
+  g.generateTexture('buoy', 44, 44);
+}
 
 /** Everyone and everything new in the Swamp and the Desert. All look to the right. */
 function swampAndDesert(g: G, speckled: Speckled, stone: Tones, ridge: Tones, bits: [number, number][]): void {

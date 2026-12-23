@@ -344,5 +344,110 @@ def centipede(size=1024):
     finish('centipede', out, rig, painter, size)
 
 
+def beetle(size=1024):
+    """The Bombardier Beetle. Bones: body, belly (the end with the nozzles), wingL/R (the cases on its back), thigh/shin L or R 0-2, fang and palp (feelers) L/R."""
+    orange, blue, dark = A(0.72, 0.190, 0.018), A(0.010, 0.050, 0.120), A(0.030, 0.014, 0.012)
+    b = Sculpt()
+    b.ell((0.36, 0, 0.54), (0.30, 0.46, 0.29), k=0.05).ell((0.78, 0, 0.52), (0.28, 0.32, 0.235), k=0.05).ell((-0.02, 0, 0.46), (0.40, 0.44, 0.22), k=0.10)
+    for y in (1, -1):
+        b.cap((0.18, 0.44 * y, 0.52), (0.54, 0.38 * y, 0.54), 0.060, 0.060, 0.04)  # the collar's rims
+    bones = {'body': (None, A(0.05, 0, 0.48)), 'belly': ('body', A(-0.10, 0, 0.46))}
+    reach = {'body': [(A(-0.05, 0, 0.48), A(0.80, 0, 0.50), 0.34)]}
+    for s, m in (('L', A(1, 1, 1)), ('R', A(1, -1, 1))):
+        for i, (a, out) in enumerate(((46, 0.82), (-6, 0.86), (-48, 1.02))):
+            d = A(math.sin(math.radians(a)), math.cos(math.radians(a)), 0)
+            x0 = 0.38 - i * 0.24
+            h, k, f = (A(x0, 0, 0) + d * 0.34 + A(0, 0, 0.42)) * m, (A(x0, 0, 0) + d * (0.34 + out * 0.42) + A(0, 0, 0.62)) * m, (A(x0, 0, 0) + d * (0.34 + out) + A(0, 0, 0.02)) * m
+            q = k * 0.36 + f * 0.64 + A(0, 0, 0.05)
+            bones[f'thigh{s}{i}'], bones[f'shin{s}{i}'] = ('body', h), (f'thigh{s}{i}', k)
+            b.cap(h, k, 0.092, 0.075, 0.04).cap(k, q, 0.066, 0.046, 0.02).cap(q, f + A(0, 0, 0.02), 0.042, 0.032, 0.02)
+            reach[f'thigh{s}{i}'] = [(h * 0.8 + k * 0.2, k, 0.08)]
+            reach[f'shin{s}{i}'] = [(k, q, 0.055), (q, f, 0.035)]
+        q = [A(*v) * m for v in ((0.94, 0.17, 0.44), (1.16, 0.20, 0.42), (1.30, 0.08, 0.41))]
+        bones['fang' + s] = ('body', q[0])
+        b.path(q, [0.075, 0.058, 0.018], 0.03)
+        reach['fang' + s] = [(q[0], q[2], 0.06)]
+        q = [A(*v) * m for v in ((0.88, 0.20, 0.60), (1.10, 0.38, 0.80), (1.40, 0.62, 0.86), (1.68, 0.84, 0.78))]
+        bones['palp' + s] = ('body', q[0])
+        b.path(q, [0.046, 0.040, 0.036, 0.028], 0.03)
+        for t in (0.35, 0.55, 0.75, 0.95):
+            j = min(2, int(t * 3))
+            b.ell(q[j] + (q[j + 1] - q[j]) * (t * 3 - j), (0.050,) * 3, k=0.02)
+        reach['palp' + s] = [(q[0], q[1], 0.045), (q[1], q[2], 0.045), (q[2], q[3], 0.045)]
+        e = A(0.90, 0.255, 0.640) * m
+        b.ell(e, (0.108,) * 3, k=0.02, cut=True).cap(e + A(0.09, -0.08 * m[1], 0.08), e + A(-0.06, 0.09 * m[1], 0.14), 0.036, 0.030, 0.04)
+    body = b.mesh('coat', 0.0205, M.vcol(0.8, 0.0, 40.0, 'shell'))
+    thin(body, 6000)
+    bb = Sculpt()
+    for i in range(5):  # rings, each a little out of the one before
+        x = -0.30 - 0.20 * i
+        bb.ell((x, 0, 0.46), (0.185, 0.450 - 0.017 * (i - 1) ** 2, 0.275 - 0.012 * i), k=0.03)
+    bb.ell((-1.27, 0, 0.45), (0.13, 0.165, 0.135), k=0.04)
+    for y in (1, -1):
+        bb.cap((-1.30, 0.075 * y, 0.46), (-1.47, 0.105 * y, 0.475), 0.072, 0.060, 0.03).ell((-1.50, 0.110 * y, 0.478), (0.05, 0.036, 0.036), k=0.01, cut=True)
+    belly = bb.mesh('belly', 0.021, M.vcol(0.8, 0.0, 40.0, 'shell'))
+    thin(belly, 1500)
+    items = []
+    rig = None
+    cases = []
+    for s, m in (('L', A(1, 1, 1)), ('R', A(1, -1, 1))):
+        bones['wing' + s] = ('body', A(0.10, 0.17, 0.66) * m)
+        w = Sculpt().ell(A(-0.48, 0.250, 0.525) * m, (0.730, 0.325, 0.390), k=0.02).ell(A(-0.48, 0.250, 0.440) * m, (0.85, 0.40, 0.255), k=0.02, cut=True)
+        for i in range(5):  # furrows
+            y = 0.055 + 0.100 * i
+            w.cap(A(0.10, y, 0.86 - 1.0 * (y - 0.22) ** 2) * m, A(-0.48, y, 0.915 - 1.0 * (y - 0.22) ** 2) * m, 0.0115, 0.0115, 0.018, cut=True).cap(A(-0.48, y, 0.915 - 1.0 * (y - 0.22) ** 2) * m, A(-1.10, y, 0.85 - 1.0 * (y - 0.22) ** 2) * m, 0.0115, 0.0115, 0.018, cut=True)
+        o = w.mesh('case', 0.019, M.vcol(0.8, 0.0, 40.0, 'shell'))
+        thin(o, 1500)
+        cases.append((o, 'wing' + s))
+    rig = Rig(bones, reach, 0.024)
+    body['paint'] = belly['paint'] = 'hide'
+    items.append((body, rig.weights(get_mesh(body)[0])))
+    items.append((belly, rig.rigid(len(get_mesh(belly)[0]), 'belly')))
+    for o, bone in cases:
+        o['paint'], o['detail'] = 'case', 1.3
+        items.append((o, rig.rigid(len(get_mesh(o)[0]), bone)))
+    for m in (A(1, 1, 1), A(1, -1, 1)):
+        c = A(0.90, 0.255, 0.640) * m
+        o = eye(c, 0.105, 0.62 * m[1], -0.2, M.eye((1.0, 0.42, 0.02)))
+        items.append((o, rig.rigid(len(get_mesh(o)[0]), 'body')))
+        l = lid(c, 0.118, 0.62, 16, 0.6, m[1])
+        l.data.materials.append(M.vcol(0.8, 0.0, 40.0, 'shell'))
+        l['paint'] = 'lid'
+        items.append((l, rig.rigid(len(get_mesh(l)[0]), 'body')))
+        g = lathe('mark', A(-1.49, 0.108, 0.478) * m, (-1, 0, 0), [(-0.05, 0.05), (0.0, 0.05), (0.02, 0.03), (0.028, 0)], M.glowing(), 8)
+        items.append((g, rig.rigid(len(get_mesh(g)[0]), 'belly')))
+    tree = bvh([belly])
+    for x in (-0.42, -0.62, -0.82, -1.02):  # its boiler shows between the rings, once the cases are up
+        g = gem(tree, (x, 0, 1.4), (x, 0, 0.4), 0.075, 1.0)
+        items.append((g, rig.rigid(len(get_mesh(g)[0]), 'belly')))
+
+    def painter(o, tx):
+        P, N = tx['P'], tx['N']
+        n = fbm(P, 3.0, 3, 4)
+        if o['paint'] == 'lid':
+            return np.tile(orange * 0.7, (len(P), 1)), None, 0.3
+        if o['paint'] == 'case':
+            under = smooth(N[:, 2], 0.0, -0.4)
+            c = ramp(0.45 + 0.5 * n + 0.35 * N[:, 0], (0.008, 0.030, 0.090), (0.014, 0.075, 0.150), (0.030, 0.200, 0.190))  # blue going green, as beetles do
+            y = np.abs(P[:, 1])
+            c = mix(c, orange * 1.1, smooth(np.hypot((P[:, 0] + 0.10) / 1.1, (y - 0.31) / 1.1), 0.175, 0.155))
+            c = mix(c, orange * 1.1, smooth(np.hypot((P[:, 0] + 0.86) / 1.0, (y - 0.24) / 1.3), 0.155, 0.135))
+            c = mix(c, dark, under)
+            return np.clip(c, 0, 1), relief(lambda p, q: 0.003 * fbm(p, 20, 2, 3), tx, 0.004, 0.6), 0.17
+        c = ramp(0.45 + 0.5 * n, tuple(orange * 0.55), tuple(orange), tuple(orange * 1.35))
+        side = np.abs(P[:, 1])
+        c = mix(c, dark, smooth(side, 0.50, 0.56) * (1 - smooth(np.abs(P[:, 2] - 0.30), 0.075, 0.055)) * 0.95)  # black legs with one bright band
+        c = mix(c, blue * 0.8, smooth(np.hypot((P[:, 0] - 0.36) / 0.9, side - 0.23), 0.17, 0.15) * smooth(N[:, 2], 0.0, 0.3))  # two dark marks on the collar
+        c = mix(c, dark, smooth(P[:, 0], 1.14, 1.26) * (P[:, 2] < 0.55))
+        c = mix(c, dark, smooth(np.abs(P[:, 1]), 0.05, 0.03) * smooth(N[:, 2], 0.4, 0.7) * (P[:, 0] > 0.1) * 0.8)
+        if o.name.startswith('belly'):
+            c = mix(c, dark, smooth(np.abs(((P[:, 0] + 0.30) / 0.20 + 0.5) % 1 - 0.5), 0.30, 0.44) * 0.85)
+            c = mix(c, dark, smooth(P[:, 0], -1.30, -1.42))
+        ed = np.linalg.norm(P * A(1, 0, 1) + side[:, None] * A(0, 1, 0) - A(0.90, 0.255, 0.640), axis=1)
+        c = mix(c, (0.008, 0.004, 0.004), 0.9 * smooth(ed, 0.155, 0.116))
+        return np.clip(c, 0, 1), relief(lambda p, q: 0.006 * fbm(p, 9, 3, 3) + 0.005 * smooth(vnoise(p, 19, 6), 0.45, 0.75), tx, 0.004, 0.8), 0.28
+    finish('beetle', items, rig, painter, size)
+
+
 if __name__ == '__main__':
     main(globals())

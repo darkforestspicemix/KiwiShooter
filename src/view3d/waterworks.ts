@@ -194,7 +194,7 @@ export function waterfall(w: number, h: number): THREE.Mesh {
 const JET_H = 9.5;
 
 /** The water column of a geyser; `uH` 0..1 is how far up it stands. */
-function jet(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
+export function jet(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const m = new THREE.Mesh(
     geo('jet', () => new THREE.CylinderGeometry(1, 0.55, 1, 20, 12, true).translate(0, 0.5, 0)),
     new THREE.ShaderMaterial({

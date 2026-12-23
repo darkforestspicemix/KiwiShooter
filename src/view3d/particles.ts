@@ -50,7 +50,7 @@ export class Particles {
       new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, blending: kind === 'spark' ? THREE.AdditiveBlending : THREE.NormalBlending,
         uniforms: { uPx: { value: 900 }, uMap: { value: cloudTexture() } },
-        vertexShader: 'attribute vec4 aColor; attribute float aSize; uniform float uPx; varying vec4 vC; void main() { vC = aColor; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = aSize * uPx * 1.45 / -mv.z; }',
+        vertexShader: 'attribute vec4 aColor; attribute float aSize; uniform float uPx; varying vec4 vC; void main() { vC = aColor; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; vec4 near = projectionMatrix * (mv + vec4(0.0, 0.0, aSize * 0.6, 0.0)); gl_Position.z = near.z / near.w * gl_Position.w; /* or the ground would cut big puffs off in a straight line */ gl_PointSize = aSize * uPx * 1.45 / -mv.z; }',
         fragmentShader:
           kind === 'spark'
             ? 'varying vec4 vC; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; float a = smoothstep(1.0, 0.0, d); gl_FragColor = vec4(vC.rgb * a * a * vC.a, 1.0); }'

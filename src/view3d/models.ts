@@ -6,6 +6,7 @@ import type { ObstacleType } from '../view/types';
 import { PX_PER_UNIT } from './coords';
 import { geo, outlined, toon } from './materials';
 import { model } from './assets';
+import { acidShot, flameShot, lavaBall, pocketGeyser, sparkShot, steamShot, stormBuoy } from './arsenal';
 import { cloudTexture } from './atmosphere';
 import { glow, glowMap } from './glow';
 import { SHARED } from './pbr';
@@ -136,6 +137,10 @@ const SHOT_COLORS: Record<string, number> = {
   spit: 0x9ce030,
   venom: 0xd0f040,
   mudclod: 0x7a5030,
+  flame: 0xff7a1c,
+  steam: 0x5a8088, // steam has no light of its own
+  zap: 0x6ac0ff,
+  acid: 0xffd040,
 };
 
 /** The light a shot gives off (muzzle flash, trail). */
@@ -148,6 +153,8 @@ export function buildProjectile(texture: string, hostile = false): THREE.Object3
   if (texture === 'web') return webShot();
   if (texture === 'spit' || texture === 'venom') return venomShot(texture);
   if (texture === 'mudclod') return mudBall(true);
+  if (texture === 'flame') return flameShot(true);
+  if (texture === 'acid') return acidShot();
   const base = SHOT_COLORS[texture] ?? 0xffffff;
   const g = new THREE.Group();
   const long = LONG.has(texture);
@@ -175,7 +182,7 @@ export function buildProjectile(texture: string, hostile = false): THREE.Object3
 }
 
 /** The shots the robotic arm turns into energy; the living ones (boomerang, beetles) stay what they are. */
-const BOLTS = new Set(['seed', 'kauri', 'frost', 'paua', 'hail', 'leaf', 'glowbolt', 'fireball', 'mudball', 'wave', 'echo', 'dart', 'whip', 'cactus', 'needle', 'sandpuff']);
+const BOLTS = new Set(['seed', 'kauri', 'frost', 'paua', 'hail', 'leaf', 'glowbolt', 'fireball', 'mudball', 'wave', 'echo', 'dart', 'whip', 'cactus', 'needle', 'sandpuff', 'flame', 'steam', 'zap']);
 export const isBolt = (texture: string): boolean => BOLTS.has(texture);
 
 /** Not everything that flies is light: a ball of mud, dripping as it goes. */
@@ -305,6 +312,9 @@ function sandShot(): THREE.Object3D {
 /** What a mortar throws instead of an egg. */
 export function buildLob(look: MortarLook): THREE.Object3D {
   if (look === 'lantern') return buildProp('lantern');
+  if (look === 'lavaball') return lavaBall();
+  if (look === 'geyser') return pocketGeyser();
+  if (look === 'buoy') return stormBuoy();
   const g = new THREE.Group();
   if (look === 'pot') {
     const clay = new THREE.MeshStandardMaterial({ color: 0xa8542c, roughness: 0.8 });
@@ -488,6 +498,9 @@ export function buildBolt(texture: string): THREE.Object3D {
   if (texture === 'whip') return whipShot();
   if (texture === 'cactus') return cactusShot();
   if (texture === 'sandpuff') return sandShot();
+  if (texture === 'flame') return flameShot();
+  if (texture === 'steam') return steamShot();
+  if (texture === 'zap') return sparkShot();
   const c = new THREE.Color(shotColor(texture));
   const hsl = c.getHSL({ h: 0, s: 0, l: 0 });
   c.setHSL(hsl.h, Math.max(0.85, hsl.s), Math.min(0.58, hsl.l)); // pure light: stronger than the seed it stands for
@@ -593,6 +606,8 @@ const PROP: Record<PropKind, { size: number; color: number; glow: number }> = {
   lantern: { size: 1.2, color: 0x7dffa0, glow: 0 },
   web: { size: 5.2, color: 0xffffff, glow: 0 },
   vortex: { size: 1, color: 0xf0b050, glow: 0 },
+  geyser: { size: 1.15, color: 0x5ad8f0, glow: 0 },
+  buoy: { size: 1.2, color: 0x5ab4ff, glow: 0 },
 };
 
 /** Something a goal is about. Turned by its parent, so `userData.item` can sway on its own. */
@@ -614,6 +629,11 @@ export function buildProp(kind: PropKind): THREE.Object3D {
     g.add(halo, pool);
   } else if (kind === 'vortex') {
     item.add(whirlwind());
+  } else if (kind === 'geyser' || kind === 'buoy') {
+    const m = kind === 'geyser' ? pocketGeyser() : stormBuoy();
+    m.scale.setScalar(size);
+    g.userData.orb = m.userData.orb;
+    item.add(m);
   } else if (kind === 'web') {
     const under = webDisc(size, 0.9);
     under.position.y = 0.12;

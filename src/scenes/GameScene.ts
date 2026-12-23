@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
-import { CHAPTER_FLOW, COAST, GOALS, KIWI, KIWI_CALL, LEECH, WINTER, OBSTACLES, PICKUPS, POWER_WEAPONS, WAVES, SPIDER, WORLD, type PickupKind, type WeaponStats } from '../config/balance';
+import { CHAPTER_FLOW, COAST, GOALS, KIWI, KIWI_CALL, LEECH, WINTER, OBSTACLES, PICKUPS, POWER_WEAPONS, WAVES, SPIDER, WORLD, type MortarWeaponStats, type PickupKind, type WeaponStats } from '../config/balance';
 import { CHAPTERS, STAGES, castOf, isLastChapter, kitOf, type ChapterDef } from '../config/chapters';
+import { distanceToPath, landingSpot } from '../systems/hazards';
 import { inEllipse, type Ellipse } from '../systems/terrain';
 import { TideCycle, waterLine } from '../systems/coast';
 import type { EnemyKind, EnemyMixEntry, GoalKind } from '../config/balance';
@@ -118,6 +119,12 @@ const FIRE_SOUND: Record<string, SfxName> = {
   Cactus: 'cactusShot',
   Sand: 'sandShot',
   Vortex: 'mortarLaunch',
+  Flame: 'flameShot',
+  Lava: 'mortarLaunch',
+  Steam: 'steamShot',
+  Geyser: 'mortarLaunch',
+  Spark: 'sparkShot',
+  Buoy: 'mortarLaunch',
 };
 
 /** How far the kiwi looks for something to shoot when a tap leaves the aiming to it: about what a phone shows. */
@@ -126,11 +133,12 @@ const AUTO_AIM_PX = 470;
 const AIM_REACH_PX = 230;
 
 /** What predators are heard to throw or spit. */
-const SHOT_SOUND: Record<string, SfxName> = { web: 'webShot', spit: 'spitShot', venom: 'spitShot' };
+const SHOT_SOUND: Record<string, SfxName> = { web: 'webShot', spit: 'spitShot', venom: 'spitShot', flame: 'fireSpit', acid: 'spitShot' };
 
 const DEATH_CRY: Partial<Record<EnemyKind, SfxName>> = {
   rat: 'die-rat', stoat: 'die-stoat', cat: 'die-cat', possum: 'die-possum', dog: 'die-dog', hedgehog: 'die-hedgehog', skitter: 'die-skitter', spider: 'die-spider', centipede: 'die-centipede',
   leech: 'die-leech', lizard: 'die-lizard', basilisk: 'die-basilisk', rattler: 'die-snake', viper: 'die-snake', scorpion: 'die-scorpion',
+  salamander: 'die-salamander', beetle: 'die-beetle', toad: 'die-toad', dartfrog: 'die-frog', eel: 'die-eel', otter: 'die-otter',
 };
 const ROAR: Partial<Record<EnemyKind, SfxName>> = { boar: 'roar-boar', matriarch: 'roar-matriarch', bighog: 'roar-bighog', stag: 'roar-stag', whitepossum: 'roar-whitepossum', goat: 'roar-goat', ferret: 'roar-ferret', wallaby: 'roar-wallaby', croc: 'roar-croc', cobra: 'roar-cobra' };
 /** What a boss is heard to do when it calls for help. */
@@ -353,7 +361,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.fx = new Effects(this, this.viewBus);
     this.hazard = this.makeHazard(spawn);
     this.lanterns = new Lanterns(this);
-    this.fields = new Fields(this, (e, n) => this.damageEnemy(e, n), (e) => this.viewBus.emit(e));
+    this.fields = new Fields(this, (e, n) => this.damageEnemy(e, n), (e) => this.viewBus.emit(e), (path, from) => this.fx.spark(path, from));
     this.web = this.add.image(0, 0, 'webbed').setDepth(11).setVisible(false);
     this.waterRings = new RingWaves(this, this.kiwi, (n) => this.over || this.hurtKiwi(n));
     const been = loadWorlds();
@@ -471,6 +479,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         sfx.play(FIRE_SOUND[this.weapon.stats.short] ?? 'fern', this.kiwi, this.weapon.stats.short === 'Hail' ? 0.55 : 1);
         this.touch?.fired();
         if ('startlePx' in this.weapon.stats && this.weapon.stats.startlePx) this.startle(this.weapon.stats.startlePx);
+        if ('recoilPx' in this.weapon.stats && this.weapon.stats.recoilPx) this.kiwi.shove(aimAngle(muzzle, aim) + Math.PI, this.weapon.stats.recoilPx, time);
       }
     }
 
@@ -833,9 +842,13 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         return new MortarWeapon(
           stats,
           this,
-          (x, y, r, dmg) => this.onBlast(x, y, r, dmg),
+          (x, y, r, dmg) => (stats.toss ? this.gush(x, y, r, dmg, stats.toss) : this.onBlast(x, y, r, dmg)),
           (from, to, ms) => this.viewBus.emit({ type: 'lob', fromX: from.x, fromY: from.y, toX: to.x, toY: to.y, ms, blastRadius: stats.blastRadius, look: stats.look, standsMs: stats.lureMs }),
-          (at, ms) => (stats.pull ? this.fields.addVortex(at, ms, stats.pull, this.now) : this.lanterns.add(at, this.now + ms, stats.lurePx ?? 0)),
+          (at, ms) => {
+            if (stats.pull) this.fields.addVortex(at, ms, stats.pull, this.now);
+            else if (stats.look === 'geyser' || stats.look === 'buoy') this.fields.addStand(stats.look, at, ms, this.now, stats.zap);
+            else this.lanterns.add(at, this.now + ms, stats.lurePx ?? 0);
+          },
           (at) => stats.cloud && this.fields.addCloud(at, stats.blastRadius, stats.cloud, this.now),
         );
       case 'boomerang':
@@ -1086,6 +1099,22 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.hazard?.onBlast({ x, y }, radius);
   }
 
+  /** The Pocket Geyser: up they go. */
+  private gush(x: number, y: number, radius: number, damage: number, toss: NonNullable<MortarWeaponStats['toss']>): void {
+    if (this.over) return;
+    sfx.play('geyser', { x, y });
+    this.fx.gush(x, y, radius);
+    const active = this.activeEnemies().filter((e) => !e.untargetable);
+    for (const i of withinRadius(active, { x, y }, radius)) {
+      const e = active[i];
+      this.damageEnemy(e, damage);
+      if (!e.active || e.stats.knockbackTaken <= 0 || e.piece) continue;
+      e.launch(landingSpot({ x, y }, Math.random() * Math.PI * 2, Math.random() * toss.px, (a, b) => this.spawner.isClear(a, b, -30)), toss.ms, toss.dazeMs, this.now);
+    }
+    this.damageDriftsNear(x, y, radius, damage);
+    this.hazard?.onBlast({ x, y }, radius);
+  }
+
   /** Applies damage; damage actually dealt (not overkill) charges the Kiwi Call. */
   private damageEnemy(enemy: Enemy, damage: number, charges = true, fromAngle?: number): void {
     if (!enemy.active) return;
@@ -1303,6 +1332,61 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   /** EnemyHost: a tail caught it. */
   shoveKiwi(from: { x: number; y: number }, px: number): void {
     if (!this.over) this.kiwi.shove(Phaser.Math.Angle.Between(from.x, from.y, this.kiwi.x, this.kiwi.y), px, this.now);
+  }
+
+  /** EnemyHost: an eel's puddles. */
+  puddles(): readonly { x: number; y: number; r: number }[] {
+    return this.hazard?.water() ?? [];
+  }
+
+  /** EnemyHost: an eel lets go. */
+  electrify(x: number, y: number, radius: number, damage: number): boolean {
+    if (this.over) return false;
+    this.fx.zap(x, y, radius);
+    sfx.play('shock', { x, y });
+    this.cameras.main.shake(110, 0.005);
+    if (Phaser.Math.Distance.Between(x, y, this.kiwi.x, this.kiwi.y) > radius + KIWI.radius * 0.6 || this.kiwi.isInvulnerable(this.now)) return false;
+    this.hurtKiwi(damage);
+    return true;
+  }
+
+  /** EnemyHost */
+  numbKiwi(mul: number, ms: number): void {
+    if (this.over) return;
+    this.kiwi.numb(mul, ms, this.now);
+    this.floatText(this.kiwi.x, this.kiwi.y - 40, t('Bzzzt!'), '#bfeaff', 24);
+  }
+
+  /** EnemyHost: a toad's tongue. */
+  hitAlong(from: { x: number; y: number }, to: { x: number; y: number }, reach: number, damage: number): boolean {
+    if (this.over || this.kiwi.isInvulnerable(this.now) || distanceToPath(this.kiwi, [from, to]) > reach + KIWI.radius) return false;
+    this.hurtKiwi(damage);
+    return true;
+  }
+
+  /** EnemyHost */
+  emitTongue(from: { x: number; y: number }, to: { x: number; y: number }, ms: number): void {
+    this.fx.tongue(from, to, ms);
+  }
+
+  /** EnemyHost: a bombardier beetle is about to go off. It doesn't care who is standing there. */
+  fuse(x: number, y: number, radius: number, ms: number, damage: number, enemyDamage: number): void {
+    const wait = ms * this.difficulty.warn;
+    const ring = this.add.circle(x, y, radius, 0xe0583a, 0.18).setStrokeStyle(3, 0xe0583a, 0.9).setDepth(6).setScale(0.15);
+    this.tweens.add({ targets: ring, scale: 1, duration: wait, ease: 'Sine.Out' });
+    const shell = this.add.image(x, y, 'beetle-shell').setDepth(7);
+    this.tweens.add({ targets: shell, scale: 1.35, angle: { from: -9, to: 9 }, duration: 70, yoyo: true, repeat: -1 });
+    this.viewBus.emit({ type: 'ring', id: idOf(ring), x, y, radius, color: 0xe0583a, grow: true, untilMs: this.now + wait });
+    this.viewBus.emit({ type: 'fuse', x, y, ms: wait });
+    sfx.play('fuse', { x, y });
+    this.time.delayedCall(wait, () => {
+      this.viewBus.emit({ type: 'ringEnd', id: idOf(ring) });
+      this.tweens.killTweensOf([ring, shell]);
+      ring.destroy();
+      shell.destroy();
+      this.onBlast(x, y, radius, enemyDamage);
+      if (!this.over && Phaser.Math.Distance.Between(x, y, this.kiwi.x, this.kiwi.y) <= radius + KIWI.radius * 0.5) this.hurtKiwi(damage);
+    });
   }
 
   kiwiDodging(): boolean {

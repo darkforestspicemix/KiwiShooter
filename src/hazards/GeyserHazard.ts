@@ -151,7 +151,7 @@ export class GeyserHazard extends Hazard {
     for (const e of host.enemies()) {
       if (e.untargetable || v.caught.has(e) || Math.hypot(e.x - v.x, e.y - v.y) > G.radius + e.stats.radius * 0.5) continue;
       v.caught.add(e);
-      host.hurtEnemy(e, G.enemyDamage);
+      if (!e.ridesGeysers) host.hurtEnemy(e, G.enemyDamage);
       if (e.active) this.throwEnemy(e, v, now);
     }
     if (v.caught.has(host.kiwi) || Math.hypot(host.kiwi.x - v.x, host.kiwi.y - v.y) > G.radius + KIWI.radius * 0.4) return;
@@ -162,6 +162,11 @@ export class GeyserHazard extends Hazard {
 
   private throwEnemy(e: Enemy, v: Vent, now: number): void {
     const [a, b] = G.throwPx;
+    if (e.ridesGeysers) {
+      const { kiwi } = this.host;
+      const d = Math.hypot(kiwi.x - v.x, kiwi.y - v.y);
+      if (d < G.ridePx) return e.launch(landingSpot(v, Math.atan2(kiwi.y - v.y, kiwi.x - v.x), Math.max(a, d - 30), this.open), G.flightMs, 0, now);
+    }
     const away = Math.atan2(e.y - v.y, e.x - v.x) + (Math.random() - 0.5) * 1.2;
     e.launch(landingSpot(v, away, a + Math.random() * (b - a), this.open), G.flightMs, G.dazeMs, now);
   }

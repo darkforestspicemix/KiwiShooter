@@ -21,6 +21,7 @@ const MIN_GAP_MS: Partial<Record<SfxName, number>> = {
   hit: 45, fern: 45, frost: 45, kiwiHurt: 120, throw: 70, tink: 60, boom: 60, 'warn-cat': 250, 'warn-dog': 300, 'warn-possum': 250,
   'die-rat': 40, 'die-skitter': 40, 'die-centipede': 50, 'warn-spider': 250, 'warn-centipede': 300, webShot: 70, echoShot: 60, 'die-stoat': 40, 'roar-boar': 1800, 'roar-matriarch': 1800, 'roar-bighog': 1800, 'roar-stag': 1800, 'roar-whitepossum': 1800, 'roar-goat': 1800, 'roar-ferret': 1800, 'roar-wallaby': 1800, 'roar-croc': 1800, 'roar-cobra': 1800,
   dartShot: 45, whipShot: 90, cactusShot: 60, sandShot: 100, spitShot: 60, squelch: 90, 'die-leech': 40, 'warn-lizard': 300, 'warn-basilisk': 250, 'warn-rattler': 350, 'warn-scorpion': 300, whoosh: 120, sandBurst: 120, storm: 3000,
+  flameShot: 80, fireSpit: 80, sparkShot: 45, steamShot: 90, zap: 90, shock: 200, ribbit: 130, fuse: 150, acidPuff: 90, slide: 120, 'die-frog': 40, 'warn-salamander': 300, 'warn-beetle': 250, 'warn-toad': 300, 'warn-eel': 300, 'warn-otter': 250,
   leafShot: 45, glowShot: 45, emberShot: 45, rockfall: 70, leaves: 90, lava: 400, mudShot: 45, waveShot: 45, bubble: 250, geyser: 120, thunder: 90, plop: 60, splash: 120,
 };
 

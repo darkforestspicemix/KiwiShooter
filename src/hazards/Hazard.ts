@@ -77,6 +77,10 @@ export abstract class Hazard {
   nearestVent(_to: Vec2): Vec2 | null {
     return null;
   }
+  /** Puddles one could swim through (eels). */
+  water(): readonly (Vec2 & { r: number })[] {
+    return [];
+  }
   /** Sets off the `n` geysers around the kiwi in `ms`, and says where they are (bosses). */
   wakeVents(_n: number, _ms: number): Vec2[] {
     return [];

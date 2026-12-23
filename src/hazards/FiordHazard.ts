@@ -40,8 +40,12 @@ class Lightning extends RockFall {
     host.scene.tweens.add({ targets: bolt, alpha: { from: 1, to: 0 }, duration: 260, ease: 'Stepped', easeParams: [4], onComplete: () => bolt.destroy() });
   }
 
+  protected spares(e: Parameters<RockFall['afterHit']>[0]): boolean {
+    return e.livewire;
+  }
+
   protected afterHit(e: Parameters<RockFall['afterHit']>[0], s: Spot): void {
-    if (s.mul > 1) e.shock(F.dazeMs, this.host.now);
+    if (s.mul > 1 || e.livewire) e.shock(F.dazeMs, this.host.now);
   }
 }
 
@@ -72,6 +76,10 @@ export class FiordHazard extends Hazard {
 
   view(): TerrainView {
     return {};
+  }
+
+  water(): readonly Puddle[] {
+    return this.puddles;
   }
 
   dropRocks(n: number): void {

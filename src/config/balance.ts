@@ -43,6 +43,7 @@ export interface BulletWeaponStats extends BaseWeaponStats {
   splashMul?: number; // ...for this share of the damage
   hitRadius?: number; // wider than its picture's middle line: a wave rather than a bullet
   startlePx?: number; // firing it shakes whatever hangs from the ceiling loose, this far around
+  recoilPx?: number; // firing it throws the kiwi back this far
   knockback: number; // push speed (px/s) given to an enemy on hit; 0 = none
   stunMs: number; // how long a knocked-back enemy stops chasing
 }
@@ -62,10 +63,16 @@ export interface MortarWeaponStats extends BaseWeaponStats {
   /** While it stands there, it drags predators in and wears them down (Sand Vortex). */
   pull?: { px: number; speed: number; everyMs: number; damage: number };
   /** A cloud stays where it burst, as wide as the blast (Mushroom Pot). */
-  cloud?: { ms: number; everyMs: number; damage: number; slowMul: number };
+  cloud?: { ms: number; everyMs: number; damage: number; slowMul: number; look?: 'spores' | 'lava' };
+  /** Bursts again on the same spot (Pocket Geyser). */
+  again?: { times: number; everyMs: number };
+  /** Whoever it catches goes up in the air, and lands this far off, dazed. */
+  toss?: { px: number; ms: number; dazeMs: number };
+  /** While it stands there, lightning goes from it to one predator after another (Storm Buoy). */
+  zap?: { px: number; everyMs: number; damage: number; stunMs: number };
 }
 
-export type MortarLook = 'lantern' | 'pot' | 'vortex';
+export type MortarLook = 'lantern' | 'pot' | 'vortex' | 'lavaball' | 'geyser' | 'buoy';
 
 /** Flies out, then back to the kiwi, passing through enemies (each can be hit once per pass). */
 export interface BoomerangWeaponStats extends BaseWeaponStats {
@@ -380,6 +387,108 @@ export const WEAPONS = {
     lureMs: 2300,
     pull: { px: 230, speed: 175, everyMs: 460, damage: 4 },
   },
+  /** The Volcano, slot 2. */
+  flamethrower: {
+    kind: 'bullet',
+    name: 'Flamethrower',
+    short: 'Flame',
+    texture: 'flame',
+    fireIntervalMs: 90,
+    bulletSpeed: 430,
+    rangePx: 215,
+    damage: 4,
+    pellets: 1,
+    spreadDeg: 17,
+    knockback: 0,
+    stunMs: 0,
+    slowMul: 0.7, // nobody runs into a fire
+    slowMs: 350,
+    pierce: 99,
+    hitRadius: 17,
+    burnDamage: 6,
+    burnMs: 2000,
+  },
+  /** The Volcano, slot 3. */
+  lavaBall: {
+    kind: 'mortar',
+    name: 'Lava Ball',
+    short: 'Lava',
+    fireIntervalMs: 2300,
+    minRangePx: 80,
+    rangePx: 540,
+    flightMs: 560,
+    damage: 34,
+    blastRadius: 112,
+    look: 'lavaball',
+    cloud: { ms: 3800, everyMs: 400, damage: 8, slowMul: 0.8, look: 'lava' },
+  },
+  /** Geyser Fields, slot 2. */
+  steamJet: {
+    kind: 'bullet',
+    name: 'Steam Jet',
+    short: 'Steam',
+    texture: 'steam',
+    fireIntervalMs: 520,
+    bulletSpeed: 640,
+    rangePx: 240,
+    damage: 9,
+    pellets: 5,
+    spreadDeg: 44,
+    knockback: 560,
+    stunMs: 280,
+    pierce: 99,
+    hitRadius: 18,
+    recoilPx: 46,
+  },
+  /** Geyser Fields, slot 3. */
+  pocketGeyser: {
+    kind: 'mortar',
+    name: 'Pocket Geyser',
+    short: 'Geyser',
+    fireIntervalMs: 3600, // three bursts each
+    minRangePx: 80,
+    rangePx: 540,
+    flightMs: 520,
+    damage: 22,
+    blastRadius: 98,
+    look: 'geyser',
+    again: { times: 2, everyMs: 950 },
+    toss: { px: 90, ms: 800, dazeMs: 700 },
+  },
+  /** Stormy Fiord, slot 2. */
+  sparker: {
+    kind: 'bullet',
+    name: 'Sparker',
+    short: 'Spark',
+    texture: 'zap',
+    fireIntervalMs: 470,
+    bulletSpeed: 1150,
+    rangePx: 265,
+    damage: 13,
+    pellets: 3,
+    spreadDeg: 38,
+    knockback: 90,
+    stunMs: 330, // it jolts them to a stop
+    hitRadius: 14,
+    chain: 2,
+    chainRange: 165,
+    chainMul: 0.7,
+  },
+  /** Stormy Fiord, slot 3. */
+  stormBuoy: {
+    kind: 'mortar',
+    name: 'Storm Buoy',
+    short: 'Buoy',
+    fireIntervalMs: 3100,
+    minRangePx: 80,
+    rangePx: 540,
+    flightMs: 520,
+    damage: 36,
+    blastRadius: 115,
+    look: 'buoy',
+    lureMs: 2700,
+    zap: { px: 235, everyMs: 380, damage: 17, stunMs: 420 },
+  },
 } as const satisfies Record<string, WeaponStats>;
 
 /** Crate weapons: 15 s in a temporary slot 4. */
@@ -429,7 +538,7 @@ export const OBSTACLES = {
   spawnClearRadius: 200, // keep the spawn point free
 };
 
-export type EnemyKind = 'rat' | 'cat' | 'possum' | 'dog' | 'boar' | 'stoat' | 'matriarch' | 'hedgehog' | 'bighog' | 'stag' | 'whitepossum' | 'goat' | 'ferret' | 'wallaby' | 'skitter' | 'spider' | 'centipede' | 'leech' | 'lizard' | 'basilisk' | 'croc' | 'rattler' | 'viper' | 'scorpion' | 'cobra';
+export type EnemyKind = 'rat' | 'cat' | 'possum' | 'dog' | 'boar' | 'stoat' | 'matriarch' | 'hedgehog' | 'bighog' | 'stag' | 'whitepossum' | 'goat' | 'ferret' | 'wallaby' | 'skitter' | 'spider' | 'centipede' | 'leech' | 'lizard' | 'basilisk' | 'croc' | 'rattler' | 'viper' | 'scorpion' | 'cobra' | 'salamander' | 'beetle' | 'toad' | 'dartfrog' | 'eel' | 'otter';
 
 export interface EnemyStats {
   kind: EnemyKind;
@@ -707,6 +816,72 @@ export const ENEMIES: Record<EnemyKind, EnemyStats> = {
     contactIntervalMs: 900,
     score: 1000,
     knockbackTaken: 0,
+  },
+  salamander: {
+    kind: 'salamander',
+    name: 'Fire Salamander',
+    maxHealth: 74,
+    speed: 110,
+    radius: 18,
+    contactDamage: 9,
+    contactIntervalMs: 800,
+    score: 45,
+    knockbackTaken: 0.4,
+  },
+  beetle: {
+    kind: 'beetle',
+    name: 'Bombardier Beetle',
+    maxHealth: 62,
+    speed: 92,
+    radius: 18,
+    contactDamage: 8,
+    contactIntervalMs: 800,
+    score: 40,
+    knockbackTaken: 0.35,
+  },
+  toad: {
+    kind: 'toad',
+    name: 'Mud Toad',
+    maxHealth: 110,
+    speed: 120,
+    radius: 20,
+    contactDamage: 10,
+    contactIntervalMs: 800,
+    score: 45,
+    knockbackTaken: 0.35,
+  },
+  dartfrog: {
+    kind: 'dartfrog',
+    name: 'Dart Frog',
+    maxHealth: 15,
+    speed: 150,
+    radius: 11,
+    contactDamage: 6,
+    contactIntervalMs: 700,
+    score: 10,
+    knockbackTaken: 1,
+  },
+  eel: {
+    kind: 'eel',
+    name: 'Electric Eel',
+    maxHealth: 68,
+    speed: 105,
+    radius: 17,
+    contactDamage: 7,
+    contactIntervalMs: 800,
+    score: 45,
+    knockbackTaken: 0.4,
+  },
+  otter: {
+    kind: 'otter',
+    name: 'Giant Otter',
+    maxHealth: 52,
+    speed: 170,
+    radius: 15,
+    contactDamage: 8,
+    contactIntervalMs: 700,
+    score: 35,
+    knockbackTaken: 0.7,
   },
   boar: {
     kind: 'boar',
@@ -1029,6 +1204,111 @@ export const SCORPION = {
   againMs: 1700,
 };
 
+/** The Volcano: takes its time, then breathes fire, sweeping it after the kiwi. */
+export const SALAMANDER = {
+  nearPx: 170,
+  breathRange: 205, // close enough to try
+  inhaleMs: 700, // throat glowing: get out from in front of it
+  breathMs: 1300,
+  everyMs: 85,
+  spreadDeg: 15,
+  turnDegPerSec: 50, // slower than the kiwi can run round it
+  flameSpeed: 330,
+  flameRange: 235,
+  flameDamage: 5,
+  tiredMs: 1200, // coughs smoke
+  againMs: 1500,
+};
+
+/** The Volcano: turns its back on you, and that is the dangerous end. Goes off like a firework when beaten. */
+export const BEETLE = {
+  sprayRange: 250,
+  turnMs: 720, // about to spray
+  puffs: 3,
+  puffEveryMs: 260,
+  puffShots: 5,
+  puffArcDeg: 50,
+  puffSpeed: 330,
+  puffRange: 290,
+  puffDamage: 5,
+  scootPx: 16, // each puff pushes it along
+  restMs: 700,
+  againMs: 2300,
+  popMs: 750, // from its end to the bang
+  popRadius: 88,
+  popDamage: 11,
+  popEnemyDamage: 45,
+};
+
+/** Geyser Fields: hops up, catches the kiwi with its tongue, or lands on it. */
+export const TOAD = {
+  hopMs: 380,
+  hopPx: 95,
+  restMs: [260, 520] as [number, number],
+  tongueRange: 270,
+  tongueMinPx: 95,
+  aimMs: 560,
+  tongueMs: 170, // out; the same back
+  tongueWidth: 26,
+  tongueDamage: 9,
+  pullPx: 150,
+  flopWarnMs: 760, // in the air
+  flopRadius: 78,
+  flopDamage: 14,
+  tiredMs: 900,
+  againMs: 1500,
+};
+
+/** Geyser Fields: a troop that leaps over everything, shots included. */
+export const DARTFROG = {
+  hopMs: 240,
+  hopPx: 58,
+  sitMs: [180, 420] as [number, number],
+  leapRange: 250,
+  leapMs: 560, // out of reach in the air
+  leapWaitMs: 340, // tenses up first
+  leapPastPx: 40,
+  daze: 520, // sits where it landed: now!
+  againMs: [1400, 2800] as [number, number],
+};
+
+/** Stormy Fiord: goes from puddle to puddle, and gives off a shock all round. */
+export const EEL = {
+  wind: 0.55,
+  windMs: 700,
+  shockRange: 118,
+  shockWarnMs: 780,
+  shockRadius: 122,
+  chargedMul: 1.35, // struck by lightning: a wider one
+  shockDamage: 11,
+  numbMul: 0.55, // the kiwi walks at this share of its speed...
+  numbMs: 900, // ...for this long
+  spentMs: 1300, // nothing left in it
+  againMs: 2000,
+  diveEveryMs: 5200,
+  dipPx: 210, // goes for a puddle this close, if another one is nearer the kiwi
+  dipMs: 420,
+  underMs: 500, // on its way
+  surfaceWarnMs: 850,
+};
+
+/** Stormy Fiord: slides past on its belly, jumps up and throws a stone. */
+export const OTTER = {
+  slideRange: 330,
+  aimMs: 430,
+  slideSpeed: 590,
+  slidePastPx: 190,
+  slideMaxPx: 560,
+  slideDamage: 10,
+  bounces: 2, // off trees and rocks
+  upMs: 420, // on its hind legs, stone in its paws
+  stoneSpeed: 380,
+  stoneRange: 520,
+  stoneDamage: 8,
+  restMs: 750,
+  againMs: [900, 1700] as [number, number],
+};
+
 export type CobraAttack = 'spit' | 'strike' | 'circle' | 'call';
 
 /** The King Cobra, boss of the Desert. */
@@ -1327,6 +1607,7 @@ export const GEYSERS = {
   // Everyone it catches goes flying.
   flightMs: 950,
   throwPx: [80, 150] as [number, number],
+  ridePx: 460, // dart frogs come down by the kiwi, if it is no further off than this
   dazeMs: 1300,
   kiwiThrowPx: 180,
   kiwiFlightMs: 800,
@@ -1500,12 +1781,11 @@ export const CAVES_MIX: EnemyMixEntry[] = [
 
 /** The Volcano (waves 11-15). */
 export const VOLCANO_MIX: EnemyMixEntry[] = [
-  { kind: 'stoat', fromWave: 11, weight: 4, weightPerWave: 0.3, hint: STOAT_HINT },
-  { kind: 'hedgehog', fromWave: 11, weight: 3, weightPerWave: 0.3, hint: HEDGEHOG_HINT },
   { kind: 'rat', fromWave: 11, weight: 4, weightPerWave: 0 },
-  { kind: 'dog', fromWave: 11, weight: 2, weightPerWave: 0.4 },
-  { kind: 'cat', fromWave: 11, weight: 2, weightPerWave: 0.3 },
-  { kind: 'possum', fromWave: 12, weight: 2, weightPerWave: 0.2 },
+  { kind: 'stoat', fromWave: 11, weight: 1.8, weightPerWave: 0, hint: STOAT_HINT },
+  { kind: 'salamander', fromWave: 11, weight: 2.8, weightPerWave: 0.1, hint: 'Salamanders breathe fire, and fire does nothing to them. Run round behind it!' },
+  { kind: 'beetle', fromWave: 12, weight: 2.4, weightPerWave: 0.1, hint: 'The bombardier beetle sprays backwards, and blows up when beaten. Let it do that among the others!' },
+  { kind: 'dog', fromWave: 13, weight: 1.2, weightPerWave: 0.2 },
 ];
 
 /** The Swamp (waves 6-10): scales and slime, a new one each wave. */
@@ -1527,28 +1807,26 @@ export const DESERT_MIX: EnemyMixEntry[] = [
 
 /** Geyser Fields (waves 6-10). */
 export const GEYSER_MIX: EnemyMixEntry[] = [
-  { kind: 'stoat', fromWave: 6, weight: 5, weightPerWave: 0.4, hint: STOAT_HINT },
-  { kind: 'rat', fromWave: 6, weight: 6, weightPerWave: 0 },
-  { kind: 'possum', fromWave: 6, weight: 3, weightPerWave: 0.3 },
-  { kind: 'cat', fromWave: 6, weight: 2.5, weightPerWave: 0.3 },
-  { kind: 'dog', fromWave: 7, weight: 1.5, weightPerWave: 0.4 },
+  { kind: 'rat', fromWave: 6, weight: 4, weightPerWave: 0 },
+  { kind: 'stoat', fromWave: 6, weight: 2.4, weightPerWave: 0, hint: STOAT_HINT },
+  { kind: 'dartfrog', fromWave: 6, weight: 4.5, weightPerWave: 0.2, hint: 'Dart frogs leap right over your shots. Get them when they land!' },
+  { kind: 'toad', fromWave: 7, weight: 3, weightPerWave: 0.4, hint: 'Cheeks puffed up? Here comes the tongue! A shadow above you? Here comes the rest of the toad!' },
 ];
 
 /** Stormy Fiord (waves 11-15). */
 export const FIORD_MIX: EnemyMixEntry[] = [
-  { kind: 'stoat', fromWave: 11, weight: 4, weightPerWave: 0.3, hint: STOAT_HINT },
-  { kind: 'hedgehog', fromWave: 11, weight: 3, weightPerWave: 0.3, hint: HEDGEHOG_HINT },
   { kind: 'rat', fromWave: 11, weight: 5, weightPerWave: 0 },
-  { kind: 'cat', fromWave: 11, weight: 2.5, weightPerWave: 0.3 },
-  { kind: 'possum', fromWave: 11, weight: 2, weightPerWave: 0.2 },
-  { kind: 'dog', fromWave: 12, weight: 1.5, weightPerWave: 0.3 },
+  { kind: 'stoat', fromWave: 11, weight: 1.7, weightPerWave: 0, hint: STOAT_HINT },
+  { kind: 'otter', fromWave: 11, weight: 3.4, weightPerWave: 0.2, hint: 'Otters slide past on their bellies, then throw a stone. Jump aside, and watch their paws!' },
+  { kind: 'eel', fromWave: 12, weight: 2.8, weightPerWave: 0.3, hint: 'Electric eels travel through the puddles. When one crackles, get out of the circle!' },
+  { kind: 'possum', fromWave: 13, weight: 1.2, weightPerWave: 0 },
 ];
 
 /** Enemies that arrive in packs rather than alone. */
-export const PACK_KINDS: EnemyKind[] = ['rat', 'stoat', 'skitter', 'leech'];
+export const PACK_KINDS: EnemyKind[] = ['rat', 'stoat', 'skitter', 'leech', 'dartfrog'];
 
 /** No more than this many of these at once: each takes some watching. */
-export const MOST_AT_ONCE: Partial<Record<EnemyKind, number>> = { spider: 4, centipede: 3, lizard: 5, basilisk: 5, viper: 4, scorpion: 4 };
+export const MOST_AT_ONCE: Partial<Record<EnemyKind, number>> = { spider: 4, centipede: 3, lizard: 5, basilisk: 5, viper: 4, scorpion: 4, salamander: 3, beetle: 4, toad: 4, eel: 3, otter: 4 };
 
 export const SPAWNER = {
   /** Minions a boss calls in get this share of the wave's extra health (0.5: x2 instead of x3 at wave 15). */

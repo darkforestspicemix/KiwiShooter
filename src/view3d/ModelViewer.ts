@@ -18,7 +18,7 @@ export interface Rect {
   height: number;
 }
 
-const HOME: Partial<Record<CharacterId, Biome>> = { stoat: 'winter', matriarch: 'winter', hedgehog: 'coast', bighog: 'coast', stag: 'autumn', whitepossum: 'caves', goat: 'volcano', ferret: 'geysers', wallaby: 'fiord', skitter: 'caves', spider: 'caves', centipede: 'caves', leech: 'swamp', lizard: 'swamp', basilisk: 'swamp', croc: 'swamp', rattler: 'desert', viper: 'desert', scorpion: 'desert', cobra: 'desert' };
+const HOME: Partial<Record<CharacterId, Biome>> = { stoat: 'winter', matriarch: 'winter', hedgehog: 'coast', bighog: 'coast', stag: 'autumn', whitepossum: 'caves', goat: 'volcano', ferret: 'geysers', wallaby: 'fiord', skitter: 'caves', spider: 'caves', centipede: 'caves', leech: 'swamp', lizard: 'swamp', basilisk: 'swamp', croc: 'swamp', rattler: 'desert', viper: 'desert', scorpion: 'desert', cobra: 'desert', salamander: 'volcano', beetle: 'volcano', toad: 'geysers', dartfrog: 'geysers', eel: 'fiord', otter: 'fiord' };
 /** Those who do something worth seeing when they stop. */
 const AT_REST: Partial<Record<CharacterId, string>> = { rattler: 'rattler-coiled', cobra: 'cobra-reared' };
 /** Studio settings per place: haze colour and thickness, ambient and key light. */

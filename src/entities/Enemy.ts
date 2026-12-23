@@ -18,13 +18,13 @@ export interface Errand {
 }
 
 /** How much bigger the wanted ones are than the rest of their kind. */
-const WANTED_SIZE: Partial<Record<EnemyKind, number>> = { rat: 1.75, stoat: 1.7, hedgehog: 1.65, cat: 1.5, dog: 1.35, spider: 1.4, skitter: 2.1, lizard: 1.45, basilisk: 1.6, rattler: 1.5 };
+const WANTED_SIZE: Partial<Record<EnemyKind, number>> = { rat: 1.75, stoat: 1.7, hedgehog: 1.65, cat: 1.5, dog: 1.35, spider: 1.4, skitter: 2.1, lizard: 1.45, basilisk: 1.6, rattler: 1.5, salamander: 1.45, beetle: 1.6, toad: 1.45, dartfrog: 2.1, eel: 1.45, otter: 1.5 };
 
 const WARNING = 0xe0583a;
 const FROST = 0xa8dcff;
 
 const WARN: Partial<Record<EnemyKind, [SfxName, number]>> = {
-  cat: ['warn-cat', 1], dog: ['warn-dog', 1], spider: ['warn-spider', 0.8], centipede: ['warn-centipede', 1], lizard: ['warn-lizard', 0.9], basilisk: ['warn-basilisk', 0.8], rattler: ['warn-rattler', 1], scorpion: ['warn-scorpion', 0.9], croc: ['roar-croc', 0.45], cobra: ['roar-cobra', 0.45], boar: ['roar-boar', 0.45], matriarch: ['roar-matriarch', 0.4], bighog: ['roar-bighog', 0.45], stag: ['roar-stag', 0.4], whitepossum: ['roar-whitepossum', 0.4], goat: ['roar-goat', 0.45], ferret: ['roar-ferret', 0.4], wallaby: ['roar-wallaby', 0.45],
+  cat: ['warn-cat', 1], dog: ['warn-dog', 1], spider: ['warn-spider', 0.8], centipede: ['warn-centipede', 1], lizard: ['warn-lizard', 0.9], basilisk: ['warn-basilisk', 0.8], rattler: ['warn-rattler', 1], scorpion: ['warn-scorpion', 0.9], salamander: ['warn-salamander', 0.9], beetle: ['warn-beetle', 0.8], toad: ['warn-toad', 1], eel: ['warn-eel', 0.9], otter: ['warn-otter', 0.9], croc: ['roar-croc', 0.45], cobra: ['roar-cobra', 0.45], boar: ['roar-boar', 0.45], matriarch: ['roar-matriarch', 0.4], bighog: ['roar-bighog', 0.45], stag: ['roar-stag', 0.4], whitepossum: ['roar-whitepossum', 0.4], goat: ['roar-goat', 0.45], ferret: ['roar-ferret', 0.4], wallaby: ['roar-wallaby', 0.45],
 };
 
 /** What enemies may ask of the game scene. */
@@ -60,6 +60,18 @@ export interface EnemyHost {
   poolsOfLight(): readonly Light[];
   /** Nothing solid at this spot? */
   clearAt(x: number, y: number): boolean;
+  /** Puddles on this map, if it has any. */
+  puddles(): readonly { x: number; y: number; r: number }[];
+  /** A shock through everything in this circle. Says whether the kiwi got it. */
+  electrify(x: number, y: number, radius: number, damage: number): boolean;
+  /** Its feet have gone to sleep. */
+  numbKiwi(mul: number, ms: number): void;
+  /** Hurts the kiwi if it is this close to the line, and says whether it was. */
+  hitAlong(from: Target, to: Target, reach: number, damage: number): boolean;
+  /** A tongue shoots out to `to` and back, in `ms`. */
+  emitTongue(from: Target, to: Target, ms: number): void;
+  /** Something is about to go off here, friend or foe. */
+  fuse(x: number, y: number, radius: number, ms: number, damage: number, enemyDamage: number): void;
   /** Plays a sound where the enemy is. */
   playAt(name: SfxName, x: number, y: number, gain?: number): void;
   /** Announces a visual effect (warning rings) so every view can show it. */
@@ -136,6 +148,21 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   /** Born to this kind of ground: bog and quicksand don't hold it. */
   get native(): boolean {
+    return false;
+  }
+
+  /** Neither lava nor flames do anything to it. */
+  get fireproof(): boolean {
+    return false;
+  }
+
+  /** Lightning doesn't hurt it: quite the opposite. */
+  get livewire(): boolean {
+    return false;
+  }
+
+  /** A geyser is its idea of fun: goes up unhurt, and comes down by the kiwi. */
+  get ridesGeysers(): boolean {
     return false;
   }
 
@@ -317,6 +344,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   /** Ember Blaster: burns for `ms`. Hit again, it only burns on for longer. */
   ignite(damage: number, ms: number, now: number): void {
+    if (this.fireproof) return;
     if (now >= this.burn.until) this.burn.next = now + BURN_TICK_MS;
     this.burn.damage = Math.max(now < this.burn.until ? this.burn.damage : 0, damage);
     this.burn.until = now + ms;

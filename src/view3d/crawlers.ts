@@ -16,12 +16,15 @@ interface Eight {
   low: number;
   /** Restless: how much it twitches when it stands. */
   nerves: number;
+  /** Pairs of legs, if not four. */
+  pairs?: number;
 }
 
-export const EIGHT: Record<'spider' | 'skitter' | 'scorpion', Eight> = {
+export const EIGHT: Record<'spider' | 'skitter' | 'scorpion' | 'beetle', Eight> = {
   spider: { reach: 1.5, lift: 0.42, low: 0.05, nerves: 0.6 },
   skitter: { reach: 0.8, lift: 0.3, low: 0, nerves: 1.4 },
   scorpion: { reach: 1.1, lift: 0.3, low: 0, nerves: 0.5 },
+  beetle: { reach: 1.0, lift: 0.26, low: 0, nerves: 0.4, pairs: 3 },
 };
 
 /** Spiders: eight legs in two sets of four, fangs, feelers and a heavy behind. */
@@ -30,7 +33,7 @@ export function eightLegs(bone: Bones, size: number, how: Eight, thread: THREE.O
   const belly = bone('belly');
   const home = body.position.clone();
   const legs = (['L', 'R'] as const).flatMap((s, side) =>
-    [0, 1, 2, 3].map((i) => ({ limb: new Limb(bone(`thigh${s}${i}`), bone(`shin${s}${i}`), home, 0.02), i, z: side ? 1 : -1, beat: ((i + side) % 2) * 0.5 + i * 0.04 })),
+    [0, 1, 2, 3].slice(0, how.pairs ?? 4).map((i) => ({ limb: new Limb(bone(`thigh${s}${i}`), bone(`shin${s}${i}`), home, 0.02), i, z: side ? 1 : -1, beat: ((i + side) % 2) * 0.5 + i * 0.04 })),
   );
   const [fangL, fangR, palpL, palpR] = ['fangL', 'fangR', 'palpL', 'palpR'].map(bone);
   const seed = Math.random() * 10;
@@ -46,6 +49,7 @@ export function eightLegs(bone: Bones, size: number, how: Eight, thread: THREE.O
   let crouch = 0;
   let rear = 0;
   let air = 0;
+  let tip = 0;
   let wasUp = false;
   let dead = -1;
   const target = new THREE.Vector3();
@@ -72,6 +76,7 @@ export function eightLegs(bone: Bones, size: number, how: Eight, thread: THREE.O
       crouch = follow(crouch, s.act === 'crouch' ? 1 : 0, dt, 80);
       rear = follow(rear, s.act === 'rear' && up < 0.05 ? 1 : 0, dt, 70);
       air = follow(air, up > 0.05 ? 1 : 0, dt, 40);
+      tip = follow(tip, s.pose.endsWith('open') ? 1 : 0, dt, 90); // head down, behind up
       if (wasUp && up <= 0.05) drop.v -= 6; // lands on springy legs
       wasUp = up > 0.05;
       const sink = drop.update(0, dt);
@@ -79,11 +84,11 @@ export function eightLegs(bone: Bones, size: number, how: Eight, thread: THREE.O
       const breathe = Math.sin(t * 2.4 + seed);
       const twitch = Math.max(0, Math.sin(t * 2.1 + seed * 3) - 0.9) * 8 * how.nerves * (1 - w);
 
-      body.position.set(home.x, Math.max(0.18, home.y - how.low + Math.sin(phase * 4 * Math.PI) * 0.03 * w + breathe * 0.012 - 0.26 * crouch + 0.12 * rear + sink * 0.8 - 0.18 * d), home.z);
-      body.rotation.set(d * Math.PI * 0.92 + Math.sin(phase * 2 * Math.PI) * 0.03 * w, 0, 0.50 * rear - 0.08 * crouch + 0.10 * air + h * 0.5 - 0.05 * w * Math.cos(dir));
+      body.position.set(home.x, Math.max(0.18, home.y - how.low + Math.sin(phase * 4 * Math.PI) * 0.03 * w + breathe * 0.012 - 0.26 * crouch + 0.12 * rear + 0.06 * tip + sink * 0.8 - 0.18 * d), home.z);
+      body.rotation.set(d * Math.PI * 0.92 + Math.sin(phase * 2 * Math.PI) * 0.03 * w, 0, 0.50 * rear - 0.30 * tip - 0.08 * crouch + 0.10 * air + h * 0.5 - 0.05 * w * Math.cos(dir));
       body.updateMatrix();
       q.copy(body.quaternion);
-      belly.rotation.set(0, sway.update(clamp(-spin * 0.09, -0.5, 0.5), dt), bob.update(-0.35 * rear + 0.18 * crouch + 0.05 * breathe + 0.25 * air, dt));
+      belly.rotation.set(0, sway.update(clamp(-spin * 0.09, -0.5, 0.5), dt), bob.update(-0.35 * rear - 0.22 * tip + 0.18 * crouch + 0.05 * breathe + 0.25 * air, dt));
       const bite = rear * (0.7 + 0.3 * Math.sin(t * 40));
       fangL.rotation.set(-0.35 * bite, 0, 0.7 * bite);
       fangR.rotation.set(0.35 * bite, 0, 0.7 * bite);
@@ -122,6 +127,32 @@ export function eightLegs(bone: Bones, size: number, how: Eight, thread: THREE.O
   };
 }
 const q0 = new THREE.Vector3();
+
+/** Six legs, and two hard cases on its back that spring open when it means to fire. */
+export function beetle(bone: Bones, size: number): Moves {
+  const walk = eightLegs(bone, size, EIGHT.beetle, null);
+  const [wingL, wingR] = [bone('wingL'), bone('wingR')];
+  const lift = new Spring(0, 260, 15);
+  const seed = Math.random() * 10;
+  let dead = false;
+  return {
+    flinch: () => {
+      walk.flinch!();
+      lift.v += 3;
+    },
+    die: () => {
+      dead = true;
+      walk.die!();
+    },
+    animate(s: State) {
+      const open = s.pose.endsWith('open');
+      walk.animate({ ...s, act: null });
+      const k = Math.max(0, lift.update(dead ? 0.55 : open ? 1 : 0, Math.max(1, s.dtMs))) + (open ? 0.03 * Math.sin(s.time / 14 + seed) : 0);
+      wingL.rotation.set(-0.25 * k, -0.62 * k, -0.80 * k);
+      wingR.rotation.set(0.25 * k, 0.62 * k, -0.80 * k);
+    },
+  };
+}
 
 /** The centipede's pieces, one of which shows: the head, one from the middle, or the tail. `pose` says which. */
 export function centipede(bone: Bones, size: number, meshes: Record<'head' | 'segment' | 'hindmost', THREE.Object3D[]>): Moves {

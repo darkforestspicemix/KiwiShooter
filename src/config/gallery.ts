@@ -111,6 +111,42 @@ export const GALLERY: GalleryEntry[] = [
     tip: 'Shoot it from the side or from behind, or when its sting is stuck in the ground.',
   },
   {
+    id: 'salamander', name: 'Fire Salamander', sprite: 'salamander', role: 'Predator',
+    description: 'Never hurries. Has never had to: people get out of its way by themselves.',
+    attacks: 'Breathes in until its throat glows, then sweeps a jet of fire after you.',
+    tip: 'Run round it: it turns slowly. Fire and lava only tickle it, so let the shots do the work, not the burning.',
+  },
+  {
+    id: 'beetle', name: 'Bombardier Beetle', sprite: 'beetle', role: 'Predator',
+    description: 'Mixes its own chemicals. Do not ask with what.',
+    attacks: 'Turns its back on you and lets off three boiling puffs. Beaten, it blows up.',
+    tip: 'When it shows you its behind, step aside. Then finish it off among its friends: the bang hurts them more than you.',
+  },
+  {
+    id: 'toad', name: 'Mud Toad', sprite: 'toad', role: 'Predator',
+    description: 'Nine tenths belly, one tenth tongue. Uses both.',
+    attacks: 'From afar it shoots out its tongue and drags you in. From close by it jumps and lands on you.',
+    tip: 'Puffed-up cheeks mean tongue: step sideways. After a belly flop it lies flat for a while.',
+  },
+  {
+    id: 'dartfrog', name: 'Dart Frog', sprite: 'dartfrog', role: 'Predator',
+    description: 'Small, bright, and convinced that every geyser was put there for its amusement.',
+    attacks: 'Comes in troops, leaps over your shots and lands on your toes. Rides geysers straight at you.',
+    tip: 'You can\'t hit it in the air. Wait for the landing, then blow the whole troop away with the Steam Jet.',
+  },
+  {
+    id: 'eel', name: 'Electric Eel', sprite: 'eel', role: 'Predator',
+    description: 'Six hundred volts and nobody to tell it to calm down.',
+    attacks: 'Dives into one puddle, comes out of another, and sends a shock through everything around it. Your legs go to sleep.',
+    tip: 'Keep away from the puddles, and out of the circle. After a shock its battery is flat. Lightning charges it right up.',
+  },
+  {
+    id: 'otter', name: 'Giant Otter', sprite: 'otter', role: 'Predator',
+    description: 'As long as a grown-up is tall, and in a splendid mood.',
+    attacks: 'Slides past on its belly, bounces off trees, jumps up and throws a stone.',
+    tip: 'Jump aside when it crouches. The best moment to hit it is while it stands there looking for its stone.',
+  },
+  {
     id: 'boar', name: 'Wild Boar', sprite: 'boar', role: 'Boss',
     description: 'Boss of the Native Bush. Immovable, bristly and short-tempered.',
     attacks: 'Charge; stomp (red circle); squeals for rats. Enraged below 40% health.',

@@ -3,6 +3,7 @@ import { hurtAmount } from './fxTime';
 import type { ActorView, MapDescription, ViewEvent, WorldSnapshot } from '../view/types';
 import { PX_PER_UNIT, cameraPosition, DEFAULT_RIG, groundHit, headingToYaw, PHONE_RIG, pushToGround, toScene, toWorld } from './coords';
 import { geo } from './materials';
+import { beetleShell, heatPool, tongue } from './arsenal';
 import { buildBolt, buildLob, buildMark, buildPickup, buildPortal, buildProp, buildProjectile, isBolt, shotColor } from './models';
 import { buildCharacter, type CharacterId, type CharacterRig } from './characters';
 import { bodyScale, motion } from './anim';
@@ -12,8 +13,8 @@ import { Particles } from './particles';
 import { SHARED } from './pbr';
 import { glow, glowMap, scorchTexture } from './glow';
 import { Sandstorm } from './sandstorm';
-import { Terrain, fallingRock, leafBurst, lightning } from './terrain';
-import { charge, mudStain, ringWave, setRingWave, skyBolt, wetSamples } from './waterworks';
+import { Terrain, fallingRock, lavaPool, leafBurst, lightning } from './terrain';
+import { charge, jet, mudStain, ringWave, setRingWave, skyBolt, wetSamples } from './waterworks';
 import { type EnemyKind, ENEMIES } from '../config/balance';
 import { createRng } from '../systems/rng';
 import { pixelRatio, ResolutionScaler, type Quality } from '../view/quality';
@@ -195,7 +196,7 @@ export class View3D {
     this.mapGroup.traverse((o) => (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose()); // where its copies stand
     for (const obj of [...this.mapGroup.children]) this.mapGroup.remove(obj);
     for (const obj of [...this.actorGroup.children]) this.release(obj);
-    for (const f of this.fx) this.scene.remove(f.obj);
+    for (const f of this.fx) this.unmake(f.obj);
     for (const p of this.portals) this.scene.remove(p);
     this.air?.dispose();
     this.obstacles.clear();
@@ -279,9 +280,90 @@ export class View3D {
       }
       case 'spark': {
         const color = shotColor('glowbolt');
-        const m = lightning(e.path, color);
-        add(m, 240, (t) => ((m.material as THREE.MeshBasicMaterial).opacity = (1 - t) * (Math.random() < 0.3 ? 0.4 : 1)));
+        const m = lightning(e.path, color, e.from);
+        if (e.from) {
+          this.light(at(e.path[1].x, e.path[1].y, 2), 0x8ac8ff, 40, 200);
+          const hit = glow(0x3a8cff, 4.5, 0.9);
+          hit.material.depthTest = false;
+          hit.position.copy(at(e.path[1].x, e.path[1].y, 1.1));
+          add(hit, 220, (t) => (hit.material.opacity = 0.9 * (1 - t)));
+        }
+        add(m, 240, (t) => ((m.material as THREE.MeshBasicMaterial).opacity = (1 - t * t) * (!e.from && Math.random() < 0.3 ? 0.4 : 1)));
         for (const p of e.path.slice(1)) this.sparks.burst({ n: 7, at: at(p.x, p.y, 1), color, speed: 5, up: 3, size: 0.15, life: 300, gain: 3, gravity: 8 }, this.now);
+        break;
+      }
+      case 'zap': {
+        // The whole circle is live for a moment.
+        const r = u(e.radius);
+        const p = at(e.x, e.y);
+        const c = charge();
+        c.position.set(p.x, 0.09, p.z);
+        c.scale.setScalar(r);
+        add(c, 620, (t) => (c.material.uniforms.uT.value = t));
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 + Math.random();
+          const arc = lightning([{ x: e.x, y: e.y }, { x: e.x + Math.cos(a) * e.radius, y: e.y + Math.sin(a) * e.radius }], 0x5ac0ff);
+          add(arc, 200 + 40 * i, () => ((arc.material as THREE.MeshBasicMaterial).opacity = Math.random() < 0.35 ? 0.2 : 1));
+        }
+        const flash = glow(0x8ad0ff, r * 2.4, 0.9);
+        flash.material.depthTest = false;
+        flash.position.copy(p).setY(1);
+        add(flash, 260, (t) => (flash.material.opacity = 0.9 * (1 - t)));
+        this.sparks.burst({ n: 26, at: p.clone().setY(0.5), color: 0x9adcff, speed: r * 3, up: 6, size: 0.16, life: 480, gain: 3, gravity: 15, drag: 1 }, this.now);
+        this.light(p, 0x8ac8ff, 80, 280);
+        break;
+      }
+      case 'tongue': {
+        const m = tongue();
+        const { rope, tip } = m.userData as Record<'rope' | 'tip', THREE.Object3D>;
+        const from = at(e.x, e.y);
+        const to = at(e.toX, e.toY);
+        const [dx, dz] = [to.x - from.x, to.z - from.z];
+        const long = Math.hypot(dx, dz);
+        m.position.set(from.x + (dx / long) * 1.1, 1.05, from.z + (dz / long) * 1.1);
+        m.rotation.y = Math.atan2(-dz, dx);
+        const reach = Math.max(0.5, long - 1.1);
+        add(m, e.ms, (t) => {
+          const k = Math.sin(Math.min(1, t) * Math.PI) ** 0.6;
+          rope.scale.set(Math.max(0.01, reach * k), 1 + 0.12 * Math.sin(t * 40), 1);
+          tip.position.x = reach * k;
+        });
+        break;
+      }
+      case 'fuse': {
+        const m = beetleShell();
+        const { skin, hot } = m.userData as { skin: THREE.MeshStandardMaterial; hot: THREE.Sprite };
+        m.position.copy(at(e.x, e.y));
+        let next = 0;
+        add(m, e.ms, (t) => {
+          const beat = 0.5 + 0.5 * Math.sin(t * t * 60);
+          m.scale.setScalar(1 + 0.25 * t + 0.10 * beat);
+          m.rotation.y = Math.sin(this.now / 18) * 0.12 * t;
+          skin.emissiveIntensity = 0.2 + 2.6 * t * beat;
+          hot.scale.setScalar(2 + 2.4 * t * beat);
+          if (this.now > next) {
+            next = this.now + 40;
+            this.sparks.burst({ n: 2, at: m.position.clone().setY(0.7), color: 0xffb030, speed: 2.4, up: 5, size: 0.15, life: 340, gain: 3, gravity: 10 }, this.now);
+          }
+        });
+        break;
+      }
+      case 'gush': {
+        const r = u(e.radius);
+        const p = at(e.x, e.y);
+        const j = jet();
+        j.position.copy(p).setY(0.2);
+        j.scale.set(r * 0.42, 0.85, r * 0.42);
+        add(j, 620, (t) => (j.material.uniforms.uH.value = t < 0.18 ? t / 0.18 : Math.max(0, 1 - (t - 0.35) / 0.65) ** 0.7));
+        const foam = new THREE.Mesh(geo('ringEdge', () => new THREE.RingGeometry(0.95, 1, 64)), basic(0xe8faff, 0.9));
+        foam.rotation.x = -Math.PI / 2;
+        foam.position.copy(p).setY(0.12);
+        add(foam, 420, (t) => {
+          foam.scale.setScalar(r * (0.3 + 0.75 * t));
+          (foam.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t);
+        });
+        this.smoke.burst({ n: 22, at: p.clone().setY(0.6), color: 0xf6fcff, speed: r * 2.4, up: 10, size: 0.42, life: 850, alpha: 0.95, gravity: 19, drag: 0.4, spread: r * 0.4 }, this.now);
+        this.smoke.burst({ n: 7, at: p.clone().setY(0.6), color: 0xffffff, speed: r, up: 2.4, size: r * 0.6, grow: 1.5, life: 900, alpha: 0.4, gravity: -0.5, drag: 2.4, spread: r * 0.4 }, this.now);
         break;
       }
       case 'bolt': {
@@ -327,6 +409,24 @@ export class View3D {
       }
       case 'cloud': {
         const r = u(e.radius);
+        if (e.look === 'lava') {
+          const pool = lavaPool(r, r);
+          const heat = heatPool(r, 0xff5a14);
+          const g = new THREE.Group();
+          g.add(pool, heat);
+          g.position.copy(at(e.x, e.y, 0.02));
+          g.traverse((o) => (o.renderOrder = 2));
+          let next = 0;
+          add(g, e.ms, (t) => {
+            const k = Math.min(1, t * 12, (1 - t) * 6);
+            pool.scale.setScalar(Math.max(0.01, r * 1.14 * (0.3 + 0.7 * k)));
+            heat.material.opacity = 0.5 * k;
+            if (this.now < next) return;
+            next = this.now + 70;
+            this.sparks.burst({ n: 1, at: g.position.clone().setY(0.2), color: Math.random() < 0.5 ? 0xff6a1e : 0xffb040, speed: 0.7, up: 3.4, size: 0.22, life: 700, gain: 2.6, gravity: 1, spread: r * 0.75 }, this.now);
+          });
+          break;
+        }
         const g = new THREE.Group();
         const puffs = Array.from({ length: 10 }, (_, i) => {
           const a = i * 2.4;
@@ -366,7 +466,7 @@ export class View3D {
         break;
       }
       case 'death':
-        this.fall(e.x, e.y, e.kind, e.kind === 'centipede' ? e.pose : e.kind);
+        if (e.kind !== 'beetle') this.fall(e.x, e.y, e.kind, e.kind === 'centipede' ? e.pose : e.kind); // of a beetle, the shell is left
       // falls through: the same puff of dust
       case 'snowPuff': {
         const snow = e.type === 'snowPuff';
@@ -435,7 +535,13 @@ export class View3D {
         marker.scale.setScalar(u(e.blastRadius));
         marker.position.set(to.x, 0.04, to.z);
         add(marker, e.ms + (e.standsMs ?? 0), () => {});
-        add(m, e.ms, (t) => m.position.set(from.x + (to.x - from.x) * t, 1 + Math.sin(t * Math.PI) * 4, from.z + (to.z - from.z) * t));
+        const tumble = m.userData.tumble as THREE.Object3D | undefined;
+        add(m, e.ms, (t) => {
+          m.position.set(from.x + (to.x - from.x) * t, 1 + Math.sin(t * Math.PI) * 4, from.z + (to.z - from.z) * t);
+          if (!tumble) return;
+          tumble.rotation.set(t * 7, t * 5, 0);
+          this.sparks.burst({ n: 1, at: m.position, color: 0xff6a1e, speed: 0.8, size: 0.32, life: 380, gain: 2, gravity: 2, spread: 0.3 }, this.now);
+        });
         break;
       }
       case 'ring': {
@@ -621,6 +727,19 @@ export class View3D {
       const spinner = obj.userData.spinner as THREE.Object3D | undefined;
       if (spinner) spinner.rotation.y = this.now / 45;
       if (!p.hostile) lamps.push({ at: new THREE.Vector3(pos.x, 1.6, pos.z), color: shotColor(p.texture) });
+      const swell = obj.userData.swell as [number, number, number] | undefined;
+      if (swell) {
+        const born = (obj.userData.born ??= this.now) as number;
+        obj.scale.setScalar(swell[0] + (swell[1] - swell[0]) * Math.min(1, (this.now - born) / swell[2]) ** 0.7);
+      }
+      const flicker = obj.userData.flicker as THREE.Object3D | undefined;
+      if (flicker) flicker.scale.set(0.8 + Math.random() * 0.5, 1, (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 0.8));
+      if (p.texture === 'flame') {
+        // Fire hangs about where it has just been: together, the licks make one jet.
+        const at = obj.position.clone().setY(obj.position.y + 1);
+        this.sparks.burst({ n: 1, at, color: Math.random() < 0.5 ? 0xff5a10 : 0xff8a1e, speed: 0.9, up: 1.2, size: obj.scale.x * 1.25, grow: 0.6, life: 240, gain: 0.8, gravity: -2, spread: 0.35 }, this.now);
+        if (Math.random() < 0.3) this.sparks.burst({ n: 1, at, color: 0xffa838, speed: 1.6, up: 2.6, size: 0.15, life: 420, gain: 2.8, gravity: -1.5, spread: 0.4 }, this.now);
+      }
       if (p.texture === 'fireball') this.sparks.burst({ n: 1, at: obj.position.clone().setY(obj.position.y + 1.1), color: 0xff6a1e, speed: 0.7, up: 0.8, size: 0.4, life: 260, gain: 1.8, gravity: -1.5 }, this.now);
     }
     for (const p of s.pickups) {
@@ -651,6 +770,12 @@ export class View3D {
         lamps.push({ at: new THREE.Vector3(pos.x, 3.2, pos.z), color: 0x3ce070 });
         item.rotation.z = Math.sin(s.time / 90) * 0.06;
         if (Math.random() < 0.3) this.sparks.burst({ n: 1, at: new THREE.Vector3(pos.x, 1, pos.z), color: 0x7dffa0, speed: 1.2, up: 2.4, size: 0.16, life: 900, gain: 2.4, gravity: -0.8, spread: 0.5 }, this.now);
+      }
+      if (p.kind === 'geyser' && Math.random() < 0.4) this.smoke.burst({ n: 1, at: new THREE.Vector3(pos.x, 1.1, pos.z), color: 0xf6fcff, speed: 0.8, up: 2.6, size: 0.8, grow: 1.3, life: 700, alpha: 0.4, gravity: -0.4, spread: 0.2 }, this.now);
+      if (p.kind === 'buoy') {
+        lamps.push({ at: new THREE.Vector3(pos.x, 3, pos.z), color: 0x5ab4ff });
+        item.rotation.set(Math.sin(s.time / 310) * 0.08, 0, Math.sin(s.time / 240) * 0.10);
+        (obj.userData.orb as THREE.Sprite).scale.setScalar(3.4 + Math.random() * 1.6);
       }
       if (p.kind === 'vortex') {
         const born = (obj.userData.born ??= this.now) as number;
@@ -716,7 +841,7 @@ export class View3D {
       const t = Math.min(1, Math.max(0, s.time - f.start) / Math.max(1, f.end - f.start));
       f.update(t);
       if (s.time >= f.end) {
-        this.scene.remove(f.obj);
+        this.unmake(f.obj);
         freeBones(f.obj);
         return false;
       }
@@ -789,6 +914,12 @@ export class View3D {
     fog?.color.set(mood.fog).lerp(NIGHT_FOG, k * 0.8);
   }
 
+  /** Takes an effect away, with whatever was made for that one alone. */
+  private unmake(obj: THREE.Object3D): void {
+    this.scene.remove(obj);
+    obj.traverse((o) => o.userData.once && (o as THREE.Mesh).geometry.dispose());
+  }
+
   private ringMesh(id: number, x: number, y: number, seen: Set<number>): THREE.Mesh {
     const m = this.ensure(WAVE_ID + id, 'ringWave', ringWave, seen) as THREE.Mesh;
     const p = toScene(x, y);
@@ -839,6 +970,9 @@ export class View3D {
     g.add(buildBolt('leaf'), buildBolt('mudball'), buildBolt('wave'), buildBolt('echo'), buildProjectile('web', true), buildProjectile('leaf', true), ...wetSamples(this.biome));
     if (this.biome === 'swamp') g.add(buildBolt('dart'), buildBolt('whip'), buildLob('pot'), buildProjectile('spit', true));
     if (this.biome === 'desert') g.add(buildBolt('cactus'), buildBolt('sandpuff'), buildLob('vortex'), buildProp('vortex'), buildProjectile('venom', true));
+    if (this.biome === 'volcano') g.add(buildBolt('flame'), buildLob('lavaball'), buildProjectile('flame', true), buildProjectile('acid', true), lavaPool(1, 1), heatPool(1, 0xff5a14), beetleShell());
+    if (this.biome === 'geysers') g.add(buildBolt('steam'), buildLob('geyser'), buildProp('geyser'), tongue());
+    if (this.biome === 'fiord') g.add(buildBolt('zap'), buildLob('buoy'), buildProp('buoy'));
     for (const t of ['seed', 'kauri']) g.add(buildProjectile(t), buildProjectile(t, true));
     for (const k of ['honey', 'feather', 'crate'] as const) g.add(buildPickup(k));
     for (const k of ['grub', 'egg', 'nest', 'burrow', 'lantern', 'web'] as const) g.add(buildProp(k));
@@ -980,7 +1114,7 @@ export class View3D {
 /** Rings under predators share their ids, out of the way of everything else's. */
 const MARK_ID = 1e9;
 /** Dust and clods of maps where bosses and tails hit soft ground. */
-const DUST: Partial<Record<Biome, [dust: number, clods: number]>> = { swamp: [0x6a6440, 0x2e2814], desert: [0xe8bc80, 0xb07840] };
+const DUST: Partial<Record<Biome, [dust: number, clods: number]>> = { swamp: [0x6a6440, 0x2e2814], desert: [0xe8bc80, 0xb07840], geysers: [0xe6d8ba, 0x9a7c52], fiord: [0x9ab0b8, 0x3e4a44] };
 const DIGS: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['matriarch', 'viper', 'croc']);
 const SHADE_ID = 2e9;
 const WAVE_ID = 3e9;
@@ -1018,8 +1152,8 @@ function fadeLeaves(tree: THREE.Object3D, target: number): void {
   }
 }
 
-const LOW_SHADOW: Partial<Record<CharacterId, number>> = { spider: 0.8, skitter: 0.8, centipede: 0.8, scorpion: 0.8, lizard: 0.75, basilisk: 0.75, croc: 0.85 };
-const SNAKES = new Set<CharacterId>(['rattler', 'viper', 'cobra']);
+const LOW_SHADOW: Partial<Record<CharacterId, number>> = { spider: 0.8, skitter: 0.8, centipede: 0.8, scorpion: 0.8, lizard: 0.75, basilisk: 0.75, croc: 0.85, salamander: 0.75, beetle: 0.8 };
+const SNAKES = new Set<CharacterId>(['rattler', 'viper', 'cobra', 'eel']);
 
 /** A soft dark patch under a character: grounds it in both qualities, and is the only shadow in Low. */
 function contactShadow(rig: CharacterRig, id: CharacterId): THREE.Mesh {

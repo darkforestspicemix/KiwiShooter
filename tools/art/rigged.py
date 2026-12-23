@@ -127,9 +127,10 @@ def finish(name, items, rig, painter, size):
     # Baking goes object by object, so the many small parts become one first (eyes stay: their pattern is in their own space).
     small = [o for o, _ in items if not o.get('paint') and not o.get('mesh') and not o.name.startswith('eye') and not o.data.materials[0].name.startswith('glow')]
     items = [(o, w) for o, w in items if o not in small[1:]]
-    X.select(small)
-    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    join(small, 'hard')
+    if small:
+        X.select(small)
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        join(small, 'hard')
     glow = [o for o, _ in items if o.data.materials[0].name.startswith('glow')]
     copies = [o for o, _ in items if o.get('copies')]  # share the texture of the object they name
     objs = [o for o, _ in items if o not in glow and o not in copies]

@@ -24,6 +24,8 @@ export class Kiwi extends Phaser.Physics.Arcade.Sprite {
   lift = 0;
   /** Caught in a web: walks at this share of its speed until then. */
   private web = { mul: 1, until: 0 };
+  /** Had an electric shock: walks at this share of its speed until then. */
+  private numbed = { mul: 1, until: 0 };
   /** Pushed: this fast, dying away until then. */
   private push = { x: 0, y: 0, from: 0, until: 0 };
   /** Set by the touch controls: where to walk, length 0 to 1. The keys win if any is pressed. */
@@ -53,7 +55,7 @@ export class Kiwi extends Phaser.Physics.Arcade.Sprite {
    * `iceGrip` set: on ice, so velocity eases toward the keys instead of snapping (sliding).
    */
   updateControl(aimX: number, aimY: number, now: number, iceGrip: number | null = null, dtMs = 16, speedMul = 1): void {
-    const full = KIWI.speed * speedMul * (this.isWebbed(now) ? this.web.mul : 1);
+    const full = KIWI.speed * speedMul * (this.isWebbed(now) ? this.web.mul : 1) * (now < this.numbed.until ? this.numbed.mul : 1);
     let v = velocityFromKeys(
       {
         up: this.controls.up.isDown,
@@ -146,6 +148,10 @@ export class Kiwi extends Phaser.Physics.Arcade.Sprite {
   /** Slowed by a spider's web, until it wears off or a dodge tears it. */
   snare(mul: number, ms: number, now: number): void {
     this.web = { mul, until: now + ms };
+  }
+
+  numb(mul: number, ms: number, now: number): void {
+    this.numbed = { mul, until: now + ms };
   }
 
   isWebbed(now: number): boolean {

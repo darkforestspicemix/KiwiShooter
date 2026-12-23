@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { model } from './assets';
 import type { CharacterId, CharacterRig } from './characters';
-import { centipede, EIGHT, eightLegs } from './crawlers';
+import { beetle, centipede, EIGHT, eightLegs } from './crawlers';
+import { HOPPERS, hopper } from './hoppers';
 import { leech, mound, scorpion, serpent, SNAKES, SPRAWL, sprawler } from './reptiles';
 import { blink, clamp, ease, follow, gait, Leg, Spring, step, turn } from './motion';
 import { solidMaterial } from './pbr';
@@ -34,6 +35,8 @@ interface Manner {
   lunge: 'leap' | 'charge';
   /** Goes on its hind legs, its forepaws held up: how high it bounces with each hop. */
   hop?: number;
+  /** Stands up tall instead of rearing: how much further back it leans (radians). */
+  stand?: number;
   /** Which way the eyes look, from straight ahead (matches the model). */
   eyes: number;
 }
@@ -41,8 +44,8 @@ interface Manner {
 const TROT: Manner['beat'] = [0, 0.5, 0.5, 1];
 const BOUND: Manner['beat'] = [0, 0.1, 0.5, 0.62];
 
-type Crawler = 'spider' | 'skitter' | 'centipede';
-type Scaly = 'leech' | 'lizard' | 'basilisk' | 'croc' | 'rattler' | 'viper' | 'scorpion' | 'cobra';
+type Crawler = 'spider' | 'skitter' | 'centipede' | 'beetle';
+type Scaly = 'leech' | 'lizard' | 'basilisk' | 'croc' | 'rattler' | 'viper' | 'scorpion' | 'cobra' | 'salamander' | 'eel' | 'toad' | 'dartfrog';
 
 const MANNERS: Record<Exclude<CharacterId, 'kiwi' | Crawler | Scaly>, Manner> = {
   cat: { reach: 0.85, run: 4.2, beat: TROT, arch: 0, low: 0.3, tail: 0.45, wag: 1, lunge: 'leap', eyes: 0.4 },
@@ -58,11 +61,14 @@ const MANNERS: Record<Exclude<CharacterId, 'kiwi' | Crawler | Scaly>, Manner> = 
   goat: { reach: 0.95, run: 3.6, beat: TROT, arch: 0.05, low: 0.34, tail: 0.3, wag: 0.8, lunge: 'charge', eyes: 0.62 },
   ferret: { reach: 0.75, run: 3, beat: BOUND, arch: 0.26, low: 0.1, tail: 0.15, wag: 1, lunge: 'leap', eyes: 0.5 },
   wallaby: { reach: 1.3, run: 3, beat: [0, 0.03, 0, 0], arch: 0, low: 0, tail: 0, wag: 0.35, lunge: 'leap', eyes: 0.66, hop: 0.42 },
+  otter: { reach: 0.7, run: 4, beat: BOUND, arch: 0.22, low: 0.08, tail: 0.05, wag: 0.7, lunge: 'leap', eyes: 0.48, stand: 0.55 },
   bighog: { reach: 0.36, run: 2, beat: TROT, arch: 0.02, low: 0, tail: 0, wag: 0.2, lunge: 'charge', eyes: 0.6 },
 };
 
 /** Parts that shine by themselves: the Goat's horn rings, the White Possum's mushrooms, marks that warn. */
-const SHINE: Partial<Record<CharacterId, [color: number, strength: number]>> = { goat: [0xff3c0a, 2.2], whitepossum: [0x1c94ff, 1.3], spider: [0xff4a10, 2.4], skitter: [0x20e0b0, 1.6], centipede: [0xffa01c, 2.2], scorpion: [0xffb81c, 2.4] };
+const SHINE: Partial<Record<CharacterId, [color: number, strength: number]>> = { goat: [0xff3c0a, 2.2], whitepossum: [0x1c94ff, 1.3], spider: [0xff4a10, 2.4], skitter: [0x20e0b0, 1.6], centipede: [0xffa01c, 2.2], scorpion: [0xffb81c, 2.4], salamander: [0xff5a14, 2], beetle: [0xffb020, 2.4], eel: [0x3ad8ff, 1.8] };
+/** And how they flare up when something is about to happen. */
+const FLARE: Partial<Record<CharacterId, string>> = { salamander: 'hot', beetle: 'open', eel: 'charged' };
 
 /** The character's model with its bones ready to move, or null if it isn't loaded. */
 export function riggedCharacter(id: CharacterId): CharacterRig | null {
@@ -125,14 +131,16 @@ export function riggedCharacter(id: CharacterId): CharacterRig | null {
   const box = new THREE.Box3();
   for (const s of skins) if (id !== 'centipede' || pieces.head.includes(s)) box.expandByObject(s);
   let act: Pick<CharacterRig, 'animate'>;
-  if (id === 'kiwi') act = kiwi(bone, SIZE[id], glow);
+  if (id === 'beetle') act = beetle(bone, SIZE[id]);
+  else if (id === 'toad' || id === 'dartfrog') act = hopper(bone, HOPPERS[id]);
+  else if (id === 'kiwi') act = kiwi(bone, SIZE[id], glow);
   else if (id === 'centipede') act = centipede(bone, SIZE[id], pieces);
   else if (id === 'spider' || id === 'skitter') {
     const silk = id === 'spider' ? thread() : null;
     if (silk) root.add(silk);
     act = eightLegs(bone, SIZE[id], EIGHT[id], silk);
-  } else if (id === 'lizard' || id === 'basilisk' || id === 'croc') act = sprawler(bone, SIZE[id], SPRAWL[id]);
-  else if (id === 'rattler' || id === 'viper' || id === 'cobra') {
+  } else if (id === 'lizard' || id === 'basilisk' || id === 'croc' || id === 'salamander') act = sprawler(bone, SIZE[id], SPRAWL[id]);
+  else if (id === 'rattler' || id === 'viper' || id === 'cobra' || id === 'eel') {
     act = serpent(bone, SIZE[id], SNAKES[id]);
     // Modelled straight, neck first; it winds about its middle.
     box.translate(new THREE.Vector3(SNAKES[id].ahead * SIZE[id], 0, 0));
@@ -142,11 +150,28 @@ export function riggedCharacter(id: CharacterId): CharacterRig | null {
   else if (id === 'leech') act = leech(bone, SIZE[id]);
   else act = fourLegs(bone, SIZE[id], MANNERS[id]);
   const rig: CharacterRig = { root, body: body!, materials, iconHeight: box.max.y + 0.7, box, posed: true, ...act };
+  if (glow && FLARE[id]) flare(rig, glow, SHINE[id]![1], FLARE[id]!);
   if (ball) curl(rig, ball, bone('ball'), skins, SIZE[id]);
   if (id === 'matriarch') burrow(rig, holder, snowdrift());
   if (id === 'viper') burrow(rig, holder, mound(0xc4935a, 1.25));
   if (id === 'croc') burrow(rig, holder, mound(0x2c2a18, 2.3, true));
   return rig;
+}
+
+/** Its marks burn low, and blaze while it is in the pose that ends with `pose`. */
+function flare(rig: CharacterRig, glow: THREE.MeshStandardMaterial, base: number, pose: string): void {
+  const { animate, die } = rig;
+  let hot = 0;
+  let out = 1;
+  rig.die = () => {
+    out = 0;
+    die?.();
+  };
+  rig.animate = (s) => {
+    hot = follow(hot, s.pose.endsWith(pose) ? 1 : 0, s.dtMs, 110);
+    glow.emissiveIntensity = (base * (0.85 + 0.15 * Math.sin(s.time / 310)) + hot * (4.2 + 1.4 * Math.sin(s.time / 31))) * out;
+    animate(s);
+  };
 }
 
 /** What a spider hangs by. */
@@ -359,6 +384,8 @@ function fourLegs(bone: (n: string) => THREE.Object3D, size: number, how: Manner
   const chest0 = hips0.clone().add(spine.position).add(chest.position);
   const going = new Going(size, how.run, how.reach);
   const leaps = how.lunge === 'leap';
+  const tall = how.stand ?? 0;
+  let slide = 0;
   const seed = Math.random() * 10;
   const curl = tail.map((_, i) => new Spring(0, 90 - i * 14, 8 - i));
   const hit = new Spring(0, 200, 13);
@@ -397,30 +424,33 @@ function fourLegs(bone: (n: string) => THREE.Object3D, size: number, how: Manner
       leap = follow(leap, leaping && leaps ? 1 : 0, dtMs, leaping ? 45 : 70);
       charge = follow(charge, leaping && !leaps ? 1 : 0, dtMs, 60);
       rear = follow(rear, s.act === 'rear' ? 1 : 0, dtMs, 90);
+      const flat = s.pose.endsWith('sliding'); // on its belly, legs trailing
+      if (slide > 0.5 && !flat) land.v += 2;
+      slide = follow(slide, flat ? 1 : 0, dtMs, 50);
       const dig = s.act === 'crouch' && !leaps ? crouch : 0; // pawing the ground before a charge
       const drop = land.update(0, dtMs);
       const h = hit.update(0, dtMs);
-      const run = w * (1 - leap) * (1 - crouch) * (1 - rear);
+      const run = w * (1 - leap) * (1 - crouch) * (1 - rear) * (1 - slide);
       const arch = Math.sin((phase + 0.1) * 2 * Math.PI) * run * (how.arch + 0.10 * charge);
       const s1 = Math.sin(phase * 2 * Math.PI);
       const c2 = Math.cos(phase * 4 * Math.PI);
       const wiggle = leaps ? crouch * Math.sin(t * 17) * 0.10 : 0; // the rump, just before the pounce
 
-      hips.position.set(hips0.x - (0.10 * crouch + 0.16 * rear) * k, hips0.y + (c2 * 0.030 * run + Math.abs(arch) * 0.25 + breathe * 0.008 - 0.20 * crouch * (leaps ? 1 : 0.45) - 0.14 * rear + 0.34 * leap + drop * 0.55 - 0.42 * d + air) * k, hips0.z + wiggle * 0.5 * k);
-      hips.rotation.set(s1 * 0.05 * run + h * 0.35 * side + d * 1.45 * side, s1 * 0.09 * run + wiggle, c2 * 0.03 * run + arch * 0.9 + 0.10 * leap - 0.05 * crouch - 0.10 * dig + 0.42 * rear, 'YXZ');
+      hips.position.set(hips0.x - (0.10 * crouch + 0.16 * rear) * k, hips0.y + (c2 * 0.030 * run + Math.abs(arch) * 0.25 + breathe * 0.008 - 0.20 * crouch * (leaps ? 1 : 0.45) - 0.14 * rear + 0.34 * leap + drop * 0.55 - 0.42 * d + air - 0.36 * slide + 0.10 * tall * rear) * k, hips0.z + wiggle * 0.5 * k);
+      hips.rotation.set(s1 * 0.05 * run + h * 0.35 * side + d * 1.45 * side + slide * 0.16 * Math.sin(t * 9 + seed), s1 * 0.09 * run + wiggle, c2 * 0.03 * run + arch * 0.9 + 0.10 * leap - 0.05 * crouch - 0.10 * dig + (0.42 + tall) * rear, 'YXZ');
       hips.updateMatrix();
-      spine.rotation.set(0, -s1 * 0.09 * run + clamp(spin * 0.05, -0.3, 0.3), -c2 * 0.05 * run - arch * 1.3 - 0.07 * crouch + 0.05 * leap + 0.18 * rear + h * 0.3);
+      spine.rotation.set(0, -s1 * 0.09 * run + clamp(spin * 0.05, -0.3, 0.3), -c2 * 0.05 * run - arch * 1.3 - 0.07 * crouch + 0.05 * leap + 0.18 * rear + h * 0.3 + 0.10 * slide);
       chest.rotation.set(-s1 * 0.05 * run, -s1 * 0.06 * run + clamp(spin * 0.05, -0.3, 0.3), 0.04 * run - arch * 0.6 + 0.02 * crouch + 0.10 * leap + 0.12 * rear);
       // Stalking: head low and level, eyes on the prey.
       const low = how.low * run + 0.45 * crouch + 0.38 * charge;
       const roar = rear * (0.75 + 0.25 * Math.sin(t * 34));
       neck.rotation.set(0, clamp(spin * 0.04, -0.3, 0.3), -low * 0.9 - 0.10 * leap - 0.10 * rear + arch * 0.8 + breathe * 0.015);
-      head.rotation.set(s1 * 0.03 * run, Math.sin(t * 0.8 + seed) * 0.14 * (1 - w) * (1 - crouch), low * (0.85 - 0.45 * charge) + c2 * 0.02 * run - 0.05 * leap - 0.25 * rear - h * 0.5);
-      jaw.rotation.z = -0.55 * leap - 0.40 * charge - 0.16 * crouch - 0.65 * roar - clamp(Math.abs(h) * 1.4, 0, 0.5) - 0.3 * d;
-      const flat = 0.75 * crouch + 0.95 * leap + 0.6 * charge + 0.7 * rear + 0.25 * run;
+      head.rotation.set(s1 * 0.03 * run, Math.sin(t * 0.8 + seed) * 0.14 * (1 - w) * (1 - crouch), low * (0.85 - 0.45 * charge) + c2 * 0.02 * run - 0.05 * leap - (0.25 + tall) * rear - h * 0.5 + 0.20 * slide);
+      jaw.rotation.z = -0.55 * leap - 0.42 * slide - 0.40 * charge - 0.16 * crouch - 0.65 * roar - clamp(Math.abs(h) * 1.4, 0, 0.5) - 0.3 * d;
+      const back = 0.75 * crouch + 0.95 * leap + 0.8 * slide + 0.6 * charge + 0.7 * rear + 0.25 * run;
       const twitch = Math.max(0, Math.sin(t * 1.3 + seed * 3) - 0.96) * 9;
-      earL.rotation.set(-0.45 * flat - twitch, 0, 0.75 * flat);
-      earR.rotation.set(0.45 * flat, 0, 0.75 * flat + twitch);
+      earL.rotation.set(-0.45 * back - twitch, 0, 0.75 * back);
+      earR.rotation.set(0.45 * back, 0, 0.75 * back + twitch);
       const shut = Math.max(blink(time, seed) * 1.15, d * 1.15, -0.25 * (crouch + leap + charge + rear));
       const yaw = how.eyes;
       lidL.quaternion.setFromAxisAngle(axis.set(Math.sin(yaw), 0, Math.cos(yaw)), -shut);
@@ -437,10 +467,10 @@ function fourLegs(bone: (n: string) => THREE.Object3D, size: number, how: Manner
       hind.forEach((leg, i) => {
         const st = step(phase + how.beat[i], going.stance, going.reach * (0.35 + 0.65 * w), 0.20 * k);
         target.copy(leg.home);
-        target.x += st.along * run + (-0.55 * leap - 0.06 * crouch) * k;
-        target.y += st.lift * run + (air * 0.8 + (0.26 + 0.10 * i) * leap + d * (0.25 + 0.2 * i)) * k;
+        target.x += st.along * run + (-0.55 * leap - 0.06 * crouch - 0.72 * slide) * k;
+        target.y += st.lift * run + (air * 0.8 + (0.26 + 0.10 * i) * leap + 0.16 * slide + d * (0.25 + 0.2 * i)) * k;
         target.z += ((i ? 1 : -1) * (0.05 * crouch - 0.02 * run + 0.06 * rear) + side * 0.35 * d) * k;
-        leg.reach(hips.position, hips.quaternion, target, st.pitch * run - 1.1 * leap, 0, -0.9 * (st.lift / (0.2 * k)) * run * 0.5 - 0.9 * leap + 0.25 * crouch);
+        leg.reach(hips.position, hips.quaternion, target, st.pitch * run - 1.1 * leap - 1.3 * slide, 0, -0.9 * (st.lift / (0.2 * k)) * run * 0.5 - 0.9 * leap + 0.25 * crouch);
       });
       at.copy(spine.position).applyQuaternion(hips.quaternion).add(hips.position);
       q.copy(hips.quaternion).multiply(spine.quaternion);
@@ -459,10 +489,10 @@ function fourLegs(bone: (n: string) => THREE.Object3D, size: number, how: Manner
           return;
         }
         target.copy(leg.home);
-        target.x += st.along * run + (0.62 * leap + 0.16 * crouch * (leaps ? 1 : 0.3) - 0.34 * paw + 0.10 * rear + box) * k;
-        target.y += st.lift * run + ((0.62 - 0.10 * i) * leap + 0.14 * paw + (0.62 + box) * rear + d * (0.25 + 0.2 * i)) * k;
+        target.x += st.along * run + (0.62 * leap + 0.16 * crouch * (leaps ? 1 : 0.3) - 0.34 * paw + (0.10 - 0.55 * tall) * rear + box - 0.62 * slide) * k;
+        target.y += st.lift * run + ((0.62 - 0.10 * i) * leap + 0.14 * paw + (0.62 + 0.9 * tall + box) * rear + 0.20 * slide + d * (0.25 + 0.2 * i)) * k;
         target.z += ((i ? 1 : -1) * (0.06 * crouch - 0.03 * run) + side * 0.35 * d) * k;
-        leg.reach(at, q, target, st.pitch * run + 0.7 * leap - 0.5 * rear - 0.6 * paw, 0);
+        leg.reach(at, q, target, st.pitch * run - 1.2 * slide + 0.7 * leap - 0.5 * rear - 0.6 * paw, 0);
       });
     },
   };

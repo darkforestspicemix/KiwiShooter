@@ -104,19 +104,19 @@ export const BOUNTIES: Bounty[][] = [
     { name: 'Crumbs', kind: 'skitter', trick: 'thief' },
   ],
   [
-    { name: 'Captain Ash', kind: 'dog', trick: 'pack', guard: 'stoat' },
+    { name: 'Captain Ash', kind: 'salamander', trick: 'pack', guard: 'stoat' },
     { name: 'Hot Paws', kind: 'stoat', trick: 'thief' },
-    { name: 'Cinder', kind: 'cat', trick: 'ghost' },
+    { name: 'Cinder', kind: 'beetle', trick: 'ghost' },
   ],
   [
-    { name: 'Mudface', kind: 'dog', trick: 'pack', guard: 'stoat' },
+    { name: 'Mudface', kind: 'toad', trick: 'pack', guard: 'dartfrog' },
     { name: 'Puff of Steam', kind: 'stoat', trick: 'ghost' },
-    { name: 'The Cook', kind: 'rat', trick: 'thief' },
+    { name: 'The Cook', kind: 'toad', trick: 'thief' },
   ],
   [
-    { name: 'Thunderpaw', kind: 'cat', trick: 'ghost' },
-    { name: 'The Boatswain', kind: 'dog', trick: 'pack', guard: 'rat' },
-    { name: 'Soggy Sock', kind: 'hedgehog', trick: 'thief' },
+    { name: 'Thunderpaw', kind: 'otter', trick: 'ghost' },
+    { name: 'The Boatswain', kind: 'eel', trick: 'pack', guard: 'rat' },
+    { name: 'Soggy Sock', kind: 'otter', trick: 'thief' },
   ],
   [
     { name: 'Bogdweller', kind: 'lizard', trick: 'pack', guard: 'leech' },

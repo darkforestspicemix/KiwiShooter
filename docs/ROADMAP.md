@@ -80,7 +80,7 @@ At most two or three new behaviours per map; slots 2 and 3 change along with slo
 |---|---|---|---|
 | 1 ✅ | Glow-worm Caves | Skitters (light-shy packs), Ambush Spider (ceiling, webs), Centipede (splits in two) | Echo Blaster / Glow-worm Lantern |
 | 2 ✅ | Swamp and Desert (new maps) | Monitor lizard, basilisk, leeches, Old Crocodile (boss) / rattlesnake, sand viper, scorpion, King Cobra (boss) | Blowgun, flax whip, mushroom pot / cactus gun, sand blast, sand vortex |
-| 3 | Volcano, Geyser Fields, Stormy Fiord | Salamander, bombardier beetle / mud toad / electric eel, otter | Flamethrower, lava ball / steam jet, pocket geyser / sparker, storm buoy |
+| 3 ✅ | Volcano, Geyser Fields, Stormy Fiord | Fire salamander, bombardier beetle / mud toad, dart frog / electric eel, giant otter | Flamethrower, lava ball / steam jet, pocket geyser / sparker, storm buoy |
 | 4 | Alps, Coast, Autumn Forest | Snow hare, tahr / crab, octopus, jellyfish / wasps, weasel | Snow blower, rolling snowball / pincers, pufferfish mine / leaf whirl, beehive |
 
 Spiders can be switched off in the menu (`src/systems/crawlers.ts`): ordinary predators take their place.

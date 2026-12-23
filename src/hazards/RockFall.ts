@@ -90,6 +90,11 @@ export class RockFall {
     this.host.shake(110, 0.005);
   }
 
+  /** Does this one mind? */
+  protected spares(_e: Enemy): boolean {
+    return false;
+  }
+
   protected afterHit(_e: Enemy, _s: Spot): void {}
 
   private land(r: Rock): void {
@@ -103,7 +108,7 @@ export class RockFall {
     this.strike(r);
     for (const e of host.enemies()) {
       if (e.untargetable || Math.hypot(e.x - r.x, e.y - r.y) > r.r + e.stats.radius) continue;
-      host.hurtEnemy(e, cfg.enemyDamage * r.mul);
+      if (!this.spares(e)) host.hurtEnemy(e, cfg.enemyDamage * r.mul);
       if (e.active) this.afterHit(e, r);
     }
     if (Math.hypot(host.kiwi.x - r.x, host.kiwi.y - r.y) <= r.r + KIWI.radius * 0.6) host.hurtKiwi(cfg.damage * r.mul);

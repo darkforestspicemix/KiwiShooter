@@ -20,6 +20,14 @@ const FUR: Record<EnemyKind, number> = {
   skitter: 0x8a6a42,
   spider: 0x4a2f2c,
   centipede: 0xb23a1a,
+  leech: 0x5a2436,
+  lizard: 0x6a7a3a,
+  basilisk: 0x2fae5a,
+  croc: 0x4a5a30,
+  rattler: 0xb8864a,
+  viper: 0xd8a860,
+  scorpion: 0x5a2e18,
+  cobra: 0xc89a3a,
 };
 
 /** Particles, the hurt flash and scorch marks. Purely visual: nothing here affects gameplay. */

@@ -1,4 +1,4 @@
-import type { EnemyKind, PickupKind } from '../config/balance';
+import type { EnemyKind, MortarLook, PickupKind } from '../config/balance';
 import type { Biome } from '../config/chapters';
 import type { Ellipse } from '../systems/terrain';
 
@@ -25,8 +25,8 @@ export interface MapDescription {
   lamps: { x: number; y: number }[];
   /** Geyser Fields only: the geysers' mouths. */
   vents: { x: number; y: number }[];
-  /** Geyser Fields: hot pools and mud. Stormy Fiord: puddles. */
-  pools: { x: number; y: number; r: number; kind: 'hot' | 'mud' | 'puddle' }[];
+  /** Geyser Fields: hot pools and mud. Stormy Fiord: puddles. Swamp: bog. Desert: quicksand. */
+  pools: { x: number; y: number; r: number; kind: 'hot' | 'mud' | 'puddle' | 'bog' | 'quicksand' }[];
   /** Coast only: how far the sea floods from the bottom edge at high tide. */
   floodDepth: number;
 }
@@ -40,6 +40,9 @@ export interface TerrainView {
   piles?: { up: boolean; shake: number }[];
   /** Caves: how far the kiwi's lamp reaches, 1 as usual. Set means the map is dark. */
   light?: number;
+  /** Desert: how hard the sandstorm blows, 0 to 1, and which way (radians). */
+  storm?: number;
+  wind?: number;
 }
 
 /** A ring of water rolling outward, with gaps to slip through (radians). */
@@ -87,6 +90,8 @@ export interface EnemyView extends ActorView {
   size: number;
   untargetable: boolean;
   burning: boolean;
+  /** Its burn is poison. */
+  poisoned: boolean;
   /** Its place in a chain (centipedes): 0 at the head. */
   link: number;
 }
@@ -109,7 +114,7 @@ export interface PickupView {
 }
 
 /** Things that belong to a goal: what to gather, guard, or bring it to. */
-export type PropKind = 'grub' | 'egg' | 'nest' | 'burrow' | 'lantern' | 'web';
+export type PropKind = 'grub' | 'egg' | 'nest' | 'burrow' | 'lantern' | 'web' | 'vortex';
 
 export interface PropView {
   id: number;
@@ -184,5 +189,7 @@ export type ViewEvent =
   | { type: 'ring'; id: number; x: number; y: number; radius: number; color: number; grow: boolean; untilMs: number }
   | { type: 'ringEnd'; id: number }
   /** A lobbed mortar egg: from, to, flight time. It lands as a 'blast'. */
-  | { type: 'lob'; fromX: number; fromY: number; toX: number; toY: number; ms: number; blastRadius: number; look?: 'lantern'; standsMs?: number }
+  | { type: 'lob'; fromX: number; fromY: number; toX: number; toY: number; ms: number; blastRadius: number; look?: MortarLook; standsMs?: number }
+  /** Spores hang about here for a while. */
+  | { type: 'cloud'; x: number; y: number; radius: number; ms: number }
   | { type: 'shockwave'; x: number; y: number; radius: number };

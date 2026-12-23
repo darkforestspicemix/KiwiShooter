@@ -18,9 +18,10 @@ interface Eight {
   nerves: number;
 }
 
-export const EIGHT: Record<'spider' | 'skitter', Eight> = {
+export const EIGHT: Record<'spider' | 'skitter' | 'scorpion', Eight> = {
   spider: { reach: 1.5, lift: 0.42, low: 0.05, nerves: 0.6 },
   skitter: { reach: 0.8, lift: 0.3, low: 0, nerves: 1.4 },
+  scorpion: { reach: 1.1, lift: 0.3, low: 0, nerves: 0.5 },
 };
 
 /** Spiders: eight legs in two sets of four, fangs, feelers and a heavy behind. */

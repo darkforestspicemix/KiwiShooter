@@ -628,3 +628,202 @@ def cliff(rng):
             d = np.maximum(d, z - (10.6 + 0.7 * np.sin(x * 0.8 + 1)))
             return (d * 0.7 + 0.42 * fbm(q, 0.9, 4, 6) + 0.10 * vnoise(P, 2.7, 4)).astype(np.float32)
     return Wall().mesh('cliff', 0.15, M.rock(0.95, 0.70, (0.028, 0.034, 0.040), (0.150, 0.165, 0.172)))
+
+
+def swamptree(rng, h=4.4, r=0.34, crown=2.2, n=150, res=0.055, pal=None):
+    """A tree on stilts: roots that arch out of the mud, a bent trunk, and a crown that hangs down in curtains."""
+    s = Sculpt()
+    a0 = rng.random() * 6.283
+    b = C(math.cos(a0), math.sin(a0), 0)
+    spine = [b * 0.10 + C(0, 0, 0.75), b * -0.10 + C(0, 0, 1.5), b * 0.22 + C(0, 0, 2.3), b * 0.05 + C(0, 0, h * 0.74)]
+    s.path(spine, [r * 1.05, r * 0.86, r * 0.78, r * 0.55], 0.1)
+    for i in range(9):
+        a = i / 9 * 6.283 + rng.normal(0, 0.16)
+        d = C(math.cos(a), math.sin(a), 0)
+        k = 0.85 + 0.5 * rng.random()
+        s.path([spine[0] + C(0, 0, 0.35 - 0.4 * rng.random()), d * 0.42 * k + C(0, 0, 0.78), d * 0.82 * k + C(0, 0, 0.34), d * 1.02 * k + C(0, 0, -0.15)], [r * 0.52, r * 0.42, r * 0.33, r * 0.26], 0.09)
+    tips = []
+    for i in range(6):
+        a = i / 6 * 6.283 + rng.normal(0, 0.3)
+        d = C(math.cos(a), math.sin(a), 0.42 + 0.35 * rng.random())
+        e = spine[-1] + d * crown * 0.55
+        s.path([spine[-1] - C(0, 0, 0.35), (spine[-1] + e) / 2 + C(0, 0, 0.18), e], [r * 0.46, r * 0.30, r * 0.13], 0.08)
+        tips.append(e)
+    trunk = s.mesh('trunk', res, M.bark(0.85, (0.070, 0.055, 0.040)), noise=lambda P: 0.035 * vnoise(P * C(1.8, 1.8, 0.4), 4.5, 2))
+    pal = pal or (C(0.026, 0.044, 0.012), C(0.070, 0.100, 0.022), C(0.150, 0.180, 0.045))
+    P, D = [], []
+    for i in range(n):
+        t = tips[i % 6] if i % 7 else spine[-1] + C(0, 0, 0.3)
+        d = rng.normal(size=3) * C(1, 1, 0.55)
+        d /= np.linalg.norm(d)
+        P.append(t + d * crown * (0.18 + 0.30 * rng.random()) + C(0, 0, 0.15))
+        D.append(C(d[0], d[1], 0.25) + rng.normal(0, 0.25, 3) * C(1, 1, 0.4))
+    P, D = np.array(P), np.array(D)
+    zz = np.clip((P[:, 2] - P[:, 2].min()) / np.ptp(P[:, 2]), 0, 1)[:, None]
+    sz = crown * 0.44 * (0.75 + 0.5 * rng.random(n))
+    out = [trunk, fronds('leaves', P, D, (0, 0, 1), sz * 1.3, sz * 0.52, greens(rng, n, pal) * (0.5 + 0.8 * zz), leafmat('frond'), droop=2.3, rise=0.5, seg=4)]
+    # Old man's beard, hanging off the boughs.
+    q = np.array([(spine[-1] * (1 - f) + t * f) + C(0, 0, -0.05) for t in tips for f in (0.45, 0.7, 0.95)])
+    m = len(q)
+    out.append(fronds('beard', q, rng.normal(0, 1, (m, 3)) * C(1, 1, 0) + C(0, 0, -0.6), (0, 0, 1), 0.95 + 0.5 * rng.random(m), np.full(m, 0.26), np.tile(C(0.17, 0.20, 0.115), (m, 1)) * (0.7 + 0.5 * rng.random((m, 1))), leafmat('needles'), droop=1.6, rise=0.0, seg=3))
+    return out
+
+
+def cattail(rng, n=9):
+    """A clump of bulrush: tall blades, brown velvet heads."""
+    out, stem, velvet = [], M.vcol(0.6, 0.3, 30.0, 'reed'), M.vcol(0.95, 0.5, 60.0, 'velvet')
+    for i in range(n):
+        a, d = i * 2.4, 0.09 * math.sqrt(i)
+        b = C(math.cos(a), math.sin(a), 0)
+        h = 1.25 + 0.75 * rng.random()
+        top = b * (d + 0.22 * h * rng.random()) + C(0, 0, h)
+        o = tube('reed', [b * d - C(0, 0, 0.1), b * (d + 0.03) + C(0, 0, h * 0.5), top], 0.026, stem, 4, taper=[1, 0.85, 0.5])
+        set_cols(o.data, np.tile(C(0.105, 0.135, 0.035) * (0.7 + 0.6 * rng.random()), (len(o.data.vertices), 1)))
+        out.append(o)
+        if i % 3 != 2:
+            o = lathe('head', top - C(0, 0, 0.34), (0.03, 0.02, 1), [(0, 0.0), (0.02, 0.055), (0.16, 0.064), (0.30, 0.052), (0.33, 0.012), (0.50, 0.007), (0.50, 0)], velvet, 7)
+            set_cols(o.data, np.tile(C(0.125, 0.060, 0.026) * (0.8 + 0.4 * rng.random()), (len(o.data.vertices), 1)))
+            out.append(o)
+    m = 13
+    a = rng.random(m) * 6.283
+    D = np.stack([np.cos(a) * 0.35, np.sin(a) * 0.35, np.ones(m)], 1)
+    out.append(fronds('blades', D * C(0.4, 0.4, 0) - C(0, 0, 0.05), D, (0, 0, 1), 1.1 + 0.8 * rng.random(m), np.full(m, 0.075), greens(rng, m, (C(0.040, 0.070, 0.016), C(0.095, 0.140, 0.034), C(0.170, 0.200, 0.060))), M.vcol(0.55, 0.2, 30.0, 'blade'), droop=0.7, rise=0.0, seg=4))
+    return out
+
+
+@M.memo
+def sandstone():
+    """Desert rock: thin beds of red, ochre and cream, blasted smooth by the wind."""
+    k = M.N('sandstone')
+    n, f = k.noise(1.4, 8, 0.6), k.noise(18, 6, 0.7)
+    z = k.n('ShaderNodeSeparateXYZ', {0: k.n('ShaderNodeTexCoord').outputs['Object']}).outputs[2]
+    band = k.math('FRACT', k.math('ADD', k.math('MULTIPLY', z, 1.7), k.math('MULTIPLY', n, 0.7)))
+    c = k.ramp(band, [(0.0, (0.52, 0.27, 0.125)), (0.22, (0.60, 0.36, 0.18)), (0.36, (0.68, 0.47, 0.27)), (0.48, (0.46, 0.20, 0.085)), (0.70, (0.56, 0.30, 0.14)), (0.84, (0.64, 0.42, 0.23)), (1.0, (0.52, 0.27, 0.125))])
+    k.to(k.mix(k.math('MULTIPLY', f, 0.45), c, (0.26, 0.125, 0.065)), 'Base Color').to(0.88, 'Roughness')
+    k.to(k.bump(k.math('ADD', k.math('MULTIPLY', band, 0.7), f), 0.9, 0.05), 'Normal')
+    return k.m
+
+
+def steps(o, deep, freq):
+    """Wears a rock into ledges: soft beds in, hard beds out."""
+    n = len(o.data.vertices)
+    v = np.empty(n * 3)
+    o.data.vertices.foreach_get('co', v)
+    v = v.reshape(-1, 3)
+    w = np.sin(v[:, 2] * freq + 0.8 * np.sin(v[:, 0] * 2) + 0.6 * np.sin(v[:, 1] * 2.7))
+    v[:, :2] *= (1 + deep * np.sign(w) * np.abs(w) ** 0.6)[:, None]
+    o.data.vertices.foreach_set('co', v.ravel())
+    o.data.update()
+    return o
+
+
+def redrock(seed, flat=0.95):
+    return steps(boulder(seed, 1.0, flat, sandstone(), res=0.04, sharp=0.45), 0.075, 11)
+
+
+def hoodoo(rng):
+    """A pillar the wind has eaten from below, with a cap of harder stone still on it."""
+    s = Sculpt()
+    z = np.linspace(0, 2.9, 9)
+    w = [0.95, 0.70, 0.50, 0.44, 0.52, 0.42, 0.40, 0.62, 0.78]
+    s.path([C(0.07 * math.sin(t * 2), 0.06 * math.cos(t * 1.7), t - 0.2) for t in z], w, 0.16)
+    s.ell((0.05, 0, 3.0), (1.02, 0.92, 0.34), k=0.14)
+    return steps(s.mesh('hoodoo', 0.05, sandstone(), noise=lambda P: 0.07 * vnoise(P, 2.0, 3) + 0.03 * vnoise(P, 6, 5)), 0.07, 9)
+
+
+def arch(rng):
+    """A bridge of rock with daylight under it."""
+    s = Sculpt()
+    s.path([C(-2.3, 0, -0.4), C(-2.05, 0.1, 1.5), C(-1.1, 0.05, 2.9), C(0.35, -0.05, 3.2), C(1.6, 0, 2.5), C(2.3, 0, 1.0), C(2.5, 0.1, -0.4)], [1.15, 0.86, 0.72, 0.62, 0.74, 0.95, 1.25], 0.2)
+    s.ell((-3.0, 0.3, 0.2), (1.1, 1.0, 0.9), k=0.3).ell((3.2, -0.2, 0.1), (1.0, 1.1, 0.7), k=0.3)
+    return steps(s.mesh('arch', 0.075, sandstone(), noise=lambda P: 0.11 * vnoise(P, 1.3, 3) + 0.04 * vnoise(P, 4.5, 5)), 0.02, 7)
+
+
+def cactus(rng, kind=1):
+    """1: a tall one with arms; 2: a round one with a flower. Ribs, and rows of spines."""
+    out, skin, thorn = [], M.vcol(0.55, 0.35, 26.0, 'cactus'), M.vcol(0.5, 0.0, 30.0, 'thorn')
+
+    def rib(pts, r, ribs, col):
+        o = tube('stem', pts, r, skin, ribs * 6, taper=[0.86, 1.0, 1.0, 0.94, 0.62, 0.12] if len(pts) == 6 else None, up=(0, 1, 0))
+        m = o.data
+        k = len(m.vertices)
+        v = np.empty(k * 3)
+        nn = np.empty(k * 3)
+        m.vertices.foreach_get('co', v)
+        m.vertices.foreach_get('normal', nn)
+        v, nn = v.reshape(-1, 3), nn.reshape(-1, 3)
+        ring = np.arange(k) % (ribs * 6)
+        g = np.cos(ring / 6 * 2 * np.pi)
+        v += nn * (g * r * 0.13)[:, None]
+        m.vertices.foreach_set('co', v.ravel())
+        m.update()
+        set_cols(m, np.clip(np.array(col)[None] * (0.72 + 0.42 * (g[:, None] * 0.5 + 0.5)), 0, 1))
+        out.append(o)
+        tops = v[(ring % 6 == 0)]
+        tn = nn[(ring % 6 == 0)]
+        pick = rng.choice(len(tops), min(len(tops), 34 if kind == 1 else 60), replace=False)
+        for p, q in zip(tops[pick], tn[pick]):
+            if abs(np.linalg.norm(q) - 1) > 0.2:
+                continue
+            for _ in range(2):
+                d = q + rng.normal(0, 0.45, 3)
+                d /= np.linalg.norm(d)
+                t = lathe('thorn', p, d, [(0, 0.013), (0.13, 0.001)], thorn, 3)
+                set_cols(t.data, np.tile(C(0.80, 0.68, 0.44), (len(t.data.vertices), 1)))
+                out.append(t)
+    green = C(0.085, 0.165, 0.055)
+    if kind == 1:
+        rib([C(0, 0, -0.1), C(0.01, 0, 0.7), C(0, 0.02, 1.5), C(0, 0, 2.2), C(0, 0, 2.6), C(0, 0, 2.72)], 0.30, 9, green)
+        for a, z, l in ((0.3, 1.0, 1.0), (3.3, 1.35, 0.8)):
+            d = C(math.cos(a), math.sin(a), 0)
+            rib([d * 0.16 + C(0, 0, z), d * 0.50 + C(0, 0, z + 0.02), d * 0.70 + C(0, 0, z + 0.20), d * 0.74 + C(0, 0, z + 0.2 + l * 0.5), d * 0.73 + C(0, 0, z + 0.2 + l * 0.9), d * 0.73 + C(0, 0, z + 0.2 + l)], 0.19, 7, green * 1.08)
+        crowns = [(C(0, 0, 2.66), 0.14)]
+    else:
+        rib([C(0, 0, -0.1), C(0, 0, 0.14), C(0, 0, 0.36), C(0, 0, 0.58), C(0, 0, 0.76), C(0, 0, 0.82)], 0.50, 13, green * C(1.1, 1.0, 1.0))
+        crowns = [(C(0, 0, 0.82), 0.20)]
+    petal = M.vcol(0.45, 0.2, 30.0, 'petal')
+    for c, r in crowns:
+        m = 11
+        a = np.arange(m) / m * 6.283
+        D = np.stack([np.cos(a), np.sin(a), np.full(m, 0.9)], 1)
+        out.append(fronds('flower', np.tile(c, (m, 1)), D, (0, 0, 1), np.full(m, r * 1.7), np.full(m, r * 0.75), np.tile(C(0.75, 0.10, 0.22), (m, 1)) * (0.8 + 0.4 * rng.random((m, 1))), petal, droop=0.5, rise=0.1, seg=3))
+    return out
+
+
+def wreck(rng):
+    """The smugglers' ship, what the sand has left of it: keel, ribs, planks, a broken mast. 12 long, along X."""
+    out = []
+    w, dark = M.wood((0.30, 0.215, 0.145)), M.wood((0.17, 0.115, 0.075))
+    out.append(tube('keel', [C(-6.2, 0, 0.9), C(-5.2, 0, 0.1), C(0, 0, -0.1), C(5.0, 0, 0.1), C(6.0, 0, 1.6), C(6.3, 0, 2.6)], 0.24, dark, 8, taper=[0.8, 1, 1, 1, 0.8, 0.5]))
+    for i in range(10):
+        x = -4.6 + i * 1.02
+        b = 1.9 * math.sqrt(max(0.05, 1 - (x / 6.4) ** 2))
+        for s in (-1, 1):
+            h = (2.5 if s < 0 else 1.5) * (0.55 + 0.6 * rng.random())
+            pts = [C(x, 0, -0.05), C(x, s * b * 0.75, 0.25), C(x + 0.05, s * b * 1.12, 1.0), C(x + 0.1 * rng.normal(), s * b * (1.12 + 0.05 * rng.normal()), 1.0 + h * 0.6)]
+            out.append(tube('rib', pts, 0.125, dark, 6, taper=[1, 1, 0.9, 0.55]))
+    for j in range(6):
+        z = 0.35 + 0.33 * j
+        for s in (-1, 1):
+            if s > 0 and j > 2:
+                continue
+            x0 = -4.8 + rng.random() * 1.6
+            while x0 < 3.6:
+                ln = 1.8 + 2.0 * rng.random()
+                if rng.random() < 0.78:
+                    xs = np.linspace(x0, min(4.7, x0 + ln), 5)
+                    pts = [C(x, s * (1.9 * math.sqrt(max(0.05, 1 - (x / 6.4) ** 2)) * (0.80 + 0.32 * min(1, z / 1.1)) + 0.10), z + 0.02 * rng.normal()) for x in xs]
+                    o = tube('plank', pts, 0.13, w, 4, taper=[1] * 5)
+                    out.append(o)
+                x0 += ln + 0.1
+    out.append(tube('mast', [C(-1.0, 0.2, 0.2), C(-0.4, 1.4, 2.2), C(0.2, 2.7, 4.3)], 0.17, w, 8, taper=[1.2, 1, 0.65]))
+    out.append(tube('yard', [C(-1.6, 1.9, 2.5), C(-0.1, 2.1, 3.3), C(1.6, 2.2, 3.9)], 0.09, w, 6, taper=[0.6, 1, 0.6]))
+    return out
+
+
+def dune(rng):
+    """Sand heaped up by the wind."""
+    k = M.N('dune')
+    n, f = k.noise(3.0, 6, 0.5), k.noise(24, 5, 0.7)
+    k.to(k.mix(f, k.mix(n, (0.50, 0.33, 0.175), (0.62, 0.44, 0.25)), (0.40, 0.25, 0.125)), 'Base Color').to(0.95, 'Roughness').to(k.bump(f, 0.5, 0.02), 'Normal')
+    return boulder(9, 1.0, 0.5, k.m, res=0.045, sharp=0.05)

@@ -69,6 +69,10 @@ export abstract class Hazard {
   speedAt(_at: Vec2): number {
     return 1;
   }
+  /** Where the ground or the wind carries whoever stands here, in px/s. Natives know how to walk on it. */
+  driftAt(_at: Vec2, _native: boolean): Vec2 | null {
+    return null;
+  }
   /** The geyser closest to a point (bosses). */
   nearestVent(_to: Vec2): Vec2 | null {
     return null;

@@ -16,12 +16,13 @@ export class MortarWeapon extends Weapon<MortarWeaponStats> {
     private onBlast: BlastHandler,
     private onLaunch: LaunchHandler = () => {},
     private onStand: StandHandler = () => {},
+    private onCloud: (at: { x: number; y: number }) => void = () => {},
   ) {
     super(stats);
   }
 
   protected fire(origin: Phaser.Math.Vector2, _angle: number, aim: Phaser.Math.Vector2): void {
-    const { minRangePx, rangePx, flightMs, blastRadius, damage, look, lureMs } = this.stats;
+    const { minRangePx, rangePx, flightMs, blastRadius, damage, look, lureMs, cloud } = this.stats;
     const target = clampToRange(origin, aim, minRangePx, rangePx);
     const scene = this.scene;
     this.onLaunch(origin, target, flightMs);
@@ -52,6 +53,7 @@ export class MortarWeapon extends Weapon<MortarWeaponStats> {
           this.burst(target.x, target.y);
           this.onBlast(target.x, target.y, blastRadius, damage);
           this.clusterBlasts(target.x, target.y);
+          if (cloud) this.onCloud(target);
         };
         if (!lureMs) return burst();
         this.onStand(target, lureMs);

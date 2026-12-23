@@ -101,3 +101,19 @@ export function waveHits(p: Vec2, centre: Vec2, r: number, gaps: readonly number
   const a = Math.atan2(p.y - centre.y, p.x - centre.x);
   return !gaps.some((g) => Math.abs(Math.atan2(Math.sin(a - g), Math.cos(a - g))) < gap / 2);
 }
+
+export interface StormTimes {
+  warnMs: number;
+  blowMs: number;
+  fadeMs: number;
+}
+
+/** A sandstorm, `t` ms after it began to gather: how hard it blows, 0 to 1. */
+export function stormAt(t: number, c: StormTimes, warnMul = 1): { state: 'calm' | 'warning' | 'blowing' | 'over'; level: number } {
+  if (t < 0) return { state: 'calm', level: 0 };
+  const warn = c.warnMs * warnMul;
+  if (t < warn) return { state: 'warning', level: 0.15 * (t / warn) };
+  const into = t - warn;
+  if (into < c.blowMs) return { state: 'blowing', level: Math.min(1, 0.15 + into / c.fadeMs, (c.blowMs - into) / c.fadeMs) };
+  return { state: 'over', level: 0 };
+}

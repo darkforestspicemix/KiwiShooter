@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import type { PickupKind } from '../config/balance';
+import type { MortarLook, PickupKind } from '../config/balance';
 import { MARK_COLOR, type MarkKind, type PropKind } from '../view/types';
 import type { Biome } from '../config/chapters';
 import type { ObstacleType } from '../view/types';
 import { PX_PER_UNIT } from './coords';
 import { geo, outlined, toon } from './materials';
 import { model } from './assets';
+import { cloudTexture } from './atmosphere';
 import { glow, glowMap } from './glow';
 import { SHARED } from './pbr';
 import { dress } from './sculpted';
@@ -38,6 +39,8 @@ const OBSTACLE_COLORS: Record<Biome, { trunk: number; canopy: number; log: numbe
   volcano: { trunk: 0x2a2220, canopy: 0x3a302c, log: 0x1c1614 },
   geysers: { trunk: 0x8a7a62, canopy: 0xb8a88c, log: 0xb5a488 },
   fiord: { trunk: 0x3a2a1c, canopy: 0x24502c, log: 0x3c2a1c },
+  swamp: { trunk: 0x3e3420, canopy: 0x4a5c24, log: 0x3a3a1c },
+  desert: { trunk: 0x9c4e28, canopy: 0xb8683a, log: 0x7a5636 },
 };
 
 /** Trees, boulders, logs and snowdrifts, sized from the obstacle's sprite. */
@@ -125,16 +128,26 @@ const SHOT_COLORS: Record<string, number> = {
   wave: 0x46b8ff,
   echo: 0x8fe8ff,
   web: 0xe8f0fa,
+  dart: 0xa8f048,
+  whip: 0x9cdc50,
+  cactus: 0x7ad84a,
+  needle: 0xf4eaa8,
+  sandpuff: 0xf0c070,
+  spit: 0x9ce030,
+  venom: 0xd0f040,
+  mudclod: 0x7a5030,
 };
 
 /** The light a shot gives off (muzzle flash, trail). */
 export const shotColor = (texture: string): number => SHOT_COLORS[texture] ?? 0xffffff;
 
-const LONG = new Set(['seed', 'frost', 'quill', 'huhu']);
+const LONG = new Set(['seed', 'frost', 'quill', 'huhu', 'dart', 'needle']);
 
 /** A shot: a bright core in a streak of light. Enemy shots burn red, so they're easy to tell apart. */
 export function buildProjectile(texture: string, hostile = false): THREE.Object3D {
   if (texture === 'web') return webShot();
+  if (texture === 'spit' || texture === 'venom') return venomShot(texture);
+  if (texture === 'mudclod') return mudBall(true);
   const base = SHOT_COLORS[texture] ?? 0xffffff;
   const g = new THREE.Group();
   const long = LONG.has(texture);
@@ -162,11 +175,11 @@ export function buildProjectile(texture: string, hostile = false): THREE.Object3
 }
 
 /** The shots the robotic arm turns into energy; the living ones (boomerang, beetles) stay what they are. */
-const BOLTS = new Set(['seed', 'kauri', 'frost', 'paua', 'hail', 'leaf', 'glowbolt', 'fireball', 'mudball', 'wave', 'echo']);
+const BOLTS = new Set(['seed', 'kauri', 'frost', 'paua', 'hail', 'leaf', 'glowbolt', 'fireball', 'mudball', 'wave', 'echo', 'dart', 'whip', 'cactus', 'needle', 'sandpuff']);
 export const isBolt = (texture: string): boolean => BOLTS.has(texture);
 
-/** Not everything the arm fires is light: a ball of mud, dripping as it goes. */
-function mudBall(): THREE.Object3D {
+/** Not everything that flies is light: a ball of mud, dripping as it goes. */
+function mudBall(hostile = false): THREE.Object3D {
   const g = new THREE.Group();
   const mud = new THREE.MeshStandardMaterial({ color: 0x6e4322, roughness: 0.22, emissive: 0x3a1c08, emissiveIntensity: 0.7 });
   const blob = new THREE.Group();
@@ -177,9 +190,183 @@ function mudBall(): THREE.Object3D {
     blob.add(m);
   }
   blob.position.y = 1.1;
-  const halo = glow(0xffa050, 1.7, 0.35);
+  const halo = hostile ? glow(0xff4a20, 2.2, 0.6) : glow(0xffa050, 1.7, 0.35);
   halo.position.y = 1.1;
   g.add(blob, halo);
+  return g;
+}
+
+/** Dripping poison: green, with the red edge of everything that hurts the kiwi. */
+function venomShot(texture: string): THREE.Object3D {
+  const g = new THREE.Group();
+  const color = SHOT_COLORS[texture];
+  const wet = new THREE.MeshStandardMaterial({ color, roughness: 0.12, emissive: color, emissiveIntensity: 0.85 });
+  const big = texture === 'venom' ? 1.25 : 1;
+  for (const [x, y, z, r] of [[0, 0, 0, 0.27], [-0.34, 0.03, 0.05, 0.19], [-0.64, -0.03, -0.04, 0.13], [-0.88, 0, 0.03, 0.08]]) {
+    const m = mesh(sphere(1), wet, false);
+    m.position.set(x * big, 1 + y, z);
+    m.scale.setScalar(r * big);
+    g.add(m);
+  }
+  const halo = glow(0xff4a20, 2.1 * big, 0.6);
+  halo.position.y = 1;
+  g.add(halo);
+  return g;
+}
+
+/** A thorn with a tuft of feathers behind it, dipped in something green. */
+function dartShot(): THREE.Object3D {
+  const g = new THREE.Group();
+  const add = (m: THREE.Object3D, x: number) => (m.position.set(x, 1.1, 0), g.add(m));
+  add(mesh(geo('dartShaft', () => new THREE.CylinderGeometry(0.035, 0.05, 1.0, 8).rotateZ(-Math.PI / 2)), new THREE.MeshStandardMaterial({ color: 0x8a5a2c, roughness: 0.6 }), false), 0);
+  add(mesh(geo('dartTip', () => new THREE.ConeGeometry(0.10, 0.5, 8).rotateZ(-Math.PI / 2)), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xa8f048).multiplyScalar(2.2) }), false), 0.62);
+  const vane = new THREE.MeshStandardMaterial({ color: 0xf0642a, roughness: 0.7, side: THREE.DoubleSide, emissive: 0x7a2408, emissiveIntensity: 0.6 });
+  for (const r of [0, Math.PI / 3, -Math.PI / 3]) {
+    const v = mesh(geo('dartVane', () => new THREE.PlaneGeometry(0.42, 0.36)), vane, false);
+    v.rotation.x = r;
+    add(v, -0.46);
+  }
+  add(glow(0xa8f048, 1.5, 0.55), 0.55);
+  const trail = new THREE.Mesh(
+    geo('shotTrail', () => new THREE.PlaneGeometry(1, 1).translate(-0.5, 0, 0).rotateX(-Math.PI / 2)),
+    new THREE.MeshBasicMaterial({ map: trailTexture(), color: new THREE.Color(0xa8f048).multiplyScalar(1.4), transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  trail.scale.set(3, 1, 0.3);
+  add(trail, 0.2);
+  return g;
+}
+
+/** The crack of a whip: one long blade of flax sweeping past. */
+function whipShot(): THREE.Object3D {
+  const g = new THREE.Group();
+  const arc = (r: number, tube: number, span: number) => geo(`whipArc:${r}:${tube}`, () => new THREE.TorusGeometry(r, tube, 6, 26, span).rotateZ(-span / 2).rotateX(Math.PI / 2));
+  for (const [r, tube, span, gain, opacity] of [[1.0, 0.11, 2.1, 0.9, 0.8], [1.08, 0.05, 2.3, 3, 1], [0.86, 0.06, 1.6, 0.6, 0.5]]) {
+    const m = new THREE.Mesh(arc(r, tube, span), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x9cdc50).multiplyScalar(gain), transparent: true, opacity, depthWrite: false }));
+    m.position.set(-0.8, 1, 0);
+    m.scale.y = 1.7;
+    g.add(m);
+  }
+  const halo = glow(0x9cdc50, 2.2, 0.35);
+  halo.position.y = 1;
+  g.add(halo);
+  return g;
+}
+
+/** A small round cactus, tumbling. */
+function cactusShot(): THREE.Object3D {
+  const g = new THREE.Group();
+  const ball = new THREE.Group();
+  ball.add(mesh(geo('cactusBall', () => {
+    const s = new THREE.SphereGeometry(0.42, 30, 16);
+    const p = s.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const k = 1 + 0.10 * Math.cos(Math.atan2(p.getZ(i), p.getX(i)) * 10);
+      p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k);
+    }
+    s.computeVertexNormals();
+    return s;
+  }), new THREE.MeshStandardMaterial({ color: 0x3f8a34, roughness: 0.55, emissive: 0x2c7a18, emissiveIntensity: 0.55 })));
+  const spine = new THREE.MeshStandardMaterial({ color: 0xfff2c4, emissive: 0xf0dc90, emissiveIntensity: 0.5 });
+  for (let i = 0; i < 26; i++) {
+    const y = 1 - (2 * (i + 0.5)) / 26;
+    const a = i * 2.39996;
+    const d = new THREE.Vector3(Math.cos(a) * Math.sqrt(1 - y * y), y, Math.sin(a) * Math.sqrt(1 - y * y));
+    const m = mesh(geo('cactusSpine', () => new THREE.ConeGeometry(0.028, 0.3, 5)), spine, false);
+    m.position.copy(d).multiplyScalar(0.55);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+    ball.add(m);
+  }
+  const flower = mesh(sphere(0.13), new THREE.MeshStandardMaterial({ color: 0xff5a8a, emissive: 0xff3a70, emissiveIntensity: 0.6 }), false);
+  flower.position.y = 0.44;
+  ball.add(flower);
+  ball.rotation.z = 0.5;
+  const halo = glow(0x8ae050, 1.9, 0.4);
+  for (const m of [ball, halo]) m.position.y = 1.1;
+  g.add(halo, ball);
+  g.userData.spinner = ball;
+  return g;
+}
+
+/** A puff of flying sand. */
+function sandShot(): THREE.Object3D {
+  const g = new THREE.Group();
+  for (const [x, z, s, o, c] of [[0.1, 0, 1.5, 1, 0xf4cc88], [-0.5, 0.16, 1.3, 0.9, 0xdca868], [-1.0, -0.12, 1.0, 0.7, 0xc89050]]) {
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTexture(), color: c, transparent: true, opacity: o, depthWrite: false }));
+    m.position.set(x, 1, z);
+    m.scale.setScalar(s * 1.25);
+    g.add(m);
+  }
+  const halo = glow(0xf0b050, 1.3, 0.45);
+  halo.position.y = 1;
+  g.add(halo);
+  return g;
+}
+
+/** What a mortar throws instead of an egg. */
+export function buildLob(look: MortarLook): THREE.Object3D {
+  if (look === 'lantern') return buildProp('lantern');
+  const g = new THREE.Group();
+  if (look === 'pot') {
+    const clay = new THREE.MeshStandardMaterial({ color: 0xa8542c, roughness: 0.8 });
+    g.add(mesh(geo('potClay', () => new THREE.LatheGeometry([[0, 0], [0.26, 0], [0.42, 0.22], [0.44, 0.46], [0.34, 0.62], [0.42, 0.7], [0.34, 0.72], [0.28, 0.6], [0, 0.58]].map(([r, y]) => new THREE.Vector2(r, y)), 20)), clay));
+    const cap = new THREE.MeshStandardMaterial({ color: 0x9a3ad0, roughness: 0.35, emissive: 0x7a20c0, emissiveIntensity: 0.9 });
+    const stem = new THREE.MeshStandardMaterial({ color: 0xf0e4d0, roughness: 0.7 });
+    for (const [x, z, h, r] of [[0, 0, 0.95, 0.3], [0.2, 0.12, 0.74, 0.19], [-0.17, 0.12, 0.8, 0.21], [0.02, -0.2, 0.72, 0.17]]) {
+      const s = mesh(cyl(0.055, 0.5), stem, false);
+      s.position.set(x, h - 0.25, z);
+      const c = mesh(geo('potCap', () => new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2)), cap);
+      c.position.set(x, h - 0.03, z);
+      c.scale.set(r, r * 0.8, r);
+      g.add(s, c);
+    }
+    g.scale.setScalar(1.15);
+  } else {
+    const ball = new THREE.Mesh(geo('sandBall', () => new THREE.SphereGeometry(0.5, 24, 14)), whirlMaterial(2.2, 1));
+    g.add(ball);
+    const halo = glow(0xf0b050, 2.2, 0.4);
+    g.add(halo);
+  }
+  return g;
+}
+
+/** Bands of sand racing round and up. `lean`: how steeply they climb. */
+function whirlMaterial(lean: number, opacity: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime: SHARED.uTime, uL: { value: lean }, uO: { value: opacity } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec2 vUv; uniform float uTime, uL, uO;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float n(vec2 p, float w) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 a = vec2(mod(i.x, w), i.y), b = vec2(mod(i.x + 1.0, w), i.y);
+        return mix(mix(h(a), h(b), f.x), mix(h(a + vec2(0, 1)), h(b + vec2(0, 1)), f.x), f.y); }
+      void main() { float a = vUv.x + vUv.y * uL * 0.16 + uTime * 1.3; float y = vUv.y * 5.0 - uTime * 1.1;
+        float v = n(vec2(a * 8.0, y), 8.0) * 0.6 + n(vec2(a * 20.0, y * 2.3), 20.0) * 0.4;
+        vec3 c = mix(vec3(0.30, 0.16, 0.06), vec3(0.98, 0.70, 0.36), smoothstep(0.25, 0.75, v));
+        gl_FragColor = vec4(c, uO * smoothstep(0.30, 0.58, v) * smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.72, vUv.y)); }`,
+  });
+}
+
+/** A whirlwind standing on the ground: three funnels, one in another. */
+function whirlwind(): THREE.Object3D {
+  const g = new THREE.Group();
+  [[1, 0.8, 2.0], [0.74, 0.9, 3.0], [1.45, 0.42, 1.2]].forEach(([wide, opacity, lean], i) => {
+    const m = new THREE.Mesh(geo('funnel', () => new THREE.LatheGeometry([[0.22, 0], [0.34, 0.5], [0.58, 1.3], [0.92, 2.3], [1.4, 3.3], [1.95, 4.1]].map(([r, y]) => new THREE.Vector2(r, y)), 32)), whirlMaterial(lean, opacity));
+    m.scale.set(wide, 1 - 0.08 * i, wide);
+    m.renderOrder = 4 + i;
+    g.add(m);
+  });
+  const disc = new THREE.Mesh(
+    geo('whirlDisc', () => new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)),
+    new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { uTime: SHARED.uTime },
+      vertexShader: 'varying vec2 vQ; void main() { vQ = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec2 vQ; uniform float uTime; void main() { float r = length(vQ); float a = atan(vQ.y, vQ.x);
+        float s = sin(a * 4.0 + log(max(r, 0.03)) * 8.0 + uTime * 7.0) * 0.5 + 0.5;
+        gl_FragColor = vec4(mix(vec3(0.34, 0.19, 0.08), vec3(1.0, 0.74, 0.42), s), smoothstep(1.0, 0.55, r) * smoothstep(0.02, 0.2, r) * (0.18 + 0.55 * s * s)); }`,
+    }),
+  );
+  disc.scale.setScalar(8);
+  disc.position.y = 0.07;
+  g.add(disc);
   return g;
 }
 
@@ -297,10 +484,14 @@ export function buildBolt(texture: string): THREE.Object3D {
   if (texture === 'mudball') return mudBall();
   if (texture === 'wave') return waveShot();
   if (texture === 'echo') return echoShot();
+  if (texture === 'dart') return dartShot();
+  if (texture === 'whip') return whipShot();
+  if (texture === 'cactus') return cactusShot();
+  if (texture === 'sandpuff') return sandShot();
   const c = new THREE.Color(shotColor(texture));
   const hsl = c.getHSL({ h: 0, s: 0, l: 0 });
   c.setHSL(hsl.h, Math.max(0.85, hsl.s), Math.min(0.58, hsl.l)); // pure light: stronger than the seed it stands for
-  const size = texture === 'kauri' ? 0.72 : texture === 'hail' ? 0.8 : texture === 'fireball' ? 1.15 : 1;
+  const size = texture === 'kauri' ? 0.72 : texture === 'hail' ? 0.8 : texture === 'needle' ? 0.45 : texture === 'fireball' ? 1.15 : 1;
   const g = new THREE.Group();
   const add = (m: THREE.Object3D) => (m.position.setY(1.1), g.add(m), m);
   const light = (color: THREE.Color, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -401,6 +592,7 @@ const PROP: Record<PropKind, { size: number; color: number; glow: number }> = {
   burrow: { size: 1.45, color: 0x3c5226, glow: 0 },
   lantern: { size: 1.2, color: 0x7dffa0, glow: 0 },
   web: { size: 5.2, color: 0xffffff, glow: 0 },
+  vortex: { size: 1, color: 0xf0b050, glow: 0 },
 };
 
 /** Something a goal is about. Turned by its parent, so `userData.item` can sway on its own. */
@@ -420,6 +612,8 @@ export function buildProp(kind: PropKind): THREE.Object3D {
     pool.scale.set(15, 1, 15);
     pool.position.y = 0.08;
     g.add(halo, pool);
+  } else if (kind === 'vortex') {
+    item.add(whirlwind());
   } else if (kind === 'web') {
     const under = webDisc(size, 0.9);
     under.position.y = 0.12;

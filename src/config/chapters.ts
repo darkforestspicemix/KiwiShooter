@@ -1,7 +1,7 @@
 import { gentleMix } from '../systems/crawlers';
-import { AUTUMN_MIX, BUSH_MIX, CAVES_MIX, COAST_MIX, FIORD_MIX, GEYSER_MIX, VOLCANO_MIX, WAVES, WEAPONS, WINTER_MIX, type BulletWeaponStats, type EnemyKind, type EnemyMixEntry, type MortarWeaponStats } from './balance';
+import { AUTUMN_MIX, BUSH_MIX, CAVES_MIX, COAST_MIX, DESERT_MIX, FIORD_MIX, GEYSER_MIX, SWAMP_MIX, VOLCANO_MIX, WAVES, WEAPONS, WINTER_MIX, type BulletWeaponStats, type EnemyKind, type EnemyMixEntry, type MortarWeaponStats } from './balance';
 
-export type Biome = 'bush' | 'winter' | 'coast' | 'autumn' | 'caves' | 'volcano' | 'geysers' | 'fiord';
+export type Biome = 'bush' | 'winter' | 'coast' | 'autumn' | 'caves' | 'volcano' | 'geysers' | 'fiord' | 'swamp' | 'desert';
 
 /** One map: five waves ending in a boss. Data only; the game scene reads it. */
 export interface ChapterDef {
@@ -30,16 +30,17 @@ export interface ChapterDef {
 
 /**
  * The worlds. A run goes through one of each stage, and the player picks the way at the portals:
- *   Native Bush → Winter Alps   → The Coast, the Volcano or the Stormy Fiord
+ *   Native Bush → Winter Alps   → The Coast, the Volcano, the Stormy Fiord or the Desert
  *               → Autumn Forest → Glow-worm Caves, the Volcano or the Stormy Fiord
- *               → Geyser Fields → The Coast, Glow-worm Caves or the Volcano
+ *               → Geyser Fields → The Coast, Glow-worm Caves, the Volcano or the Desert
+ *               → The Swamp     → The Coast, Glow-worm Caves, the Stormy Fiord or the Desert
  */
 export const CHAPTERS: ChapterDef[] = [
   {
     id: 'bush',
     name: 'Native Bush',
     stage: 0,
-    next: [1, 3, 6],
+    next: [1, 3, 6, 8],
     subtitle: 'Waves 1–5',
     mapSeed: 2026,
     mainWeapon: WEAPONS.fernFlinger,
@@ -54,7 +55,7 @@ export const CHAPTERS: ChapterDef[] = [
     id: 'winter',
     name: 'Winter Alps',
     stage: 1,
-    next: [2, 5, 7],
+    next: [2, 5, 7, 9],
     subtitle: 'Waves 6–10 · ice, snowdrifts and stoats',
     mapSeed: 7331,
     mainWeapon: WEAPONS.frostFlinger,
@@ -130,7 +131,7 @@ export const CHAPTERS: ChapterDef[] = [
     id: 'geysers',
     name: 'Geyser Fields',
     stage: 1,
-    next: [2, 4, 5],
+    next: [2, 4, 5, 9],
     subtitle: 'Waves 6–10 · bubbling mud and geysers like clockwork',
     mapSeed: 5177,
     mainWeapon: WEAPONS.mudPopper,
@@ -155,6 +156,38 @@ export const CHAPTERS: ChapterDef[] = [
     mix: FIORD_MIX,
     bossHint: 'Furious Wallaby! Slip through the gaps in its waves, then hit it while it is out of breath.',
     mainWeaponHint: 'A wave that rolls over several at once and pushes them back',
+  },
+  {
+    id: 'swamp',
+    name: 'The Swamp',
+    stage: 1,
+    next: [2, 4, 7, 9],
+    subtitle: 'Waves 6–10 · deep bog, and everything that lives in it',
+    mapSeed: 1913,
+    mainWeapon: WEAPONS.blowgun,
+    kit: { second: WEAPONS.flaxWhip, heavy: WEAPONS.mushroomPot, hint: 'The Whip clears the space around you and swats shots away. The Pot leaves a cloud of spores behind' },
+    boss: 'croc',
+    biome: 'swamp',
+    portalColor: 0x3f9a4a,
+    mix: SWAMP_MIX,
+    bossHint: 'Old Crocodile! Get out of the red circles. Let it bite into a tree, then hit it while it is stuck.',
+    mainWeaponHint: 'Poison darts: three in the same predator hurt the most',
+  },
+  {
+    id: 'desert',
+    name: 'The Desert',
+    stage: 2,
+    next: [],
+    subtitle: 'Waves 11–15 · quicksand, storms, and things that rattle',
+    mapSeed: 2718,
+    mainWeapon: WEAPONS.cactusGun,
+    kit: { second: WEAPONS.sandBlast, heavy: WEAPONS.sandVortex, hint: 'The Sand Blaster slows everyone and digs up vipers. The Vortex drags them all together, then bursts' },
+    boss: 'cobra',
+    biome: 'desert',
+    portalColor: 0xe8b45a,
+    mix: DESERT_MIX,
+    bossHint: 'King Cobra! Keep off the red circles. After its last strike its nose is in the sand: now!',
+    mainWeaponHint: 'Cactus balls burst into needles',
   },
 ];
 

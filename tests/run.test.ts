@@ -8,7 +8,7 @@ import { createRng } from '../src/systems/rng';
 
 describe('chapters', () => {
   it('start every 5 waves, by how far into the run they come', () => {
-    expect(CHAPTERS.map((_, c) => chapterFirstWave(c))).toEqual([1, 6, 11, 6, 11, 11, 6, 11]);
+    expect(CHAPTERS.map((_, c) => chapterFirstWave(c))).toEqual([1, 6, 11, 6, 11, 11, 6, 11, 6, 11]);
   });
   it('offer a choice of ways on from every map but the last, always one stage further', () => {
     expect(STAGES).toBe(3);

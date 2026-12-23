@@ -325,6 +325,28 @@ def scenery(name):
         one(T.tree(r, h=4.7, r=0.42, crown=2.3, n=150, res=0.06, mossy=1.0, weep=True, pal=(C(0.020, 0.048, 0.022), C(0.048, 0.100, 0.036), C(0.105, 0.175, 0.055)) if name == 'rimu1' else (C(0.026, 0.050, 0.014), C(0.066, 0.108, 0.026), C(0.140, 0.180, 0.045))), size=512, budget=2600)
     elif name == 'fiordrock':
         one(T.fiordrock(33), size=512, budget=1300)
+    elif name in ('swamptree1', 'swamptree2'):
+        one(T.swamptree(r, n=130, pal=None if name == 'swamptree1' else (C(0.020, 0.040, 0.018), C(0.052, 0.088, 0.034), C(0.115, 0.160, 0.060))), size=512, budget=2900)
+    elif name == 'bigswamp':
+        one(T.swamptree(r, h=7.2, r=0.5, crown=3.4, n=130, res=0.09), size=512, budget=2200)
+    elif name == 'swamplog':
+        one(T.log(12, 3.6, 0.45, M.bark(1.2, (0.050, 0.036, 0.026))), size=512, budget=1500)
+    elif name == 'cattail':
+        one(T.cattail(r), size=256, budget=700)
+    elif name in ('redrock1', 'redrock2'):
+        one(T.redrock(80 + 5 * int(name[-1]), 1.0 if name == 'redrock1' else 1.25), size=512, budget=1500)
+    elif name == 'hoodoo':
+        one(T.hoodoo(r), size=512, budget=1700)
+    elif name == 'arch':
+        one(T.arch(r), size=512, budget=2000)
+    elif name in ('cactus1', 'cactus2'):
+        one(T.cactus(r, int(name[-1])), size=512, budget=1900)
+    elif name == 'timber':
+        one(T.log(21, 3.6, 0.45, M.wood((0.33, 0.225, 0.145))), size=512, budget=1500)
+    elif name == 'wreck':
+        one(T.wreck(r), size=1024, budget=6000)
+    elif name == 'dune':
+        one(T.dune(r), size=256, budget=500)
     elif name == 'cliff':
         one(T.cliff(r), size=1024, budget=3600)
 

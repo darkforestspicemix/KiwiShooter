@@ -55,18 +55,22 @@ The best score is kept separately for each. All the numbers are in `src/config/d
 | 2 | Kauri Scatter | Short-range fan of 6 seeds with knockback. Clears space when swarmed. |
 | 3 | Moa Egg Mortar | Lobbed over obstacles to the crosshair; area damage. Best on packs. |
 
-Some maps swap slots 2 and 3 as well (your upgrades carry over). So far, in the **Glow-worm Caves**:
+Some maps swap slots 2 and 3 as well (your upgrades carry over). So far:
 
-| Key | Weapon | Role |
-|---|---|---|
-| 2 | Echo Blaster | Three rings of sound that go through everyone and bounce off stone. Shakes spiders off the ceiling, dizzy. |
-| 3 | Glow-worm Lantern | Stands where it lands and lures everyone near for 2 s, then bursts. |
+| Map | Key | Weapon | Role |
+|---|---|---|---|
+| Caves | 2 | Echo Blaster | Three rings of sound that go through everyone and bounce off stone. Shakes spiders off the ceiling, dizzy. |
+| Caves | 3 | Glow-worm Lantern | Stands where it lands and lures everyone near for 2 s, then bursts. |
+| Swamp | 2 | Flax Whip | A very short, wide swing that throws everyone back and **swats enemy shots out of the air**. |
+| Swamp | 3 | Mushroom Pot | Bursts, and leaves a cloud of spores for 4 s that hurts and slows whoever stands in it. |
+| Desert | 2 | Sand Blaster | A short, wide gust: pushes back, slows, and **blows vipers out of the sand**. |
+| Desert | 3 | Sand Vortex | Drags everyone near to its middle for 2 s, then bursts. |
 
 Each weapon keeps its own cooldown, so switching never resets it.
 
 ## Predators
 
-Don't like spiders? **Spiders: off** in the menu (**B**) sends rats, possums and dogs in their place.
+Don't like spiders? **Spiders: off** in the menu (**B**) sends rats, possums and dogs in their place (scorpions count as spiders).
 
 | Predator | From wave | Behaviour | How to beat it |
 |---|---|---|---|
@@ -79,6 +83,12 @@ Don't like spiders? **Spiders: off** in the menu (**B**) sends rats, possums and
 | Skitter | 11 (caves) | A jumping spider. Hops in big packs, but waits at the edge of the mushrooms' light until it dares to rush in | Fight in the light; Echo through the crowd |
 | Ambush Spider | 12 (caves) | Creeps along the ceiling (you see its shadow) and drops onto the red circle; spits webs that slow you; climbs up again | Step out of the circle; Echo or Kiwi Call shakes it down dizzy. A dodge tears the web |
 | Centipede | 13 (caves) | Seven pieces. Runs rings round you, then lunges (**!**). Shot in the middle, it becomes two; the shorter, the faster | Work from the tail to the head, or lure it to a Lantern |
+| Leech | 6 (swamp) | Climbs out of the bog in packs, hangs on to you, sips health and slows you down | One dodge shakes them all off; the Whip sweeps up the rest |
+| Monitor Lizard | 7 (swamp) | Waddles up and sweeps its tail all round (red circle), which knocks you flying. Hard to push | Step out of the circle; darts keep working while you back away |
+| Basilisk | 8 (swamp) | Runs past, over the bog too, then stops and spits a fan (**!**) | Swat the spit with the Whip; hit it while it catches its breath |
+| Rattlesnake | 11 (desert) | Coils, rattles (**!**), and strikes in a straight line, very fast | Step off the line, then hit it while it lies stretched out |
+| Sand Viper | 12 (desert) | Follows you under the sand as a moving bump, and bursts out on the red circle | Keep moving; the Sand Blaster or a Kiwi Call blows it out, belly up |
+| Scorpion | 13 (desert) | Its claws stop most of what hits it from the front; stings the red circle | Go round it, or hit it while its sting is stuck in the ground |
 | **Wild Boar** (boss) | 5 | Charges, stomps (red circle), squeals for rats. Enraged below 40% health | Step out of the circle or dodge through it; make it charge into a tree to stun it and deal 1.5× damage |
 
 | **Stoat Warlord** (boss) | 10 | Burrows under the snow (a bump tunnels toward you, a red ring shows where it bursts out), triple lunge, calls stoat packs. Enraged below 40% | Step out of the ring, then hit it while it's dazed after bursting out (1.5× damage). A Kiwi Call digs it out |
@@ -94,6 +104,10 @@ Don't like spiders? **Spiders: off** in the menu (**B**) sends rats, possums and
 | **The Ferret** (boss) | 10 | Dives into a geyser; a few near you start to bubble and it shoots out of one of them (red circle where it lands). Quick zigzag dashes, and a "Dook dook!" that calls rats. Enraged below 40% | Keep off the bubbling geysers, then hit it when it lands on its nose (1.5× damage) |
 
 | **The Furious Wallaby** (boss) | 15 | Bounds after you (red circles), stamps rings of water that spread with gaps in them, brings down lightning. Enraged below 40% | Stand in a gap or dodge through the ring; hit it while it catches its breath (1.5× damage). A lightning strike weakens it too |
+
+| **Old Crocodile** (boss) | 10 | Sinks into the mud, comes for you as a wake and breaches on the red circle; sweeps its tail and throws mud; snaps two or three times in a row; calls leeches. Enraged below 40% | Put a tree between you and its jaws: they get stuck in it, and it takes extra damage. The same after a breach |
+
+| **King Cobra** (boss) | 15 | Rears up and spits fans of venom; strikes three or four times in a row at the red circles; rings around you, spitting; calls vipers. Enraged below 40% | Count the strikes: after the last one its nose is in the sand, and it takes extra damage |
 
 Enemies that attack show **!** first, so every hit can be avoided.
 
@@ -121,12 +135,14 @@ A run is three maps long, one from each stage:
 | 2 | 6–10 | **Winter Alps**: snow, **ice** (you slide), **snowdrifts** (cover that breaks when shot), falling snow | **Frost Flinger** (shots slow enemies 40% for 1.2 s) | **Stoat Warlord** |
 | 2 | 6–10 | **Autumn Forest**: some predators **hide in the leaf piles** and jump out when you come near; shoot the pile first and they are the ones caught by surprise | **Leaf Blades** (two at once, each cutting through an enemy) | **The Stag** |
 | 2 | 6–10 | **Geyser Fields**: ten **geysers** erupt like clockwork, every 8 s (they bubble first), and throw whoever is on them into the air, you included; hot pools and mud slow everyone down | **Mud Popper** (balls that burst and splash) | **The Ferret** |
+| 2 | 6–10 | **The Swamp**: **deep bog** slows you down, but nothing that lives there | **Blowgun** (poison: up to three darts add up in one predator) | **Old Crocodile** |
 | 3 | 11–15 | **The Coast**: sand, boulders, driftwood, rock pools; every 40 s **the tide** floods the bottom third of the map for 12 s (4 s warning) and everyone in the water moves at 55% | **Pāua Disc** (ricochets off rocks and logs twice) | **Giant Hedgehog** |
 | 3 | 11–15 | **Glow-worm Caves**: you see only what is near the kiwi, the lantern mushrooms or your **shots, which light the way**; **stones fall** where a circle appears | **Glow-worm Beam** (sparks jump to two enemies nearby) | **White Possum** |
 | 3 | 11–15 | **The Volcano**: **cracks** in the ground glow, fill with lava, then cool; **rocks** fall from the sky. Both hurt predators too | **Ember Blaster** (sets enemies on fire) | **The Goat** |
 | 3 | 11–15 | **Stormy Fiord**: **lightning** strikes where a circle appears, and in a **puddle** it reaches the whole puddle, 1.5× as hard. It hurts and dazes predators too | **Surge Cannon** (a wave that rolls through several enemies and pushes them back) | **The Furious Wallaby** |
+| 3 | 11–15 | **The Desert**: **quicksand** drags everyone to its middle; now and then a **sandstorm** pushes everyone sideways and hides what is far off | **Cactus Gun** (balls that burst into needles) | **King Cobra** |
 
-Two ways on are drawn from those a map leads to, ones you haven't seen first: the Bush leads to the Alps, the Autumn Forest or the Geyser Fields; the Alps to the Coast, the Volcano or the Fiord; the Autumn Forest to the Caves, the Volcano or the Fiord; the Geyser Fields to the Coast, the Caves or the Volcano. `?play&chapter=1` to `8` starts on a map (Bush, Alps, Coast, Autumn Forest, Caves, Volcano, Geyser Fields, Fiord).
+Two ways on are drawn from those a map leads to, ones you haven't seen first: the Bush leads to the Alps, the Autumn Forest, the Geyser Fields or the Swamp; the Alps to the Coast, the Volcano, the Fiord or the Desert; the Autumn Forest to the Caves, the Volcano or the Fiord; the Geyser Fields to the Coast, the Caves, the Volcano or the Desert; the Swamp to the Coast, the Caves, the Fiord or the Desert. `?play&chapter=1` to `10` starts on a map (Bush, Alps, Coast, Autumn Forest, Caves, Volcano, Geyser Fields, Fiord, Swamp, Desert).
 
 ## Collectibles
 
@@ -186,6 +202,7 @@ Best with headphones: every sound comes from where it happens, so a growl on the
 | Autumn Forest, Glow-worm Caves, Volcano, and a choice of two portals | ✅ |
 | Geyser Fields and Stormy Fiord | ✅ |
 | Every map its own predators and weapons: the Caves (skitters, spiders, centipedes, Echo Blaster, Glow-worm Lantern) | ✅ |
+| Two new maps: the Swamp (leeches, monitor lizards, basilisks, the Old Crocodile) and the Desert (rattlesnakes, vipers, scorpions, the King Cobra), each with three weapons of its own | ✅ |
 
 What's next, and the decisions behind it: [docs/ROADMAP.md](docs/ROADMAP.md).
 

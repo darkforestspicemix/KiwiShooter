@@ -19,8 +19,10 @@ Decisions agreed for the next phase.
 | 11–15 | Volcano ✅ | Lava cracks, falling rocks | The Goat (rams, leaps, brings down rocks) |
 | 6–10 | Geyser Fields ✅ | Geysers throw everyone into the air; slow pools | The Ferret (dives into one geyser, shoots out of another) |
 | 11–15 | Stormy Fiord ✅ | Lightning, worse in puddles | The Furious Wallaby (bounds, rings of water, lightning) |
+| 6–10 | Swamp ✅ | Deep bog slows only the kiwi | Old Crocodile (dives, breaches, gets its jaws stuck in trees) |
+| 11–15 | Desert ✅ | Quicksand, sandstorms | King Cobra (venom fans, strike combos) |
 
-Ideas for more: misty swamps, wreck island, a town at night, an abandoned farm, meadows under the aurora.
+Ideas for more: wreck island, a town at night, an abandoned farm, meadows under the aurora.
 
 ## Collectibles
 - At most 2 on the map; one every 25–35 s; they vanish after 15 s (blinking for the last 3 s).
@@ -34,7 +36,7 @@ Ideas for more: misty swamps, wreck island, a town at night, an abandoned farm, 
 - **Main-weapon upgrades apply to slot 1, whichever weapon is in it**, so they carry over when slot 1 changes.
 
 ## New main weapon per map (replaces slot 1)
-Fern Flinger (bush) → Frost Flinger (winter, slows) → Pāua Disc (coast, ricochets); Leaf Blades (autumn, pairs that pierce), Glow-worm Beam (caves, sparks jump on), Ember Blaster (volcano, burns), Mud Popper (geysers, splashes), Surge Cannon (fiord, rolls through and pushes back).
+Fern Flinger (bush) → Frost Flinger (winter, slows) → Pāua Disc (coast, ricochets); Leaf Blades (autumn, pairs that pierce), Glow-worm Beam (caves, sparks jump on), Ember Blaster (volcano, burns), Mud Popper (geysers, splashes), Surge Cannon (fiord, rolls through and pushes back), Blowgun (swamp, poison adds up), Cactus Gun (desert, bursts into needles).
 
 ## Order
 1. M9 Collectibles ✅
@@ -45,7 +47,8 @@ Fern Flinger (bush) → Frost Flinger (winter, slows) → Pāua Disc (coast, ric
 6. Goals in the waves and game modes: Night Foraging, Most Wanted, Nest Guard, Boss Marathon ✅. Ideas not built yet: trap line, bird rescue, chick escort, last until dawn
 7. Autumn Forest, Glow-worm Caves, Volcano and the choice of portals ✅
 8. Geyser Fields and Stormy Fiord ✅
-9. More maps, one or two at a time
+9. Swamp and Desert ✅
+10. More maps, one or two at a time
 
 ## Graphics: 2D/3D view, character gallery, 3D maps (agreed)
 
@@ -76,7 +79,7 @@ At most two or three new behaviours per map; slots 2 and 3 change along with slo
 | Order | Maps | New predators | New weapons (2 / 3) |
 |---|---|---|---|
 | 1 ✅ | Glow-worm Caves | Skitters (light-shy packs), Ambush Spider (ceiling, webs), Centipede (splits in two) | Echo Blaster / Glow-worm Lantern |
-| 2 | Swamp and Desert (new maps) | Monitor lizard, basilisk, leeches, Old Crocodile (boss) / rattlesnake, sand viper, scorpion, King Cobra (boss) | Blowgun, flax whip, mushroom pot / cactus gun, sand blast, sand vortex |
+| 2 ✅ | Swamp and Desert (new maps) | Monitor lizard, basilisk, leeches, Old Crocodile (boss) / rattlesnake, sand viper, scorpion, King Cobra (boss) | Blowgun, flax whip, mushroom pot / cactus gun, sand blast, sand vortex |
 | 3 | Volcano, Geyser Fields, Stormy Fiord | Salamander, bombardier beetle / mud toad / electric eel, otter | Flamethrower, lava ball / steam jet, pocket geyser / sparker, storm buoy |
 | 4 | Alps, Coast, Autumn Forest | Snow hare, tahr / crab, octopus, jellyfish / wasps, weasel | Snow blower, rolling snowball / pincers, pufferfish mine / leaf whirl, beehive |
 

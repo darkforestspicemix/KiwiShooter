@@ -24,6 +24,8 @@ export class Kiwi extends Phaser.Physics.Arcade.Sprite {
   lift = 0;
   /** Caught in a web: walks at this share of its speed until then. */
   private web = { mul: 1, until: 0 };
+  /** Pushed: this fast, dying away until then. */
+  private push = { x: 0, y: 0, from: 0, until: 0 };
   /** Set by the touch controls: where to walk, length 0 to 1. The keys win if any is pressed. */
   stick: Vec2 = { x: 0, y: 0 };
 
@@ -88,6 +90,23 @@ export class Kiwi extends Phaser.Physics.Arcade.Sprite {
 
     // Blink while invulnerable after a hit.
     this.setAlpha(now < this.invulnerableUntil && Math.floor(now / 60) % 2 === 0 ? 0.4 : 1);
+  }
+
+  /** Knocked aside, about `px` far. */
+  shove(angle: number, px: number, now: number): void {
+    const ms = 260;
+    const v = (px * 2000) / ms; // it dies away evenly, so half of it on average
+    this.push = { x: Math.cos(angle) * v, y: Math.sin(angle) * v, from: now, until: now + ms };
+  }
+
+  /** On top of its own walking: the wind, the ground, or a knock. Call after updateControl. */
+  carry(drift: Vec2 | null, now: number): void {
+    if (this.flight) return;
+    const left = Math.max(0, (this.push.until - now) / Math.max(1, this.push.until - this.push.from));
+    const x = (drift?.x ?? 0) + this.push.x * left;
+    const y = (drift?.y ?? 0) + this.push.y * left;
+    const v = (this.body as Phaser.Physics.Arcade.Body).velocity;
+    if (x || y) this.setVelocity(v.x + x, v.y + y);
   }
 
   /** Up and over everything, down at `to`. Nothing can hurt it on the way. */

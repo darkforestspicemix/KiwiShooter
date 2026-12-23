@@ -16,10 +16,14 @@ export class GalleryScene extends Phaser.Scene {
   private viewer: ModelViewer | null = null;
   private index = 0;
   private met = new Set<string>();
-  private rows: { name: Phaser.GameObjects.Text; mark: Phaser.GameObjects.Rectangle }[] = [];
+  private rows: { name: Phaser.GameObjects.Text; mark: Phaser.GameObjects.Rectangle; zone: Phaser.GameObjects.Zone }[] = [];
   private sprite!: Phaser.GameObjects.Image;
   private title!: Phaser.GameObjects.Text;
   private textW = 0;
+  /** The row at the top of the list. */
+  private first = 0;
+  private scroll: (first: number) => void = () => {};
+  private reveal: (i: number) => void = () => {};
   private role!: Phaser.GameObjects.Text;
   private about!: Phaser.GameObjects.Text;
   private gauges!: Phaser.GameObjects.Graphics;
@@ -57,17 +61,48 @@ export class GalleryScene extends Phaser.Scene {
     const cols = touch ? 2 : 1;
     const colW = listW / cols;
     const footH = touch ? 66 : 42;
-    const rowH = Math.min(46 * (touch ? 1.6 : 1), (height - top - footH - 48) / Math.ceil(GALLERY.length / cols));
+    // As many rows as fit at a size worth reading; the rest is a scroll away.
+    const room = height - top - footH - 48;
+    const all = Math.ceil(GALLERY.length / cols);
+    const show = Math.min(all, Math.floor(room / (touch ? 58 : 31)));
+    const rowH = Math.min(46 * (touch ? 1.6 : 1), room / show);
     GALLERY.forEach((g, i) => {
-      const x = m + Math.floor(i / Math.ceil(GALLERY.length / cols)) * colW;
-      const y = top + (i % Math.ceil(GALLERY.length / cols)) * rowH;
+      const x = m + (i % cols) * colW;
+      const y = 0;
       const known = this.met.has(g.id);
       const mark = this.add.rectangle(x, y, colW - (touch ? 6 : 0), rowH - 5, 0xe0b36a, 0.16).setOrigin(0, 0).setStrokeStyle(1, 0xe0b36a, 0.8);
       const name = heading(this, x + 14, y + rowH / 2 - 2, known ? t(g.name).toUpperCase() : '? ? ?', Math.round(Math.min(25, rowH * 0.55)), known ? ROLE_COLOR[g.role] : '#5f6d66').setOrigin(0, 0.5);
       name.setScale(Math.min(1, (colW - 34) / name.width));
-      this.add.zone(x, y, colW, rowH - 5).setOrigin(0, 0).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.select(i));
-      this.rows.push({ name, mark });
+      const zone = this.add.zone(x, y, colW, rowH - 5).setOrigin(0, 0).setInteractive({ useHandCursor: true });
+      // On a touch screen a finger may be starting to scroll: only a tap that stayed put picks a name.
+      zone.on(touch ? 'pointerup' : 'pointerdown', (p: Phaser.Input.Pointer) => (!touch || Math.abs(p.y - p.downY) < 14) && this.select(i));
+      this.rows.push({ name, mark, zone });
     });
+    const bar = this.add.rectangle(m + listW + 4, top, 3, room, 0xe0b36a, 0.18).setOrigin(0, 0).setVisible(show < all);
+    const thumb = this.add.rectangle(bar.x, top, 3, (room * show) / all, 0xe0b36a, 0.8).setOrigin(0, 0).setVisible(show < all);
+    this.first = 0;
+    this.scroll = (first) => {
+      this.first = Phaser.Math.Clamp(Math.round(first), 0, all - show);
+      this.rows.forEach(({ name, mark, zone }, i) => {
+        const row = Math.floor(i / cols) - this.first;
+        const on = row >= 0 && row < show;
+        const y = top + row * rowH;
+        mark.setY(y).setVisible(on && i === this.index);
+        name.setY(y + rowH / 2 - 2).setVisible(on);
+        zone.setY(y);
+        if (zone.input) zone.input.enabled = on;
+      });
+      thumb.setY(top + (room * this.first) / all);
+    };
+    this.reveal = (i) => {
+      const row = Math.floor(i / cols);
+      this.scroll(row < this.first ? row : row >= this.first + show ? row - show + 1 : this.first);
+    };
+    const overList = (p: Phaser.Input.Pointer) => p.x < m + listW + 14;
+    this.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => overList(p) && this.scroll(this.first + Math.sign(dy) * 2));
+    let from = 0;
+    this.input.on('pointerdown', () => (from = this.first));
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => touch && p.isDown && p.downX < m + listW + 14 && this.scroll(from + (p.downY - p.y) / rowH));
 
     // The stage in the middle, the text on the right.
     const textW = Math.round(Phaser.Math.Clamp(width * 0.27, 270, 420));
@@ -138,10 +173,8 @@ export class GalleryScene extends Phaser.Scene {
     this.index = i;
     const g = GALLERY[i];
     const known = this.met.has(g.id);
-    this.rows.forEach((r, j) => {
-      r.mark.setVisible(j === i);
-      r.name.setAlpha(j === i ? 1 : 0.8);
-    });
+    this.rows.forEach((r, j) => r.name.setAlpha(j === i ? 1 : 0.8));
+    this.reveal(i);
     this.sprite.setTexture(g.sprite);
     this.sprite.setScale(Math.min(60 / this.sprite.width, 60 / this.sprite.height, 1.6));
     if (known) this.sprite.clearTint();

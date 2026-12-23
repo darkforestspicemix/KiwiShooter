@@ -45,7 +45,11 @@ def character(kind, loc=(0, 0, 0), rz=0.0, s=1.0, rot=None, piece=0):
         b = rig.pose.bones[('seg', 'tail')[piece - 2]]
         b.matrix = Matrix.Translation((0, 0, 6.0 * (piece - 1))) @ b.matrix
         bpy.context.view_layer.update()
+    if rot and 'curve' in rot:
+        curl(rig, *rot['curve'])
     for name, e in (rot or {}).items():
+        if name == 'curve':
+            continue
         b = rig.pose.bones[name]
         m = b.matrix.copy()
         at = Matrix.Translation(m.translation)
@@ -53,6 +57,28 @@ def character(kind, loc=(0, 0, 0), rz=0.0, s=1.0, rot=None, piece=0):
         bpy.context.view_layer.update()
     place([rig], loc, rz, s)
     return [o for o in new if o.type == 'MESH' and not o.hide_render]
+
+
+def curl(rig, seg, lead, yaws, pitches):
+    """Lays a snake along a curve, head first: at each joint, how far the body behind it turns (yaw) and how steeply it climbs (pitch, degrees)."""
+    n = sum(b.name[0] == 's' and b.name[1:].isdigit() for b in rig.pose.bones)
+    yaw, p, at = 0.0, Vector((lead, 0, 0)), []
+    for i in range(n):
+        q = math.radians(pitches[min(i, len(pitches) - 1)])
+        yaw += math.radians(yaws[min(i, len(yaws) - 1)])
+        r = Matrix.Rotation(yaw, 4, 'Z') @ Matrix.Rotation(-q, 4, 'Y')
+        at.append((p.copy(), r))
+        p = p - r.to_3x3() @ Vector((seg, 0, 0))
+    low = min(p.z for p, _ in at)
+    for b in sorted(rig.pose.bones, key=lambda b: len(b.parent_recursive)):
+        i = int(b.name[1:]) if b.name[0] in 'bs' and b.name[1:].isdigit() else 0 if b.name in ('head', 'jaw', 'tongue') else None
+        if i is None:
+            continue
+        rest = rig.data.bones[b.name].matrix_local
+        joint = rig.data.bones[f's{i}'].matrix_local.translation
+        q, r = at[i]
+        b.matrix = Matrix.Translation(q + Vector((0, 0, joint.z - low))) @ r @ Matrix.Translation(-joint) @ rest
+        bpy.context.view_layer.update()
 
 
 def place(objs, loc, rz=0.0, s=1.0, tilt=(0, 0)):
@@ -216,12 +242,20 @@ PORTRAIT = {  # camera target height, distance, pose, scale, yaw
     'goat': (1.38, 7.2, {'head': (0, 0.05, -0.12)}, 1.0, -0.32), 'stag': (2.02, 9.0, {'head': (0, 0.05, -0.10)}, 1.0, -0.34), 'whitepossum': (0.92, 5.3, {'head': (0, -0.05, -0.25)}, 1.05, -0.28),
     'ferret': (0.86, 4.9, {'head': (0, 0.0, -0.25)}, 1.05, -0.30), 'wallaby': (1.55, 6.9, {'head': (0, 0.05, -0.20)}, 1.0, -0.36),
     'spider': (0.86, 6.9, {'body': (0, -0.10, 0)}, 1.0, -0.42), 'skitter': (0.66, 4.5, {}, 1.0, -0.42), 'centipede': (0.62, 6.4, {'head': (0, -0.16, 0), 'clawL': (0, 0, 0.35), 'clawR': (0, 0, -0.35)}, 1.0, -0.40),
+    'leech': (0.42, 4.3, {'fore1': (0, -0.45, 0), 'fore2': (0, 0.10, 0)}, 1.15, 0.05), 'lizard': (0.66, 5.3, {'head': (0, -0.10, -0.40)}, 1.0, 0.18, -0.55),
+    'basilisk': (0.84, 5.3, {'head': (0, -0.05, -0.40)}, 1.0, 0.22, -0.40), 'croc': (0.62, 7.0, {'head': (0, -0.16, -0.18), 'jaw': (0, 0.26, 0)}, 0.95, 0.14, -0.95),
+    'scorpion': (0.98, 7.0, {'clawL': (0, 0, 0.25), 'clawR': (0, 0, -0.25), 'sting': (0, 0.25, 0)}, 1.0, -0.42, -0.10),
+    'rattler': (0.66, 5.2, {'curve': (0.29, 0.35, (0, 10, -15, -25, -62, -62, -58, -54, -50, -46, -42, -38, -20, 0), (0, 35, 72, 55, 12, 0, 0, 0, 0, 0, 0, -25, -55, -60)), 'jaw': (0, 0.30, 0)}, 1.05, -0.35),
+    'viper': (0.52, 4.7, {'curve': (0.27, 0.55, (0, 15, 35, 45, 10, -55, -70, -40, 40, 60, 40, 20), (0, 30, 45, 15, 0)), 'jaw': (0, 0.25, 0)}, 1.10, -0.35),
+    'cobra': (1.42, 7.2, {'curve': (0.34, 0.30, (0, 0, 0, 0, 0, -10, -40, -55, -52, -50, -47, -44, -42, -40, -36, -30, -20), (-4, 60, 80, 86, 84, 72, 40, 10, 0)), 'jaw': (0, 0.32, 0)}, 1.05, -0.25),
     'bighog': (0.70, 4.5, {'head': (0, -0.05, -0.15)}, 1.05, -0.35), 'boar': (1.02, 6.2, {'head': (0, 0.05, -0.28)}, 1.0, -0.30),
 }
 TONE = {'bush': ((0.050, 0.115, 0.118), (0.42, 0.88, 0.90)), 'winter': (( 0.16, 0.225, 0.30), (0.62, 0.84, 1.0)), 'coast': ((0.17, 0.165, 0.135), (0.55, 0.85, 0.95)),
         'volcano': ((0.105, 0.040, 0.026), (1.0, 0.42, 0.16)), 'autumn': ((0.215, 0.120, 0.045), (1.0, 0.72, 0.36)), 'caves': ((0.012, 0.050, 0.075), (0.25, 0.80, 1.0)),
+        'swamp': ((0.082, 0.098, 0.050), (0.80, 1.0, 0.55)), 'desert': ((0.27, 0.150, 0.075), (1.0, 0.80, 0.52)),
         'geysers': ((0.190, 0.200, 0.190), (0.45, 0.95, 0.92)), 'fiord': ((0.050, 0.078, 0.105), (0.55, 0.70, 1.0))}
-HOME = {'stoat': 'winter', 'matriarch': 'winter', 'hedgehog': 'coast', 'bighog': 'coast', 'goat': 'volcano', 'stag': 'autumn', 'whitepossum': 'caves', 'ferret': 'geysers', 'wallaby': 'fiord', 'spider': 'caves', 'skitter': 'caves', 'centipede': 'caves'}
+HOME = {'stoat': 'winter', 'matriarch': 'winter', 'hedgehog': 'coast', 'bighog': 'coast', 'goat': 'volcano', 'stag': 'autumn', 'whitepossum': 'caves', 'ferret': 'geysers', 'wallaby': 'fiord', 'spider': 'caves', 'skitter': 'caves', 'centipede': 'caves',
+        'leech': 'swamp', 'lizard': 'swamp', 'basilisk': 'swamp', 'croc': 'swamp', 'rattler': 'desert', 'viper': 'desert', 'scorpion': 'desert', 'cobra': 'desert'}
 
 
 def portrait(kind, scale=1.0, samples=32):
@@ -230,14 +264,16 @@ def portrait(kind, scale=1.0, samples=32):
     M._cache.clear()
     biome = HOME.get(kind, 'bush')
     fogc, rimc = TONE[biome]
-    ty, dist, rot, sc, yaw = PORTRAIT[kind]
+    ty, dist, rot, sc, yaw, *ahead = PORTRAIT[kind]
     stage = {'bush': M.rock(0.6, 0.55), 'winter': M.rock(0.2, 0.2, (0.42, 0.50, 0.58), (0.80, 0.86, 0.92)), 'coast': M.rock(0.7, -1.0, (0.10, 0.085, 0.066), (0.30, 0.25, 0.19)),
              'volcano': M.rock(0.5, -1.2, (0.018, 0.015, 0.015), (0.075, 0.062, 0.058)), 'autumn': M.rock(0.3, 0.5), 'caves': M.rock(0.9, -1.2, (0.028, 0.036, 0.045), (0.10, 0.125, 0.145)),
+             'swamp': M.rock(0.35, 0.8, (0.016, 0.018, 0.008), (0.060, 0.058, 0.026)), 'desert': M.rock(0.35, -1.2, (0.20, 0.095, 0.040), (0.46, 0.25, 0.115)),
              'geysers': M.rock(0.7, -1.2, (0.20, 0.155, 0.105), (0.46, 0.40, 0.31)), 'fiord': M.rock(0.95, 0.6, (0.026, 0.031, 0.036), (0.125, 0.138, 0.145))}[biome]
     ground(rng, amp=0.4, mat=stage)
     slab = T.boulder(21, 2.0, 0.34, stage, res=0.03, sharp=0.9)
     slab.location = (0.1, 0, -0.52)
-    character(kind, (0, 0, 0.09), yaw, sc, rot)
+    back = ahead[0] if ahead else 0
+    character(kind, (back * math.cos(yaw), back * math.sin(yaw), 0.09), yaw, sc, rot)
     if biome == 'bush':
         forest(rng, [(-6, 3, 't', 1.0), (-8, -1.5, 't', 1.1), (-5, 6, 'p', 1.0), (-9, 4, 't', 1.2), (-4.5, -3.5, 'p', 1.0)], [(-1.8, 1.7, 0, 1.0), (-2.4, 0.3, 0, 1.1), (-2.0, -1.4, 0, 1.0), (-3.2, 2.6, 0, 1.4), (0.2, 2.2, -0.1, 0.8)])
     elif biome == 'winter':
@@ -260,6 +296,17 @@ def portrait(kind, scale=1.0, samples=32):
             place([T.stalagmite(rng)], (x, y, -0.2), i * 1.7, k)
         for i, (x, y) in enumerate(((-2.4, 2.2), (-2.7, -1.9), (-3.4, 0.6))):
             place(T.mushrooms(rng), (x, y, 0.0), i * 2.0, 1.0)
+    elif biome == 'swamp':
+        for i, (x, y, k) in enumerate(((-5.2, 2.8, 1.0), (-6.8, -1.4, 1.25), (-5.0, -4.2, 0.95), (-8.5, 5.4, 1.5), (-10.0, 1.6, 1.6))):
+            place(T.swamptree(np.random.default_rng(i), res=0.07), (x, y, -0.2), i * 1.7, k)
+        for i, (x, y, k) in enumerate(((-2.9, 2.2, 1.0), (-3.2, -1.9, 1.1), (-3.6, 0.5, 1.2))):
+            place(T.cattail(np.random.default_rng(i)), (x, y, 0.0), i * 2.0, k)
+    elif biome == 'desert':
+        for i, (x, y, k) in enumerate(((-4.8, 2.8, 1.2), (-6.4, -3.8, 1.5), (-10.5, 2.0, 3.0))):
+            place([T.redrock(80 + 5 * i, 1.1)], (x, y, 0.1), i * 1.7, k)
+        place([T.hoodoo(rng)], (-6.6, -0.6, -0.2), 0.4, 1.3)
+        for x, y, k, kind2 in ((-4.4, -2.0, 0.95, 1), (-7.6, 4.6, 1.2, 1), (-2.8, 1.8, 0.8, 2)):
+            place(T.cactus(rng, kind2), (x, y, 0.0), 1.57, k)
     elif biome == 'geysers':
         for i, (x, y, k) in enumerate(((-5.2, 3.0, 1.2), (-6.8, -1.6, 1.6), (-4.4, -3.6, 0.9), (-8.5, 5.2, 2.2))):
             place([T.sinterrock(60 + i, 1.0)], (x, y, 0.1), i * 1.7, k)
@@ -295,7 +342,7 @@ def portrait(kind, scale=1.0, samples=32):
             b = T.boulder(60 + i, r, 1.15, M.rock(0.6, -1.0), res=0.04)
             b.location = (x, y, z)
     world((0.08, 0.17, 0.19), 0.40)
-    warm = (1.0, 0.50, 0.30) if kind in ('boar', 'matriarch', 'bighog', 'goat', 'stag', 'whitepossum', 'ferret', 'wallaby') else (1.0, 0.80, 0.58)
+    warm = (1.0, 0.50, 0.30) if kind in ('boar', 'matriarch', 'bighog', 'goat', 'stag', 'whitepossum', 'ferret', 'wallaby', 'croc', 'cobra') else (1.0, 0.80, 0.58)
     area((4.2, -3.6, 4.0), (0, 0, ty), 1.4, 400, warm)
     area((-4.0, 4.0, 5.0), (0, 0, ty), 2.0, 1150, rimc)
     area((-2.5, -5.0, 3.2), (0, 0, ty), 1.6, 360, rimc)
@@ -468,6 +515,92 @@ def icon(name, px=192, samples=40):
         for y, z, a in ((-0.24, -0.50, 0.5), (0.20, -0.62, -0.7), (0.02, -0.28, 1.4), (0.30, -0.18, 0.2), (-0.30, -0.06, -0.5)):
             p, q = C(0.32, y, z), C(0, math.cos(a), math.sin(a)) * 0.13
             tube('worm', [p - q, p + C(0.04, 0, 0.03), p + q], 0.062, worm.m, 8, up=(1, 0, 0), taper=[0.6, 1, 0.6])
+    elif name == 'dart':  # thorn, poison, and a tuft to steer it
+        d = C(0.05, 0.72, 0.70)
+        d /= np.linalg.norm(d)
+        p = C(0, -0.72, -0.70)
+        ven = M.N('venom')
+        ven.to((0.20, 0.85, 0.05, 1), 'Base Color').to(0.12, 'Roughness').to((0.10, 0.70, 0.02, 1), 'Emission Color').to(0.45, 'Emission Strength')
+        lathe('shaft', p + d * 0.45, d, [(-0.12, 0), (-0.10, 0.07), (0.30, 0.085), (0.42, 0.15), (0.56, 0.15), (0.66, 0.06)], M.wood((0.34, 0.19, 0.075)), 20)
+        for t in (0.60, 0.92):
+            lathe('wrap', p + d * t, d, [(0, 0.08), (0.02, 0.17), (0.07, 0.17), (0.09, 0.08)], M.metal('rust'), 20)
+        lathe('point', p + d * 1.05, d, [(0, 0.05), (0.42, 0.042), (0.44, 0.085), (0.95, 0)], ven.m, 20)
+        Sculpt().ell((0.05, 0.84, 0.20), (0.075, 0.075, 0.10)).ell((0.05, 0.84, 0.32), (0.03, 0.03, 0.07), k=0.05).mesh('drop', 0.015, ven.m)
+        n = 12
+        side = np.cross(d, C(1, 0, 0))
+        a = np.arange(n) / n * 6.283
+        out = np.stack([C(1, 0, 0) * math.cos(t) + side * math.sin(t) for t in a])
+        cards('tuft', p + d * 0.62 + out * 0.06, out, -d + out * (0.55 + 0.75 * (np.arange(n) % 2))[:, None], np.full(n, 0.80), np.full(n, 0.34), np.array([(0.80, 0.10, 0.04), (1.0, 0.50, 0.05)])[np.arange(n) % 2] * (0.8 + 0.4 * rng.random((n, 1))), M.feather(), rng, lift=0.05, curl=0.1, seg=6, twist=0)
+    elif name == 'whip':  # plaited flax
+        flax = M.wood((0.20, 0.30, 0.06))
+        t = np.linspace(0, 1, 60)
+        a = 2.6 + t * 10.5
+        r = 0.90 - 0.66 * t
+        path = np.stack([0.25 * t, r * np.cos(a) + 0.10, r * np.sin(a) + 0.12], 1)
+        for k in range(3):
+            w = t * 58 + k * 2.094
+            nrm = np.stack([0 * a, np.cos(a), np.sin(a)], 1)
+            tube('strand', path + (nrm * np.cos(w)[:, None] + C(1, 0, 0) * np.sin(w)[:, None]) * (0.062 * (1 - 0.6 * t))[:, None], 0.070, flax, 8, up=(1, 0, 0), taper=[1, 0.9, 0.35])
+        q = path[0]
+        d = q - path[1]
+        d /= np.linalg.norm(d)
+        lathe('grip', q - d * 0.05, d, [(0, 0.10), (0.03, 0.15), (0.12, 0.125), (0.60, 0.115), (0.68, 0.16), (0.76, 0.12), (0.78, 0)], M.wood((0.20, 0.075, 0.025)), 24)
+        for k in range(4):
+            lathe('wrap', q + d * (0.16 + 0.11 * k), d, [(0, 0.115), (0.02, 0.14), (0.05, 0.14), (0.07, 0.115)], M.leather((0.42, 0.20, 0.07)), 24)
+    elif name == 'pot':  # mushrooms, and the pot they go off in
+        clay = M.rock(0.5, -1.2, (0.30, 0.095, 0.035), (0.52, 0.19, 0.075))
+        up = (0, 0, 1)
+        lathe('pot', (0, 0, -1.05), up, [(0, 0), (0, 0.40), (0.10, 0.56), (0.34, 0.74), (0.62, 0.72), (0.80, 0.58), (0.86, 0.64), (0.96, 0.66), (1.0, 0.60), (0.92, 0.52), (0.80, 0.45), (0.80, 0)], clay, 48)
+        cap, stem = M.N('cap'), M.N('stem')
+        cap.to((0.42, 0.07, 0.62, 1), 'Base Color').to(0.25, 'Roughness').to((0.42, 0.03, 0.75, 1), 'Emission Color').to(0.35, 'Emission Strength')
+        stem.to((0.80, 0.62, 0.74, 1), 'Base Color').to(0.5, 'Roughness')
+        for y, x, z, r, lean in ((-0.24, 0.12, 0.26, 0.40, -0.22), (0.28, 0.10, 0.48, 0.46, 0.18), (0.02, 0.34, 0.02, 0.27, 0.05), (-0.42, 0.20, -0.02, 0.21, -0.5), (0.48, 0.26, 0.02, 0.20, 0.5)):
+            u = C(0.12, lean, 1)
+            u /= np.linalg.norm(u)
+            tube('stem', [C(x * 0.5, y * 0.6, -0.30), C(x * 0.8, y * 0.85, (z - 0.3) / 2), C(x, y, z + 0.02)], r * 0.26, stem.m, 10, up=(1, 0, 0))
+            lathe('cap', C(x, y, z), u, [(0.04, 0), (0.0, r * 0.55), (-0.03, r * 0.95), (0.03, r), (0.20 * r / 0.4, r * 0.86), (0.40 * r / 0.4, r * 0.50), (0.48 * r / 0.4, 0)], cap.m, 28)
+            for j in range(5):
+                b = j * 1.257 + 0.5
+                v = C(math.cos(b), math.sin(b), 0)
+                Sculpt().ell(tuple(C(x, y, z) + u * r * 0.62 + v * r * 0.60), (r * 0.13,) * 3).mesh('spot', 0.02, stem.m)
+    elif name == 'cactus':  # round, green and full of needles
+        for o in T.cactus(rng, 2):
+            o.matrix_world = Matrix.Translation(Vector((0, 0, -0.72))) @ Matrix.Rotation(0.28, 4, 'Y') @ Matrix.Rotation(0.18, 4, 'X') @ Matrix.Scale(1.36, 4) @ o.matrix_world
+        bone = M.horn((0.95, 0.85, 0.55), (0.55, 0.32, 0.10), 0, 0, 0.5)
+        for a in np.arange(9) / 9 * 6.283 + 0.35:
+            d = C(0.1, math.cos(a), math.sin(a))
+            lathe('needle', C(0.1, 0, -0.12) + d * 0.76, d, [(0, 0.035), (0.05, 0.04), (0.30, 0.0)], bone, 8)
+    elif name == 'sand':  # a gust of it
+        gold = M.N('grain')
+        gold.to((0.95, 0.55, 0.17, 1), 'Base Color').to(0.6, 'Roughness').to((0.9, 0.42, 0.08, 1), 'Emission Color').to(0.18, 'Emission Strength')
+        d = C(0.15, 0.90, 0.38)
+        d /= np.linalg.norm(d)
+        p = C(0.1, -1.02, -0.52)
+        lathe('barrel', p, d, [(-0.10, 0), (-0.10, 0.20), (0.0, 0.26), (0.20, 0.26), (0.30, 0.19), (0.42, 0.21), (0.72, 0.36), (0.76, 0.40), (0.80, 0.36), (0.6, 0.2), (0.5, 0)], M.metal('rust'), 32)
+        for t in (0.04, 0.34):
+            lathe('band', p + d * t, d, [(0, 0.20), (0.02, 0.30), (0.10, 0.30), (0.12, 0.20)], M.leather((0.42, 0.20, 0.07)), 32)
+        side = np.cross(d, C(1, 0, 0))
+        for _ in range(150):
+            s = rng.uniform(0.72, 2.25) ** 1.0
+            a, r = rng.uniform(0, 6.283), 0.40 * s * math.sqrt(rng.random())
+            q = (0.035 + 0.085 * rng.random() ** 2) * (1.25 - 0.25 * s)
+            c = p + d * s + (C(1, 0, 0) * math.cos(a) + side * math.sin(a)) * r
+            Sculpt().ell(tuple(c), (q, q, q)).mesh('grain', q * 0.4, gold.m)
+    elif name == 'vortex':  # a small tornado
+        gold = M.N('grain')
+        gold.to((0.95, 0.56, 0.20, 1), 'Base Color').to(0.55, 'Roughness').to((0.9, 0.42, 0.08, 1), 'Emission Color').to(0.15, 'Emission Strength')
+        core = M.N('core')
+        core.to((0.42, 0.20, 0.07, 1), 'Base Color').to(0.8, 'Roughness')
+        lathe('core', (0, 0, -1.05), (0.0, 0.0, 1), [(0, 0.02), (0.5, 0.13), (1.1, 0.34), (1.6, 0.60), (1.85, 0.74), (1.80, 0.5), (1.4, 0)], core.m, 40)
+        for k in range(3):
+            t = np.linspace(0, 1, 46)
+            a = t * 13 + k * 2.094
+            r = 0.05 + 0.98 * t ** 1.45
+            tube('band', np.stack([r * np.cos(a) * 0.8, r * np.sin(a) + 0.10 * np.sin(t * 5), -1.08 + 1.95 * t + 0.10 * r * np.cos(a)], 1), 0.085, gold.m, 8, taper=[0.35, 0.8, 1.2, 1.5, 0.1])
+        for _ in range(26):
+            a, t = rng.uniform(0, 6.283), rng.uniform(0.05, 1)
+            r, q = 0.25 + 1.0 * t ** 1.3, 0.03 + 0.05 * rng.random() ** 2
+            Sculpt().ell((r * math.cos(a), r * math.sin(a), -1.05 + 1.9 * t), (q, q, q)).mesh('grain', q * 0.45, gold.m)
     elif name == 'dodge':
         n = 5
         a = np.linspace(-0.15, 0.95, n)
@@ -490,7 +623,7 @@ def icon(name, px=192, samples=40):
         lathe('base', (0, 0, -1.22), (0, 0, 1), [(0, 0.66), (0.10, 0.70), (0.16, 0.60), (0.40, 0.54), (0.46, 0.60), (0.56, 0.58), (0.56, 0)], stand, 48)
         lathe('band', (0, 0, -0.98), (0, 0, 1), [(0, 0.565), (0.0, 0.60), (0.09, 0.59), (0.09, 0.55)], gold.m, 48)
     elif name in ('grub', 'egg', 'nest'):  # the game's own models, turned toward the camera
-        from mathutils import Euler, Matrix, Vector
+        from mathutils import Euler
         if name == 'nest':
             parts = [(T.nest(rng), (0, 0, -0.42), (0, 0.42, 0), 0.78)] + [(T.egg(), (0.05 + dx, dy, 0.02 + dz), (rx, 0.35, 0), 0.86) for dx, dy, dz, rx in ((0.10, -0.36, -0.28, 0.35), (0.10, 0.36, -0.28, -0.35), (-0.25, 0, -0.12, 0.0))]
         elif name == 'egg':
@@ -509,7 +642,7 @@ def icon(name, px=192, samples=40):
     print('saved icon', name)
 
 
-ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest', 'leaf', 'ember', 'glow', 'mud', 'wave', 'echo', 'lantern']
+ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest', 'leaf', 'ember', 'glow', 'mud', 'wave', 'echo', 'lantern', 'dart', 'whip', 'pot', 'cactus', 'sand', 'vortex']
 
 if __name__ == '__main__':
     what = sys.argv[1]

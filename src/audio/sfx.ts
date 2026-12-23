@@ -19,7 +19,8 @@ const MAX_VOICES = 30;
 /** Minimum gap between two plays of the same sound, so a swarm doesn't become noise. */
 const MIN_GAP_MS: Partial<Record<SfxName, number>> = {
   hit: 45, fern: 45, frost: 45, kiwiHurt: 120, throw: 70, tink: 60, boom: 60, 'warn-cat': 250, 'warn-dog': 300, 'warn-possum': 250,
-  'die-rat': 40, 'die-skitter': 40, 'die-centipede': 50, 'warn-spider': 250, 'warn-centipede': 300, webShot: 70, echoShot: 60, 'die-stoat': 40, 'roar-boar': 1800, 'roar-matriarch': 1800, 'roar-bighog': 1800, 'roar-stag': 1800, 'roar-whitepossum': 1800, 'roar-goat': 1800, 'roar-ferret': 1800, 'roar-wallaby': 1800,
+  'die-rat': 40, 'die-skitter': 40, 'die-centipede': 50, 'warn-spider': 250, 'warn-centipede': 300, webShot: 70, echoShot: 60, 'die-stoat': 40, 'roar-boar': 1800, 'roar-matriarch': 1800, 'roar-bighog': 1800, 'roar-stag': 1800, 'roar-whitepossum': 1800, 'roar-goat': 1800, 'roar-ferret': 1800, 'roar-wallaby': 1800, 'roar-croc': 1800, 'roar-cobra': 1800,
+  dartShot: 45, whipShot: 90, cactusShot: 60, sandShot: 100, spitShot: 60, squelch: 90, 'die-leech': 40, 'warn-lizard': 300, 'warn-basilisk': 250, 'warn-rattler': 350, 'warn-scorpion': 300, whoosh: 120, sandBurst: 120, storm: 3000,
   leafShot: 45, glowShot: 45, emberShot: 45, rockfall: 70, leaves: 90, lava: 400, mudShot: 45, waveShot: 45, bubble: 250, geyser: 120, thunder: 90, plop: 60, splash: 120,
 };
 
@@ -38,6 +39,8 @@ const ROOMS: Record<Biome, { secs: number; dark: number; level: number; echoes: 
   volcano: { secs: 1.5, dark: 1900, level: 0.45, echoes: [[0.17, 0.35], [0.34, 0.2]] }, // the crater's walls, dulled by ash
   geysers: { secs: 0.9, dark: 2200, level: 0.35, echoes: [[0.13, 0.2]] }, // open ground, muffled by steam
   fiord: { secs: 3.0, dark: 2800, level: 0.6, echoes: [[0.21, 0.5], [0.39, 0.4], [0.66, 0.25]] }, // rock walls a mile high
+  swamp: { secs: 1.2, dark: 1700, level: 0.4, echoes: [[0.033, 0.35], [0.071, 0.25]] }, // thick air, and moss on everything
+  desert: { secs: 0.8, dark: 3800, level: 0.28, echoes: [[0.31, 0.22]] }, // nothing to come back from but the far rocks
 };
 
 export function loadMuted(storage: Storage | undefined): boolean {

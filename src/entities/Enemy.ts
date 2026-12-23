@@ -18,12 +18,13 @@ export interface Errand {
 }
 
 /** How much bigger the wanted ones are than the rest of their kind. */
-const WANTED_SIZE: Partial<Record<EnemyKind, number>> = { rat: 1.75, stoat: 1.7, hedgehog: 1.65, cat: 1.5, dog: 1.35, spider: 1.4, skitter: 2.1 };
+const WANTED_SIZE: Partial<Record<EnemyKind, number>> = { rat: 1.75, stoat: 1.7, hedgehog: 1.65, cat: 1.5, dog: 1.35, spider: 1.4, skitter: 2.1, lizard: 1.45, basilisk: 1.6, rattler: 1.5 };
 
 const WARNING = 0xe0583a;
+const FROST = 0xa8dcff;
 
 const WARN: Partial<Record<EnemyKind, [SfxName, number]>> = {
-  cat: ['warn-cat', 1], dog: ['warn-dog', 1], spider: ['warn-spider', 0.8], centipede: ['warn-centipede', 1], boar: ['roar-boar', 0.45], matriarch: ['roar-matriarch', 0.4], bighog: ['roar-bighog', 0.45], stag: ['roar-stag', 0.4], whitepossum: ['roar-whitepossum', 0.4], goat: ['roar-goat', 0.45], ferret: ['roar-ferret', 0.4], wallaby: ['roar-wallaby', 0.45],
+  cat: ['warn-cat', 1], dog: ['warn-dog', 1], spider: ['warn-spider', 0.8], centipede: ['warn-centipede', 1], lizard: ['warn-lizard', 0.9], basilisk: ['warn-basilisk', 0.8], rattler: ['warn-rattler', 1], scorpion: ['warn-scorpion', 0.9], croc: ['roar-croc', 0.45], cobra: ['roar-cobra', 0.45], boar: ['roar-boar', 0.45], matriarch: ['roar-matriarch', 0.4], bighog: ['roar-bighog', 0.45], stag: ['roar-stag', 0.4], whitepossum: ['roar-whitepossum', 0.4], goat: ['roar-goat', 0.45], ferret: ['roar-ferret', 0.4], wallaby: ['roar-wallaby', 0.45],
 };
 
 /** What enemies may ask of the game scene. */
@@ -33,8 +34,14 @@ export interface EnemyHost {
   fireEnemyShot(x: number, y: number, angle: number, speed: number, range: number, damage: number, texture?: string): void;
   /** A hit was mostly blocked (spines): show it. */
   blocked(x: number, y: number): void;
-  /** Boss ground-pound: hurts the kiwi if inside the radius. */
-  bossStomp(x: number, y: number, radius: number, damage: number): void;
+  /** Boss ground-pound: hurts the kiwi if inside the radius, and says whether it did. `light`: not a boss, so the earth doesn't shake. */
+  bossStomp(x: number, y: number, radius: number, damage: number, light?: boolean): boolean;
+  /** Pushes the kiwi away from a point, about this far. */
+  shoveKiwi(from: Target, px: number): void;
+  /** In the middle of a dodge? */
+  kiwiDodging(): boolean;
+  /** How many leeches hang on to the kiwi. */
+  grips(): number;
   /** Boss calls in minions (rats by default) around a point; returns how many came. */
   bossSummon(x: number, y: number, count: number, kind?: EnemyKind): number;
   /** Rocks come down around the kiwi, the first one close. */
@@ -97,11 +104,12 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   lured = false;
   private warnRing?: Phaser.GameObjects.Arc;
   /** On fire: hurt by this much every BURN_TICK_MS. */
-  private burn = { damage: 0, until: 0, next: 0 };
+  private burn = { damage: 0, until: 0, next: 0, stacks: 0 };
   private chillUntil = 0;
   private chillMul = 1;
   private chillFactor = 1;
   private chillTinted = false;
+  private chillTint = FROST;
 
   constructor(scene: Phaser.Scene, texture: string, readonly stats: EnemyStats) {
     super(scene, 0, 0, texture);
@@ -124,6 +132,16 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   /** True while winding up an attack (the "!" is showing). */
   get telegraphing(): boolean {
     return this.statusIcon.visible && this.statusIcon.texture.key === 'alert';
+  }
+
+  /** Born to this kind of ground: bog and quicksand don't hold it. */
+  get native(): boolean {
+    return false;
+  }
+
+  /** Hanging on to the kiwi right now (leeches). */
+  get gripping(): boolean {
+    return false;
   }
 
   /** Hangs on behind another, and doesn't count by itself. */
@@ -205,7 +223,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     const chilled = now < this.chillUntil;
     this.chillFactor = chilled ? this.chillMul : 1;
     if (!this.flashUntil && chilled !== this.chillTinted) {
-      if (chilled) this.setTint(0xa8dcff);
+      if (chilled) this.setTint(this.chillTint);
       else this.clearTint();
       this.chillTinted = chilled;
     }
@@ -302,6 +320,20 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     if (now >= this.burn.until) this.burn.next = now + BURN_TICK_MS;
     this.burn.damage = Math.max(now < this.burn.until ? this.burn.damage : 0, damage);
     this.burn.until = now + ms;
+    this.burn.stacks = 0;
+  }
+
+  /** Blowgun: every dart adds its share, up to `most` of them. */
+  poison(damage: number, ms: number, most: number, now: number): void {
+    const had = now < this.burn.until ? this.burn.stacks : 0;
+    if (!had) this.burn.next = now + BURN_TICK_MS;
+    this.burn.stacks = Math.min(most, had + 1);
+    this.burn.damage = damage * this.burn.stacks;
+    this.burn.until = now + ms;
+  }
+
+  get poisoned(): boolean {
+    return this.burning && this.burn.stacks > 0;
   }
 
   get burning(): boolean {
@@ -348,10 +380,16 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   /** Frost Flinger: move at `mul` of normal speed for `ms`. Immovable enemies (bosses) feel half of it. */
-  chill(mul: number, ms: number, now: number): void {
+  chill(mul: number, ms: number, now: number, tint = FROST): void {
+    this.chillTint = tint;
     const resist = this.stats.knockbackTaken === 0 ? 0.5 : 1;
     this.chillMul = 1 - (1 - mul) * resist;
     this.chillUntil = Math.max(this.chillUntil, now + ms);
+  }
+
+  /** Carried along by the wind, the ground or a whirl of sand. */
+  drag(dx: number, dy: number): void {
+    if (this.active && !this.untargetable && !this.flight) this.setPosition(this.x + dx, this.y + dy);
   }
 
   /** Stops the enemy for `ms` regardless of resistance, with stars over its head. */

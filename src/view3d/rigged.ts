@@ -3,6 +3,7 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { model } from './assets';
 import type { CharacterId, CharacterRig } from './characters';
 import { centipede, EIGHT, eightLegs } from './crawlers';
+import { leech, mound, scorpion, serpent, SNAKES, SPRAWL, sprawler } from './reptiles';
 import { blink, clamp, ease, follow, gait, Leg, Spring, step, turn } from './motion';
 import { solidMaterial } from './pbr';
 import { dress } from './sculpted';
@@ -41,8 +42,9 @@ const TROT: Manner['beat'] = [0, 0.5, 0.5, 1];
 const BOUND: Manner['beat'] = [0, 0.1, 0.5, 0.62];
 
 type Crawler = 'spider' | 'skitter' | 'centipede';
+type Scaly = 'leech' | 'lizard' | 'basilisk' | 'croc' | 'rattler' | 'viper' | 'scorpion' | 'cobra';
 
-const MANNERS: Record<Exclude<CharacterId, 'kiwi' | Crawler>, Manner> = {
+const MANNERS: Record<Exclude<CharacterId, 'kiwi' | Crawler | Scaly>, Manner> = {
   cat: { reach: 0.85, run: 4.2, beat: TROT, arch: 0, low: 0.3, tail: 0.45, wag: 1, lunge: 'leap', eyes: 0.4 },
   rat: { reach: 0.6, run: 4.2, beat: TROT, arch: 0.05, low: 0.12, tail: 0, wag: 0.8, lunge: 'leap', eyes: 0.62 },
   possum: { reach: 0.6, run: 3.4, beat: TROT, arch: 0.04, low: 0.15, tail: 0.1, wag: 0.7, lunge: 'leap', eyes: 0.5 },
@@ -60,7 +62,7 @@ const MANNERS: Record<Exclude<CharacterId, 'kiwi' | Crawler>, Manner> = {
 };
 
 /** Parts that shine by themselves: the Goat's horn rings, the White Possum's mushrooms, marks that warn. */
-const SHINE: Partial<Record<CharacterId, [color: number, strength: number]>> = { goat: [0xff3c0a, 2.2], whitepossum: [0x1c94ff, 1.3], spider: [0xff4a10, 2.4], skitter: [0x20e0b0, 1.6], centipede: [0xffa01c, 2.2] };
+const SHINE: Partial<Record<CharacterId, [color: number, strength: number]>> = { goat: [0xff3c0a, 2.2], whitepossum: [0x1c94ff, 1.3], spider: [0xff4a10, 2.4], skitter: [0x20e0b0, 1.6], centipede: [0xffa01c, 2.2], scorpion: [0xffb81c, 2.4] };
 
 /** The character's model with its bones ready to move, or null if it isn't loaded. */
 export function riggedCharacter(id: CharacterId): CharacterRig | null {
@@ -129,10 +131,21 @@ export function riggedCharacter(id: CharacterId): CharacterRig | null {
     const silk = id === 'spider' ? thread() : null;
     if (silk) root.add(silk);
     act = eightLegs(bone, SIZE[id], EIGHT[id], silk);
-  } else act = fourLegs(bone, SIZE[id], MANNERS[id]);
+  } else if (id === 'lizard' || id === 'basilisk' || id === 'croc') act = sprawler(bone, SIZE[id], SPRAWL[id]);
+  else if (id === 'rattler' || id === 'viper' || id === 'cobra') {
+    act = serpent(bone, SIZE[id], SNAKES[id]);
+    // Modelled straight, neck first; it winds about its middle.
+    box.translate(new THREE.Vector3(SNAKES[id].ahead * SIZE[id], 0, 0));
+    box.min.x *= 0.8;
+    box.max.y *= 1.5;
+  } else if (id === 'scorpion') act = scorpion(bone, SIZE[id]);
+  else if (id === 'leech') act = leech(bone, SIZE[id]);
+  else act = fourLegs(bone, SIZE[id], MANNERS[id]);
   const rig: CharacterRig = { root, body: body!, materials, iconHeight: box.max.y + 0.7, box, posed: true, ...act };
   if (ball) curl(rig, ball, bone('ball'), skins, SIZE[id]);
-  if (id === 'matriarch') burrow(rig, holder);
+  if (id === 'matriarch') burrow(rig, holder, snowdrift());
+  if (id === 'viper') burrow(rig, holder, mound(0xc4935a, 1.25));
+  if (id === 'croc') burrow(rig, holder, mound(0x2c2a18, 2.3, true));
   return rig;
 }
 
@@ -166,12 +179,17 @@ function curl(rig: CharacterRig, ball: THREE.Mesh, bone: THREE.Object3D, skins: 
   };
 }
 
-/** The Stoat Warlord underground: a moving mound of snow. */
-function burrow(rig: CharacterRig, holder: THREE.Object3D): void {
-  const mound = model('drift')?.clone(true);
+function snowdrift(): THREE.Object3D | null {
+  const drift = model('drift')?.clone(true);
+  if (!drift) return null;
+  dress(drift, 0.5);
+  drift.scale.set(2.5, 1.5, 1.9);
+  return drift;
+}
+
+/** Underground: a moving mound takes its place. */
+function burrow(rig: CharacterRig, holder: THREE.Object3D, mound: THREE.Object3D | null): void {
   if (!mound) return;
-  dress(mound, 0.5);
-  mound.scale.set(2.5, 1.5, 1.9);
   mound.visible = false;
   rig.root.add(mound);
   const walk = rig.animate;

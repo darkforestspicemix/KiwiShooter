@@ -68,6 +68,37 @@ const SURFACE: Record<PoolKind, string> = {
     glint = 0.45 + 0.9 * smoothstep(0.25, 0.75, wn(vP * vec2(0.28, 0.5) + slope * 0.6 + uTime * 0.04)); // clouds, mirrored
     c = mix(vec3(0.020, 0.022, 0.018), c, wet);
     a = smoothstep(1.16, 1.0, rim) * mix(0.55, 0.92, wet);`,
+  // Black water under rafts of duckweed, with gas coming up between them.
+  bog: `
+    float rim = r + (wn(vP * 0.6) - 0.5) * 0.24 + (wn(vP * 2.4) - 0.5) * 0.08;
+    vec2 q = vP + vec2(wn(vP * 0.5 + uTime * 0.03), wn(vP * 0.5 - uTime * 0.03 + 5.0)) * 0.7;
+    float weed = smoothstep(0.50, 0.60, wn(q * 0.75) * 0.68 + wn(q * 2.6) * 0.22 + smoothstep(0.55, 1.0, rim) * 0.22);
+    c = mix(vec3(0.030, 0.038, 0.014), vec3(0.010, 0.016, 0.008), smoothstep(0.95, 0.4, rim));
+    slope = (vec2(wn(vP * 1.1 + uTime * 0.35), wn(vP * 1.1 - uTime * 0.3 + 4.0)) - 0.5) * 0.12;
+    { vec2 b = vP * 0.55 + 2.3; vec2 id = floor(b); float t = uTime * (0.22 + 0.2 * wh(id)) + wh(id + 5.0) * 9.0; float age = fract(t);
+      vec2 d = fract(b) - 0.5 - (wh2(id + floor(t)) - 0.5) * 0.4; float w = length(d) - age * 0.46; float k = exp(-w * w * 900.0) * (1.0 - age);
+      slope += normalize(d + 1e-4) * k * 0.9; weed *= 1.0 - smoothstep(0.24, 0.02, length(d)) * (1.0 - age); }
+    float leaf = wn(q * 15.0);
+    vec3 green = mix(vec3(0.075, 0.115, 0.014), vec3(0.20, 0.27, 0.045), leaf) * (0.75 + 0.5 * wn(q * 1.7 + 8.0));
+    c = mix(c, green, weed);
+    slope += (vec2(leaf, wn(q * 15.0 + 3.0)) - 0.5) * 0.5 * weed;
+    c = mix(vec3(0.030, 0.026, 0.012), c, smoothstep(1.05, 0.95, rim));
+    wet = smoothstep(1.04, 0.96, rim) * (1.0 - 0.93 * weed);
+    glint = 0.5 + 0.8 * smoothstep(0.3, 0.75, wn(vP * vec2(0.3, 0.5) + uTime * 0.03));
+    a = smoothstep(1.18, 1.0, rim);`,
+  // A slow whirl of sand, sliding down to the middle.
+  quicksand: `
+    float rim = r + (wn(vP * 0.8) - 0.5) * 0.10;
+    vec2 dir = vQ / max(r, 0.02); float turn = atan(vQ.y, vQ.x);
+    float sp = sin(turn * 3.0 + log(max(r, 0.05)) * 7.0 + uTime * 1.5 + (wn(vP * 0.9) - 0.5) * 1.6);
+    float flow = wn(vec2(turn * 5.0 + log(max(r, 0.05)) * 9.0 + uTime * 1.1, r * 11.0 + uTime * 1.6));
+    float grain = wn(vP * 26.0);
+    c = mix(vec3(0.17, 0.085, 0.032), vec3(0.50, 0.295, 0.130), smoothstep(0.05, 0.95, r));
+    c *= 0.90 + 0.13 * sp + 0.16 * (flow - 0.5) + 0.14 * (grain - 0.5);
+    c *= smoothstep(-0.05, 0.22, r) * 0.65 + 0.35;
+    slope = dir * -0.42 * smoothstep(1.06, 0.8, rim) + dir * 0.35 * smoothstep(0.84, 1.0, rim) * smoothstep(1.18, 1.02, rim) + vec2(-dir.y, dir.x) * 0.16 * sp;
+    wet = 0.0;
+    a = smoothstep(1.16, 0.96, rim);`,
 };
 
 /** A round pool on the ground. */
@@ -86,7 +117,7 @@ export function pool(kind: PoolKind, r: number, look: { sky: number; sun: THREE.
           vec3 N = normalize(vec3(slope.x, 1.0, slope.y)); vec3 V = normalize(cameraPosition - vW);
           c *= 0.72 + 0.42 * max(dot(N, uSun), 0.0);
           float fr = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
-          c = mix(c, uSky, clamp(fr * ${kind === 'puddle' ? '1.7' : '1.5'} * glint, 0.0, 0.75) * wet);
+          c = mix(c, uSky, clamp(fr * ${kind === 'puddle' || kind === 'bog' ? '1.7' : '1.5'} * glint, 0.0, 0.75) * wet);
           c += vec3(1.0, 0.95, 0.85) * pow(max(dot(N, normalize(uSun + V)), 0.0), ${kind === 'mud' ? '60.0) * 0.35' : '300.0) * 1.6'} * wet;
           gl_FragColor = vec4(c, a); ${OUT} }`,
     }),

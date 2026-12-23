@@ -18,7 +18,9 @@ export interface Rect {
   height: number;
 }
 
-const HOME: Partial<Record<CharacterId, Biome>> = { stoat: 'winter', matriarch: 'winter', hedgehog: 'coast', bighog: 'coast', stag: 'autumn', whitepossum: 'caves', goat: 'volcano', ferret: 'geysers', wallaby: 'fiord', skitter: 'caves', spider: 'caves', centipede: 'caves' };
+const HOME: Partial<Record<CharacterId, Biome>> = { stoat: 'winter', matriarch: 'winter', hedgehog: 'coast', bighog: 'coast', stag: 'autumn', whitepossum: 'caves', goat: 'volcano', ferret: 'geysers', wallaby: 'fiord', skitter: 'caves', spider: 'caves', centipede: 'caves', leech: 'swamp', lizard: 'swamp', basilisk: 'swamp', croc: 'swamp', rattler: 'desert', viper: 'desert', scorpion: 'desert', cobra: 'desert' };
+/** Those who do something worth seeing when they stop. */
+const AT_REST: Partial<Record<CharacterId, string>> = { rattler: 'rattler-coiled', cobra: 'cobra-reared' };
 /** Studio settings per place: haze colour and thickness, ambient and key light. */
 const STUDIO: Record<Biome, { fog: number; density: number; hemi: number; key: number }> = {
   bush: { fog: 0x0d2224, density: 0.036, hemi: 1.3, key: 6 },
@@ -29,6 +31,8 @@ const STUDIO: Record<Biome, { fog: number; density: number; hemi: number; key: n
   volcano: { fog: 0x34160e, density: 0.030, hemi: 0.9, key: 4.6 },
   geysers: { fog: 0x8a9a9a, density: 0.026, hemi: 0.6, key: 4.4 },
   fiord: { fog: 0x20323a, density: 0.030, hemi: 1.0, key: 4.2 },
+  swamp: { fog: 0x2a3820, density: 0.032, hemi: 1.0, key: 5 },
+  desert: { fog: 0xa87c4c, density: 0.024, hemi: 0.55, key: 4.8 },
 };
 /** The stage's middle, in the coordinates of the air around it. */
 const CENTRE = new THREE.Vector3(12, 0, 12);
@@ -66,6 +70,7 @@ export class ModelViewer {
   /** The rest of a centipede. */
   private train: CharacterRig[] = [];
   private wanted: CharacterId | null = null;
+  private shown: CharacterId = 'kiwi';
   private last = performance.now();
   /** Show the walk cycle (true) or standing still. */
   walking = true;
@@ -117,6 +122,7 @@ export class ModelViewer {
     this.dress(HOME[id] ?? 'bush');
     this.holder.clear();
     this.rig = buildCharacter(id);
+    this.shown = id;
     this.train = id === 'centipede' ? Array.from({ length: 5 }, () => buildCharacter(id)) : [];
     this.train.forEach((r, i) => {
       // Lies in a gentle curve behind its head.
@@ -224,6 +230,23 @@ export class ModelViewer {
       ring('rimu1', 6, 10.5, 14, 0.9, 1.2);
       ring('fern', 14, 4.8, 8, 0.7, 1.2);
       ring('fiordrock', 6, 5.5, 9, 0.4, 0.9, 0.15);
+    } else if (biome === 'swamp') {
+      ring('bigswamp', 8, 14, 19, 0.9, 1.3);
+      ring('swamptree1', 5, 10, 13, 0.9, 1.2);
+      ring('cattail', 11, 5, 9.5, 0.6, 1.1);
+      ring('fern', 9, 4.6, 8, 0.6, 1.0);
+      for (let i = 0; i < 5; i++) {
+        const a = i * 1.257 + 0.9;
+        const p = pool('bog', 2.8, { sky: 0x93a878, sun: new THREE.Vector3(...mood.sunAt) });
+        p.position.set(Math.cos(a) * 8.5, p.position.y, Math.sin(a) * 8.5);
+        this.set.add(p);
+      }
+    } else if (biome === 'desert') {
+      ring('redrock1', 8, 5, 9, 0.35, 1.1, 0.15);
+      ring('hoodoo', 7, 10, 16, 1.1, 2.4, 0.5);
+      ring('redrock2', 6, 12, 18, 1.6, 3.2, 0.5);
+      ring('cactus1', 6, 7.5, 12, 0.9, 1.4);
+      ring('cactus2', 8, 4.8, 8, 0.8, 1.3);
     } else {
       ring('seastack', 13, 7, 17, 0.5, 2.4);
       ring('driftlog', 3, 6, 8, 0.7, 0.9, 0.3);
@@ -250,7 +273,7 @@ export class ModelViewer {
     this.last = now;
     SHARED.uTime.value = now / 1000;
     if (!this.dragging) this.yaw += dt * 0.00018; // slow turntable
-    this.rig?.animate({ dtMs: dt, time: now, speed: this.walking ? 4 : 0, pose: 'walk' });
+    this.rig?.animate({ dtMs: dt, time: now, speed: this.walking ? 4 : 0, pose: this.walking ? 'walk' : (AT_REST[this.shown] ?? 'walk') });
     this.train.forEach((r, i) => r.animate({ dtMs: dt, time: now, speed: this.walking ? 4 : 0, pose: i === this.train.length - 1 ? 'centipede-tail' : 'centipede-seg', link: i + 1 }));
     const d = this.fit * this.zoom;
     const [s, c] = [Math.sin(this.yaw), Math.cos(this.yaw)];

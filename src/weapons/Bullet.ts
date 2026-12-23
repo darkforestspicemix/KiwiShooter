@@ -17,6 +17,14 @@ export class Bullet extends Phaser.Physics.Arcade.Image {
   /** Bursts on the first thing it hits (Mud Popper). */
   splashRadius = 0;
   splashMul = 0;
+  /** Poison instead of fire, adding up over this many hits (Blowgun). */
+  venom = 0;
+  /** Knocks enemy shots out of the air (Flax Whip). */
+  parry = false;
+  /** Needles it bursts into where it ends (Cactus Gun). */
+  shards: { count: number; mul: number; rangePx: number } | null = null;
+  /** Called with where it ended, for those. */
+  onBurst: ((b: Bullet) => void) | null = null;
   /** Extra enemies this shot may still pass through. */
   pierceLeft = 0;
   /** Enemies already hit, so a piercing shot never hits the same one twice. */
@@ -33,7 +41,9 @@ export class Bullet extends Phaser.Physics.Arcade.Image {
 
   fire(x: number, y: number, angle: number, speed: number, range: number, damage: number, texture = 'seed', knockback = 0, stunMs = 0, pierce = 0, slowMul = 1, slowMs = 0, bounces = 0): void {
     this.bouncesLeft = bounces;
-    this.burnMs = this.chain = this.splashRadius = 0;
+    this.burnMs = this.chain = this.splashRadius = this.venom = 0;
+    this.parry = false;
+    this.shards = this.onBurst = null;
     this.slowMul = slowMul;
     this.slowMs = slowMs;
     this.pierceLeft = pierce;
@@ -64,11 +74,19 @@ export class Bullet extends Phaser.Physics.Arcade.Image {
   preUpdate(_time: number, delta: number): void {
     if (!this.active) return;
     this.travelled += (this.speed * delta) / 1000;
-    if (this.travelled >= this.range) this.kill();
+    if (this.travelled >= this.range) this.end();
     else if ((this.body as Phaser.Physics.Arcade.Body).bounce.x > 0) {
       const v = (this.body as Phaser.Physics.Arcade.Body).velocity;
       this.setRotation(Math.atan2(v.y, v.x)); // face the way it flies after a ricochet
     }
+  }
+
+  /** Over: bursts, if it is that kind. */
+  end(): void {
+    const { onBurst } = this;
+    this.kill();
+    this.onBurst = null;
+    onBurst?.(this);
   }
 
   kill(): void {

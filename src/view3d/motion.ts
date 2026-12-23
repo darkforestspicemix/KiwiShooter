@@ -148,17 +148,21 @@ export class Limb {
   private readonly la: number;
   private readonly lb: number;
 
-  /** `body`: where the bone it hangs from rests. `out`: how far beyond the knee, against hip to knee, the foot rests. */
+  /** `body`: where the bone it hangs from rests. `out`: how far beyond the knee, against hip to knee, the foot rests; unless it has a bone of its own. */
   constructor(
     private thigh: THREE.Object3D,
     private shin: THREE.Object3D,
     body: THREE.Vector3,
     ground: number,
     out = 0.58 / 0.42,
+    foot: THREE.Object3D | null = null,
   ) {
     this.a = shin.position.clone();
-    this.rest.copy(body).add(thigh.position).add(V.set(this.a.x * (1 + out), 0, this.a.z * (1 + out)));
-    this.rest.y = ground;
+    if (foot) this.rest.copy(body).add(thigh.position).add(this.a).add(foot.position);
+    else {
+      this.rest.copy(body).add(thigh.position).add(V.set(this.a.x * (1 + out), 0, this.a.z * (1 + out)));
+      this.rest.y = ground;
+    }
     this.b = this.rest.clone().sub(body).sub(thigh.position).sub(this.a);
     this.la = this.a.length();
     this.lb = this.b.length();

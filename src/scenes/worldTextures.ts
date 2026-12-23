@@ -10,7 +10,7 @@ function painted(scene: Phaser.Scene, key: string, w: number, h: number, draw: (
   tex.refresh();
 }
 
-/** The 2D view's sprites for the Autumn Forest, the Glow-worm Caves, the Volcano, the Geyser Fields and the Stormy Fiord. */
+/** The 2D view's sprites for the Autumn Forest, the Glow-worm Caves, the Volcano, the Geyser Fields, the Stormy Fiord, the Swamp and the Desert. */
 export function worldTextures(scene: Phaser.Scene, g: G): void {
   const speckled = (key: string, base: number, bits: [number, number][], r: number, colors: number[]) => {
     g.clear();
@@ -89,6 +89,19 @@ export function worldTextures(scene: Phaser.Scene, g: G): void {
   g.fillStyle(0xf0b8ff).fillCircle(7, 6, 4);
   g.generateTexture('spore', 16, 16);
   crawlers(g);
+  swampAndDesert(g, speckled, stone, ridge, bits);
+  painted(scene, 'whirl', 240, 240, (x) => {
+    for (let arm = 0; arm < 4; arm++)
+      for (let i = 0; i < 70; i++) {
+        const k = i / 70;
+        const a = arm * 1.571 + k * 4.4;
+        const r = 8 + k * 104;
+        x.fillStyle = `rgba(${i % 3 ? '255,226,160' : '120,70,30'},${0.75 * (1 - k * 0.8)})`;
+        x.beginPath();
+        x.arc(120 + Math.cos(a) * r, 120 + Math.sin(a) * r, 4 + 9 * k, 0, 7);
+        x.fill();
+      }
+  });
   // Darkness with a soft hole in the middle; its radius here is what CavesHazard scales by.
   painted(scene, 'darkness', 512, 512, (x) => {
     const r = x.createRadialGradient(256, 256, 0, 256, 256, DARK_HOLE_PX * 1.25);
@@ -319,4 +332,224 @@ function crawlers(g: Phaser.GameObjects.Graphics): void {
   g.fillStyle(0x4ae080, 0.85).fillRoundedRect(4, 13, 16, 13, 3);
   g.fillStyle(0xe8ffd8).fillCircle(9, 18, 2.2).fillCircle(15, 21, 2.2).fillCircle(13, 16, 1.6);
   g.generateTexture('lantern', 24, 32);
+}
+
+type Speckled = (key: string, base: number, bits: [number, number][], r: number, colors: number[]) => void;
+type Tones = (key: string, tones: number[]) => void;
+
+/** Everyone and everything new in the Swamp and the Desert. All look to the right. */
+function swampAndDesert(g: G, speckled: Speckled, stone: Tones, ridge: Tones, bits: [number, number][]): void {
+  speckled('ground-swamp', 0x3a4224, bits, 3.6, [0x475228, 0x2e361c, 0x55602c]);
+  speckled('ground-desert', 0xd8aa6a, bits, 3, [0xe4bb7e, 0xc99a5a, 0xdfb272]);
+  stone('rock-desert', [0x8a4524, 0xb4623a, 0xd68a58, 0xe8b080]);
+  ridge('mossy', [0x3a3820, 0x5f6e2c, 0x86a03c]);
+  ridge('wreck', [0x5a3c24, 0x86603c, 0xb08a54]);
+  g.clear(); // on its roots
+  g.lineStyle(6, 0x4a3c24);
+  for (let i = 0; i < 9; i++) g.beginPath().moveTo(40, 40).lineTo(40 + Math.cos(i * 0.7) * 38, 40 + Math.sin(i * 0.7) * 38).strokePath();
+  g.fillStyle(0x2c3a18).fillCircle(40, 40, 32);
+  g.fillStyle(0x46561f).fillCircle(34, 34, 23);
+  g.fillStyle(0x64752c).fillCircle(44, 29, 11).fillCircle(27, 45, 8);
+  g.lineStyle(2, 0x9aa66a, 0.8);
+  for (const [x, y] of [[20, 52], [32, 62], [50, 60], [60, 46]]) g.beginPath().moveTo(x, y).lineTo(x - 2, y + 13).strokePath();
+  g.generateTexture('tree-swamp', 80, 80);
+
+  const eyes = (x: number, y: number, r: number, color: number, slit = true) => {
+    for (const s of [-1, 1]) {
+      g.fillStyle(color).fillCircle(x, y + s * Math.abs(r * 2.1), r);
+      g.fillStyle(0x100c04);
+      if (slit) g.fillEllipse(x + r * 0.2, y + s * Math.abs(r * 2.1), r * 0.6, r * 1.5);
+      else g.fillCircle(x + r * 0.35, y + s * Math.abs(r * 2.1), r * 0.5);
+    }
+  };
+  /** A body drawn as overlapping rounds along a path; `k` runs from 0 at the tail to 1 at the neck. */
+  const body = (n: number, at: (k: number) => [number, number], width: (k: number) => number, paint: (i: number, k: number) => number) => {
+    for (let i = 0; i <= n; i++) {
+      const [x, y] = at(i / n);
+      g.fillStyle(0x120c06, 0.45).fillCircle(x, y + 1.5, width(i / n) + 1.5);
+    }
+    for (let i = 0; i <= n; i++) {
+      const [x, y] = at(i / n);
+      g.fillStyle(paint(i, i / n)).fillCircle(x, y, width(i / n));
+    }
+  };
+
+  // Leech: a wet, striped slug; and holding on, bunched up.
+  const leech = (key: string, bunched: boolean) => {
+    g.clear();
+    const long = bunched ? 15 : 24;
+    body(12, (k) => [20 - long / 2 + k * long, 12 + (bunched ? 0 : Math.sin(k * 5) * 1.5)], (k) => (bunched ? 7.5 : 5) * (0.62 + 0.38 * Math.sin(k * 2.6 + 0.2)), (i) => (i % 3 ? 0x5a2430 : 0x7a3440));
+    g.lineStyle(1.6, 0xd88a3a, 0.9).beginPath().moveTo(20 - long / 2, 12).lineTo(20 + long / 2, 12).strokePath();
+    g.fillStyle(0xe0a0a0).fillCircle(20 + long / 2 + 1, 12, 3);
+    g.fillStyle(0x3a0c14).fillCircle(20 + long / 2 + 2, 12, 1.5);
+    g.generateTexture(key, 40, 24);
+  };
+  leech('leech', false);
+  leech('leech-gripping', true);
+
+  /** Four legs, elbows out, and a long tail. */
+  const lizard = (key: string, w: number, h: number, c: { dark: number; mid: number; light: number; eye: number }, s: { tail: number; body: number; wide: number; head: number; snout: number; legs: number }, extra: (cy: number, x: (v: number) => number) => void) => {
+    const cy = h / 2;
+    const x0 = w - 2 - s.snout - s.head - s.body; // where the body starts
+    g.clear();
+    g.lineStyle(s.wide * 0.42, c.dark);
+    for (const [at, back] of [[0.16, -1], [0.8, 1]])
+      for (const side of [-1, 1]) {
+        const x = x0 + s.body * at;
+        g.beginPath().moveTo(x, cy + side * s.wide * 0.6).lineTo(x + back * 4, cy + side * (s.wide + s.legs * 0.55)).lineTo(x + back * 4 + 5, cy + side * (s.wide + s.legs)).strokePath();
+        g.fillStyle(c.dark).fillCircle(x + back * 4 + 6, cy + side * (s.wide + s.legs), s.wide * 0.3);
+      }
+    body(22, (k) => [x0 - s.tail * (1 - k), cy + Math.sin((1 - k) * 5) * s.wide * 0.45 * (1 - k)], (k) => 1 + (s.wide * 0.72 - 1) * k ** 0.8, (i) => (i % 4 < 2 ? (key === 'lizard' ? c.light : c.mid) : c.dark));
+    g.fillStyle(c.dark).fillEllipse(x0 + s.body / 2, cy, s.body * 1.1, s.wide * 2);
+    g.fillStyle(c.mid).fillEllipse(x0 + s.body / 2, cy, s.body, s.wide * 1.55);
+    g.fillStyle(c.light).fillEllipse(x0 + s.body / 2, cy, s.body * 0.72, s.wide * 0.5);
+    g.fillStyle(c.mid).fillEllipse(x0 + s.body + s.head * 0.45, cy, s.head * 1.35, s.wide * 1.35);
+    g.fillStyle(c.mid).fillEllipse(x0 + s.body + s.head + s.snout * 0.35, cy, s.snout * 1.4, s.wide * 0.85);
+    extra(cy, (v) => x0 + v);
+    eyes(x0 + s.body + s.head * 0.6, cy, s.wide * 0.2, c.eye);
+    g.generateTexture(key, w, h);
+  };
+  lizard('lizard', 104, 52, { dark: 0x141e28, mid: 0x2e4454, light: 0xe8b428, eye: 0xffb020 }, { tail: 42, body: 32, wide: 10, head: 13, snout: 11, legs: 10 }, (cy, x) => {
+    g.fillStyle(0x141e28);
+    for (let i = 0; i < 6; i++) g.fillEllipse(x(3 + i * 5.4), cy, 3, 13);
+  });
+  lizard('basilisk', 84, 48, { dark: 0x0e6a4a, mid: 0x1fae72, light: 0x8ff0b0, eye: 0xffd020 }, { tail: 38, body: 23, wide: 7, head: 10, snout: 8, legs: 12 }, (cy, x) => {
+    g.fillStyle(0x38d8b0).fillTriangle(x(-3), cy, x(12), cy - 4, x(26), cy).fillTriangle(x(-3), cy, x(12), cy + 4, x(26), cy);
+    g.fillStyle(0xf0f0a0).fillCircle(x(5), cy - 6, 1.6).fillCircle(x(12), cy + 6, 1.6).fillCircle(x(19), cy - 6, 1.6);
+  });
+  lizard('croc', 216, 116, { dark: 0x2c3618, mid: 0x4c5a28, light: 0x6c7a36, eye: 0xffc020 }, { tail: 82, body: 66, wide: 25, head: 26, snout: 40, legs: 17 }, (cy, x) => {
+    g.fillStyle(0x232b12);
+    for (const row of [-0.5, 0, 0.5]) for (let i = 0; i < 9; i++) g.fillTriangle(x(-6 + i * 8), cy + row * 24 - 3, x(-6 + i * 8), cy + row * 24 + 3, x(2 + i * 8), cy + row * 24);
+    for (let i = 0; i < 8; i++) g.fillTriangle(x(-12 - i * 9), cy + Math.sin(i * 0.5) * 3 - 3, x(-12 - i * 9), cy + Math.sin(i * 0.5) * 3 + 3, x(-4 - i * 9), cy + Math.sin(i * 0.5) * 3);
+    g.fillStyle(0xf4ecd0);
+    for (let i = 0; i < 7; i++) for (const s of [-1, 1]) g.fillTriangle(x(96 + i * 6), cy + s * (13 - i * 0.6), x(100 + i * 6), cy + s * (13 - i * 0.6), x(98 + i * 6), cy + s * (18 - i * 0.6));
+    g.fillStyle(0x181c0c).fillCircle(x(134), cy - 4, 2).fillCircle(x(134), cy + 4, 2);
+  });
+
+  interface Snake { w: number; h: number; wide: number; waves: number; swing: number; base: number; back: number; mark: number; eye: number }
+  const head = (x: number, cy: number, r: number, c: Snake, tongue = true) => {
+    if (tongue) {
+      g.lineStyle(1.5, 0xe03048).beginPath().moveTo(x + r, cy).lineTo(x + r * 2, cy).lineTo(x + r * 2.5, cy - 3).strokePath();
+      g.beginPath().moveTo(x + r * 2, cy).lineTo(x + r * 2.5, cy + 3).strokePath();
+    }
+    g.fillStyle(0x120c06, 0.45).fillEllipse(x, cy + 1.5, r * 2.9, r * 2.3);
+    g.fillStyle(c.base).fillEllipse(x - r * 0.2, cy, r * 2.3, r * 2.2).fillEllipse(x + r * 0.55, cy, r * 1.7, r * 1.35);
+    g.fillStyle(c.back).fillEllipse(x - r * 0.2, cy, r * 1.5, r * 0.8);
+    eyes(x + r * 0.35, cy, r * 0.28, c.eye);
+  };
+  const snake = (key: string, c: Snake, more?: (cy: number, neck: number) => void) => {
+    g.clear();
+    const cy = c.h / 2;
+    const neck = c.w - c.wide * 4;
+    body(46, (k) => [6 + k * (neck - 6), cy + Math.sin(k * Math.PI * 2 * c.waves) * c.swing * Math.min(1, (1 - k) * 4)], (k) => c.wide * Math.min(1, 0.22 + k * 2.2, 1.55 - k * 0.75), (i) => (i % 5 < 2 ? c.mark : i % 5 === 2 ? c.back : c.base));
+    more?.(cy, neck);
+    head(neck + c.wide * 0.8, cy, c.wide * 1.02, c);
+    g.generateTexture(key, c.w, c.h);
+  };
+  const rattler: Snake = { w: 88, h: 34, wide: 5.6, waves: 1.6, swing: 7, base: 0x8a4a34, back: 0xf0d8a0, mark: 0x3a1a14, eye: 0xffb020 };
+  const rattle = (x: number, y: number, dx: number, dy: number) => {
+    for (let i = 0; i < 4; i++) g.fillStyle(i % 2 ? 0xe8d8a8 : 0xb89a60).fillCircle(x + dx * i, y + dy * i, 3 - i * 0.35);
+  };
+  snake('rattler', rattler, (cy) => rattle(8, cy, -2.2, 0));
+  g.clear();
+  body(56, (k) => [30 + Math.cos(k * 14) * (22 - 15 * k), 28 + Math.sin(k * 14) * (22 - 15 * k)], (k) => 5.6 * Math.min(1, 0.3 + k * 3), (i) => (i % 5 < 2 ? rattler.mark : i % 5 === 2 ? rattler.back : rattler.base));
+  rattle(50, 12, 2.4, -2.6);
+  head(44, 28, 7, rattler);
+  g.generateTexture('rattler-coiled', 74, 56);
+  const viper: Snake = { w: 72, h: 34, wide: 5.6, waves: 1.5, swing: 8, base: 0xc4502a, back: 0xe88a50, mark: 0x4a1c14, eye: 0xffd850 };
+  snake('viper', viper, (cy, neck) => {
+    g.fillStyle(0x7a4a24).fillTriangle(neck + 3, cy - 5, neck + 9, cy - 3, neck + 2, cy - 11).fillTriangle(neck + 3, cy + 5, neck + 9, cy + 3, neck + 2, cy + 11);
+  });
+  const cobra: Snake = { w: 188, h: 76, wide: 11, waves: 1.5, swing: 19, base: 0xc09428, back: 0xe8c458, mark: 0x3a2c1c, eye: 0xffc020 };
+  const hood = (x: number, cy: number, k: number) => {
+    g.fillStyle(0x120c06, 0.45).fillEllipse(x, cy + 2, 46 * k, 50 * k);
+    g.fillStyle(0x2e2a34).fillEllipse(x, cy, 44 * k, 47 * k);
+    g.fillStyle(0xd8a838).fillEllipse(x - 2 * k, cy, 32 * k, 34 * k);
+    g.fillStyle(0x2e2a34).fillEllipse(x, cy, 25 * k, 26 * k);
+    g.lineStyle(3.4 * k, 0xf0cc58).strokeCircle(x - 6 * k, cy - 7 * k, 4 * k).strokeCircle(x - 6 * k, cy + 7 * k, 4 * k);
+  };
+  snake('cobra', cobra, (cy, neck) => hood(neck - 8, cy, 0.72));
+  g.clear();
+  body(50, (k) => [58 + Math.cos(k * 11) * (46 - 26 * k), 50 + Math.sin(k * 11) * (42 - 24 * k)], (k) => 11 * Math.min(1, 0.25 + k * 2.4), (i) => (i % 5 < 2 ? cobra.mark : i % 5 === 2 ? cobra.back : cobra.base));
+  hood(84, 50, 1.45);
+  head(100, 50, 14, cobra);
+  g.generateTexture('cobra-reared', 140, 100);
+
+  // Scorpion: claws ahead, sting over its back.
+  g.clear();
+  g.lineStyle(4, 0x8a4a18);
+  for (const side of [-1, 1])
+    for (const [x, out, dx] of [[34, 23, -10], [41, 25, -3], [48, 25, 4], [54, 22, 10]]) g.beginPath().moveTo(x, 38 + side * 7).lineTo(x + dx * 0.6, 38 + side * out * 0.75).lineTo(x + dx * 1.3, 38 + side * (out + 7)).strokePath();
+  g.lineStyle(6, 0xa85a1c);
+  for (const side of [-1, 1]) g.beginPath().moveTo(58, 38 + side * 6).lineTo(66, 38 + side * 20).lineTo(76, 38 + side * 20).strokePath();
+  for (const side of [-1, 1]) {
+    g.fillStyle(0xc8721e).fillEllipse(83, 38 + side * 20, 24, 16);
+    g.fillStyle(0x4a2410).fillTriangle(86, 38 + side * 20 - 2, 97, 38 + side * 20 - 1, 97, 38 + side * 20 + 3);
+  }
+  g.fillStyle(0x7a3c12).fillEllipse(42, 38, 46, 25);
+  for (let i = 0; i < 6; i++) g.fillStyle(i % 2 ? 0xb0621c : 0xd08428).fillEllipse(26 + i * 6.4, 38, 9, 13 + 9 * Math.sin((i + 1) * 0.5));
+  g.fillStyle(0xb0621c).fillEllipse(60, 38, 14, 17);
+  for (let i = 0; i < 6; i++) g.fillStyle(i % 2 ? 0x9a5018 : 0xe09838).fillCircle(20 + i * 6.2, 38 + Math.sin(i * 0.9) * 2, 6.2 - i * 0.35);
+  g.fillStyle(0xffc030).fillCircle(56, 39, 5).fillTriangle(57, 35.5, 57, 42.5, 68, 39);
+  g.fillStyle(0x140a04).fillCircle(63, 35, 1.7).fillCircle(63, 41, 1.7);
+  g.generateTexture('scorpion', 100, 76);
+
+  // Shots.
+  g.clear();
+  g.lineStyle(2.4, 0x8a5a2c).beginPath().moveTo(4, 6).lineTo(18, 6).strokePath();
+  g.fillStyle(0xc8ff60).fillTriangle(17, 3, 17, 9, 26, 6);
+  g.fillStyle(0xf0642a).fillTriangle(0, 1, 8, 6, 0, 6).fillTriangle(0, 11, 8, 6, 0, 6);
+  g.generateTexture('dart', 26, 12);
+  g.clear();
+  for (const [r, w, c, a] of [[24, 9, 0x6f9c34, 0.75], [27, 4, 0xdcff9a, 1]]) g.lineStyle(w, c, a).beginPath().arc(0, 30, r, -1.05, 1.05).strokePath();
+  g.generateTexture('whip', 32, 60);
+  g.clear();
+  g.lineStyle(2, 0xfff2c4);
+  for (let i = 0; i < 12; i++) g.beginPath().moveTo(14, 14).lineTo(14 + Math.cos(i * 0.5236) * 13.5, 14 + Math.sin(i * 0.5236) * 13.5).strokePath();
+  g.fillStyle(0x2f7a2c).fillCircle(14, 14, 9.5);
+  g.fillStyle(0x6cc048).fillCircle(12, 12, 5.5);
+  g.fillStyle(0xff5a8a).fillCircle(18, 9, 3.2);
+  g.generateTexture('cactus', 28, 28);
+  g.clear();
+  g.fillStyle(0xf6ecb0).fillTriangle(0, 1, 0, 5, 16, 3);
+  g.generateTexture('needle', 16, 6);
+  g.clear();
+  g.fillStyle(0xc89050, 0.55).fillCircle(9, 13, 8).fillCircle(9, 9, 6);
+  g.fillStyle(0xecc080, 0.85).fillCircle(17, 11, 9);
+  g.fillStyle(0xffe4b0, 0.9).fillCircle(20, 9, 4.5);
+  g.generateTexture('sandpuff', 28, 23);
+  g.clear();
+  g.fillStyle(0xb0582c).fillCircle(14, 21, 10).fillRect(6, 11, 16, 5);
+  g.fillStyle(0xd07a48).fillCircle(11, 19, 4);
+  g.fillStyle(0xf0e4d0).fillRect(9, 5, 3, 7).fillRect(17, 6, 3, 6);
+  g.fillStyle(0xa844e0).fillEllipse(10.5, 5, 13, 8).fillEllipse(19, 7, 10, 7);
+  g.generateTexture('pot', 28, 32);
+  g.clear();
+  g.fillStyle(0xb07a3c).fillCircle(15, 15, 13);
+  g.lineStyle(3, 0xf4cc88);
+  for (let i = 0; i < 3; i++) g.beginPath().arc(15, 15, 4 + i * 4, i * 1.9, i * 1.9 + 3.6).strokePath();
+  g.generateTexture('vortex', 30, 30);
+  const drop = (key: string, r: number, dark: number, light: number) => {
+    const c = r + 2;
+    g.clear();
+    g.fillStyle(0xff4a20, 0.9).fillCircle(c + r, c, r + 1.8).fillTriangle(0, c, c + r, c - r, c + r, c + r);
+    g.fillStyle(dark).fillCircle(c + r, c, r).fillTriangle(3, c, c + r, c - r * 0.8, c + r, c + r * 0.8);
+    g.fillStyle(light).fillCircle(c + r * 1.2, c - r * 0.3, r * 0.45);
+    g.generateTexture(key, r * 3 + 5, r * 2 + 4);
+  };
+  drop('spit', 6, 0x7ab824, 0xe0ff90);
+  drop('venom', 7.5, 0xa8c828, 0xf8ffb0);
+  drop('mudclod', 8, 0x5a3a1c, 0x9a6c3c);
+
+  // What shows of someone underneath.
+  const bump = (key: string, w: number, h: number, [dark, mid, light]: number[]) => {
+    g.clear();
+    g.fillStyle(dark, 0.6).fillEllipse(w * 0.42, h / 2, w * 0.84, h * 0.7);
+    g.fillStyle(dark).fillEllipse(w * 0.66, h / 2, w * 0.66, h);
+    g.fillStyle(mid).fillEllipse(w * 0.68, h * 0.46, w * 0.52, h * 0.72);
+    g.fillStyle(light).fillEllipse(w * 0.74, h * 0.38, w * 0.26, h * 0.3);
+    g.generateTexture(key, w, h);
+  };
+  bump('sand-bump', 50, 30, [0xa87840, 0xe0b478, 0xf4d4a0]);
+  bump('mud-bump', 100, 60, [0x1e2210, 0x4a4a24, 0x7a7a3c]);
 }

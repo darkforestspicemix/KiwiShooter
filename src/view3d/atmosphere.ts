@@ -74,7 +74,17 @@ export const MOOD: Record<Biome, Mood> = {
     fog: 0x24363e, fogDensity: 0.0085, sky: ['#6f8c9c', '#161e1a'], hemi: [0xa4c4d6, 0x34402e, 1.05], sun: [0xb9d2ea, 2.7], sunAt: [-20, 32, 8], lantern: 80, back: [0x8cc2ff, 1.1], rim: [0.22, 0.36, 0.48],
     mist: [0xa9c2cc, 0.22], shafts: 0, rain: true, motes: { color: 0xcfe4f2, size: 0.09, count: 90, fall: 3, drift: 4, glow: 0.6 },
     grade: { exposure: 1.14, saturation: 1.08, shadows: [0.88, 0.99, 1.10], lights: [1.03, 1.0, 0.95], vignette: 0.68 }, ground: { near: 0xb4bcb8, far: 0x46524f, dapple: 0.2 },
+  },  swamp: {
+    fog: 0x2a3a24, fogDensity: 0.0095, sky: ['#8ba070', '#171c0e'], hemi: [0xb8c898, 0x2c3016, 0.62], sun: [0xffdf9c, 3.7], sunAt: [-23, 29, 4], lantern: 75, back: [0xa8e078, 0.9], rim: [0.26, 0.38, 0.16],
+    mist: [0xc8dca4, 0.24], shafts: 0.13, shaft: [0.88, 0.95, 0.55], motes: { color: 0xc4ff50, size: 0.15, count: 170, fall: -0.15, drift: 0.7, glow: 2.4 },
+    grade: { exposure: 1.06, saturation: 1.05, shadows: [0.93, 1.02, 0.97], lights: [1.06, 1.02, 0.88], vignette: 0.64 }, ground: { near: 0xb8c0a4, far: 0x4c543a, dapple: 0.85 },
   },
+  desert: {
+    fog: 0xd0a068, fogDensity: 0.0058, sky: ['#9cc0dc', '#a0703c'], hemi: [0xc4d8ea, 0xa87444, 0.52], sun: [0xffcf90, 4.4], sunAt: [-27, 25, 2], lantern: 8, back: [0xffb478, 0.5], rim: [0.54, 0.38, 0.20],
+    mist: [0xf0cc98, 0.09], shafts: 0, haze: 1, motes: { color: 0xffe2b0, size: 0.07, count: 190, fall: 0.05, drift: 3, glow: 0.8 },
+    grade: { exposure: 0.70, saturation: 1.16, shadows: [0.90, 0.97, 1.09], lights: [1.07, 1.0, 0.89], vignette: 0.68 }, ground: { near: 0xf6dcb8, far: 0xb88a60, dapple: 0.3 },
+  },
+
 };
 
 /** A soft gradient sky with a warm sun and a cool window, as reflections and ambient light (never drawn itself). */

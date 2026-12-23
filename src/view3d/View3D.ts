@@ -3,21 +3,22 @@ import { hurtAmount } from './fxTime';
 import type { ActorView, MapDescription, ViewEvent, WorldSnapshot } from '../view/types';
 import { PX_PER_UNIT, cameraPosition, DEFAULT_RIG, groundHit, headingToYaw, PHONE_RIG, pushToGround, toScene, toWorld } from './coords';
 import { geo } from './materials';
-import { buildBolt, buildMark, buildPickup, buildPortal, buildProp, buildProjectile, isBolt, shotColor } from './models';
+import { buildBolt, buildLob, buildMark, buildPickup, buildPortal, buildProp, buildProjectile, isBolt, shotColor } from './models';
 import { buildCharacter, type CharacterId, type CharacterRig } from './characters';
 import { bodyScale, motion } from './anim';
 import { buildScenery, sculptedObstacle, type Scenery } from './scenery';
-import { Air, environment, Lens, MOOD, type Mood } from './atmosphere';
+import { Air, cloudTexture, environment, Lens, MOOD, type Mood } from './atmosphere';
 import { Particles } from './particles';
 import { SHARED } from './pbr';
 import { glow, glowMap, scorchTexture } from './glow';
+import { Sandstorm } from './sandstorm';
 import { Terrain, fallingRock, leafBurst, lightning } from './terrain';
 import { charge, mudStain, ringWave, setRingWave, skyBolt, wetSamples } from './waterworks';
-import { ENEMIES } from '../config/balance';
+import { type EnemyKind, ENEMIES } from '../config/balance';
 import { createRng } from '../systems/rng';
 import { pixelRatio, ResolutionScaler, type Quality } from '../view/quality';
 import { isTouch, onStage, stage } from '../view/stage';
-import { castOf, CHAPTERS, type ChapterDef } from '../config/chapters';
+import { castOf, CHAPTERS, type Biome, type ChapterDef } from '../config/chapters';
 import { hasPlace, loadCharacters, loadPlace, model } from './assets';
 
 const u = (px: number) => px / PX_PER_UNIT;
@@ -56,6 +57,7 @@ export class View3D {
   private scenery: Scenery | null = null;
   private portals: THREE.Object3D[] = [];
   private terrain: Terrain | null = null;
+  private sandstorm: Sandstorm | null = null;
   /** Extra lamps for the maps that need them: lava, and shots in the dark. Hidden (and free) elsewhere. */
   private spots = Array.from({ length: 3 }, () => new THREE.PointLight(0xffffff, 0, 17, 1.7));
   private night = 0;
@@ -241,6 +243,8 @@ export class View3D {
     this.scenery.setDensity(this.quality === 'high' ? 1 : 0.5);
     this.air = new Air(mood, { w: u(map.width), h: u(map.height) }, createRng(map.width + 3));
     this.mapGroup.add(this.scenery.group, this.air.group);
+    this.sandstorm = map.biome === 'desert' ? new Sandstorm() : null;
+    if (this.sandstorm) this.mapGroup.add(this.sandstorm.group);
     for (const o of map.obstacles) {
       const obj = sculptedObstacle(o.type, map.biome, o.w, o.h, o.id);
       const p = toScene(o.x, o.y);
@@ -321,6 +325,32 @@ export class View3D {
         this.smoke.burst({ n: 4, at: p, color: 0x7a4e2c, speed: r * 1.2, up: 1.5, size: 1.2, grow: 1.2, life: 380, alpha: 0.6, gravity: 2, drag: 2 }, this.now);
         break;
       }
+      case 'cloud': {
+        const r = u(e.radius);
+        const g = new THREE.Group();
+        const puffs = Array.from({ length: 10 }, (_, i) => {
+          const a = i * 2.4;
+          const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTexture(), color: i % 2 ? 0x8a48c0 : 0xc080f0, transparent: true, opacity: 0, depthWrite: false, depthTest: false }));
+          m.position.set(Math.cos(a) * r * (i ? 0.2 + 0.062 * i : 0), 0.7 + (i % 3) * 0.45, Math.sin(a) * r * (i ? 0.2 + 0.062 * i : 0));
+          g.add(m);
+          return m;
+        });
+        g.position.copy(at(e.x, e.y));
+        let seeds = 0;
+        add(g, e.ms, (t) => {
+          const k = Math.min(1, t * 9, (1 - t) * 5);
+          puffs.forEach((m, i) => {
+            m.material.opacity = 0.55 * k;
+            m.material.rotation = this.now / 2600 + i;
+            m.scale.setScalar(r * (1.05 + 0.12 * Math.sin(this.now / 420 + i)) * (0.5 + 0.5 * k));
+          });
+          if (this.now > seeds) {
+            seeds = this.now + 60;
+            this.sparks.burst({ n: 1, at: g.position.clone().setY(0.5), color: 0xe0a0ff, speed: 0.6, up: 1.1, size: 0.14, life: 900, gain: 2, gravity: -0.5, spread: r }, this.now);
+          }
+        });
+        break;
+      }
       case 'drop':
         this.drop(at(e.x, e.y), u(e.radius), e.look, e.landsAt);
         break;
@@ -348,6 +378,13 @@ export class View3D {
       case 'blast': {
         const r = u(e.radius);
         const p = at(e.x, e.y, 0.5);
+        // Where the ground is soft, a body landing throws up what it lands in, and no fire.
+        const dust = e.scorch ? undefined : DUST[this.biome];
+        if (dust) {
+          this.smoke.burst({ n: 14, at: p, color: dust[0], speed: r * 2.2, up: 2.2, size: r * 0.5, grow: 1.6, life: 800, alpha: 0.5, gravity: -0.4, drag: 3, spread: r * 0.5 }, this.now);
+          this.smoke.burst({ n: 26, at: p, color: dust[1], speed: r * 2.8, up: r * 2.6, size: 0.3, life: 700, alpha: 1, gravity: 18, drag: 0.8, spread: r * 0.4 }, this.now);
+          break;
+        }
         const flash = glow(0xffc070, r * 3, 1);
         flash.material.depthTest = false; // or the ground would cut it off in a straight line
         flash.position.set(p.x, 1.2, p.z);
@@ -388,7 +425,7 @@ export class View3D {
         break;
       }
       case 'lob': {
-        const m = e.look ? buildProp(e.look) : new THREE.Mesh(geo('fxEgg', eggShape), eggMaterial());
+        const m = e.look ? buildLob(e.look) : new THREE.Mesh(geo('fxEgg', eggShape), eggMaterial());
         if (!e.look) m.scale.set(0.9, 1.2, 0.9);
         m.castShadow = true;
         const from = at(e.fromX, e.fromY);
@@ -539,11 +576,19 @@ export class View3D {
     SHARED.uTime.value = s.time / 1000;
     this.kiwiRig = this.syncCharacter(s.kiwi, 'kiwi', s.kiwi.pose, 1, dtMs, seen).userData.rig as CharacterRig;
     for (const e of s.enemies) {
-      // Underground (the Stoat Warlord tunnelling): the game hides it; the 3D view shows its snow mound.
-      const burrowed = e.kind === 'matriarch' && e.untargetable && !e.visible;
+      // Underground: the game hides it; the 3D view shows what moves above it.
+      const burrowed = DIGS.has(e.kind) && e.untargetable && !e.visible;
       this.syncCharacter({ ...e, visible: e.visible || burrowed }, e.kind, burrowed ? 'burrowed' : e.pose, (e.boss ? 1.15 : 1) * e.size, dtMs, seen, e.link);
       if (!e.visible && (e.kind === 'whitepossum' || e.kind === 'spider')) this.shade(e.id, e.x, e.y, e.kind === 'spider' ? 0.62 : 1, seen);
-      if (e.burning && Math.random() < 0.55) {
+      if (burrowed && e.kind !== 'matriarch' && Math.random() < 0.5) {
+        const p = toScene(e.x, e.y);
+        const mud = e.kind === 'croc';
+        this.smoke.burst({ n: 1, at: new THREE.Vector3(p.x, 0.4, p.z), color: mud ? 0x3a3418 : 0xe0b478, speed: 1.6, up: mud ? 4 : 2.4, size: mud ? 0.4 : 0.8, grow: mud ? 0 : 1, life: 520, alpha: mud ? 1 : 0.55, gravity: mud ? 14 : 1, spread: mud ? 1.8 : 0.9 }, this.now);
+      }
+      if (e.poisoned && Math.random() < 0.4) {
+        const p = toScene(e.x, e.y);
+        this.sparks.burst({ n: 1, at: new THREE.Vector3(p.x, 0.6 + Math.random(), p.z), color: Math.random() < 0.5 ? 0x7ae030 : 0xc0f050, speed: 0.5, up: 1.8, size: 0.26, life: 620, gain: 1.6, gravity: -1.2, spread: u(ENEMIES[e.kind].radius) * 0.9 }, this.now);
+      } else if (e.burning && Math.random() < 0.55) {
         const p = toScene(e.x, e.y);
         this.sparks.burst({ n: 1, at: new THREE.Vector3(p.x, 0.5 + Math.random(), p.z), color: Math.random() < 0.5 ? 0xff5a14 : 0xffa030, speed: 0.6, up: 3.2, size: 0.42, grow: -0.4, life: 420, gain: 2, gravity: -2, spread: u(ENEMIES[e.kind].radius) * 0.8 }, this.now);
       }
@@ -606,6 +651,11 @@ export class View3D {
         lamps.push({ at: new THREE.Vector3(pos.x, 3.2, pos.z), color: 0x3ce070 });
         item.rotation.z = Math.sin(s.time / 90) * 0.06;
         if (Math.random() < 0.3) this.sparks.burst({ n: 1, at: new THREE.Vector3(pos.x, 1, pos.z), color: 0x7dffa0, speed: 1.2, up: 2.4, size: 0.16, life: 900, gain: 2.4, gravity: -0.8, spread: 0.5 }, this.now);
+      }
+      if (p.kind === 'vortex') {
+        const born = (obj.userData.born ??= this.now) as number;
+        item.scale.setScalar(Math.min(1, 0.15 + (this.now - born) / 260));
+        this.smoke.burst({ n: 1, at: new THREE.Vector3(pos.x, 0.3, pos.z), color: 0xd8a868, speed: 5, up: 2.5, size: 1.1, grow: 1.2, life: 520, alpha: 0.45, gravity: 0, drag: 2, spread: 2.6 }, this.now);
       }
       if (p.kind === 'grub') item.scale.set(1 + 0.09 * Math.sin(s.time / 130 + p.id), 1, 1);
       if (p.kind === 'egg') item.rotation.z = p.lift > 0.2 ? Math.sin(s.time / 90) * 0.18 : p.lift ? Math.sin(p.id * 2.4) * 0.22 : 1.2; // jolting on a back, upright in the nest, lying on the ground
@@ -713,6 +763,12 @@ export class View3D {
     this.back.position.set(target.x + 18, 16, target.z - 26);
     this.back.target.position.set(target.x, 0, target.z);
     this.air?.update(s.time / 1000, this.focus, viewHeight);
+    if (this.sandstorm) {
+      const level = s.terrain.storm ?? 0;
+      this.sandstorm.update(s.time / 1000, this.focus, level, s.terrain.wind ?? 0);
+      (this.scene.fog as THREE.FogExp2).density = this.mood.fogDensity * (1 + 1.3 * level);
+      this.sun.intensity = this.mood.sun[1] * (1 - 0.72 * (this.dark ? this.night : 0)) * (1 - 0.35 * level);
+    }
 
     this.warmUp();
     this.draw();
@@ -781,6 +837,8 @@ export class View3D {
       g.add(burst.obj, fallingRock('boulder', 2), fallingRock('stalactite', 2), lightning([{ x: 0, y: 0 }, { x: 60, y: 0 }], 0xffffff));
     }
     g.add(buildBolt('leaf'), buildBolt('mudball'), buildBolt('wave'), buildBolt('echo'), buildProjectile('web', true), buildProjectile('leaf', true), ...wetSamples(this.biome));
+    if (this.biome === 'swamp') g.add(buildBolt('dart'), buildBolt('whip'), buildLob('pot'), buildProjectile('spit', true));
+    if (this.biome === 'desert') g.add(buildBolt('cactus'), buildBolt('sandpuff'), buildLob('vortex'), buildProp('vortex'), buildProjectile('venom', true));
     for (const t of ['seed', 'kauri']) g.add(buildProjectile(t), buildProjectile(t, true));
     for (const k of ['honey', 'feather', 'crate'] as const) g.add(buildPickup(k));
     for (const k of ['grub', 'egg', 'nest', 'burrow', 'lantern', 'web'] as const) g.add(buildProp(k));
@@ -921,6 +979,9 @@ export class View3D {
 
 /** Rings under predators share their ids, out of the way of everything else's. */
 const MARK_ID = 1e9;
+/** Dust and clods of maps where bosses and tails hit soft ground. */
+const DUST: Partial<Record<Biome, [dust: number, clods: number]>> = { swamp: [0x6a6440, 0x2e2814], desert: [0xe8bc80, 0xb07840] };
+const DIGS: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['matriarch', 'viper', 'croc']);
 const SHADE_ID = 2e9;
 const WAVE_ID = 3e9;
 const MOON = new THREE.Color(0x8fb4ff);
@@ -957,6 +1018,9 @@ function fadeLeaves(tree: THREE.Object3D, target: number): void {
   }
 }
 
+const LOW_SHADOW: Partial<Record<CharacterId, number>> = { spider: 0.8, skitter: 0.8, centipede: 0.8, scorpion: 0.8, lizard: 0.75, basilisk: 0.75, croc: 0.85 };
+const SNAKES = new Set<CharacterId>(['rattler', 'viper', 'cobra']);
+
 /** A soft dark patch under a character: grounds it in both qualities, and is the only shadow in Low. */
 function contactShadow(rig: CharacterRig, id: CharacterId): THREE.Mesh {
   const box = new THREE.Box3().setFromObject(rig.root);
@@ -965,9 +1029,15 @@ function contactShadow(rig: CharacterRig, id: CharacterId): THREE.Mesh {
     geo('contact', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)),
     new THREE.MeshBasicMaterial({ map: glowMap(), color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false }),
   );
-  const legs = id === 'spider' || id === 'skitter' || id === 'centipede' ? 0.8 : 1; // a body between spread legs
-  m.scale.set(size.x * (id === 'kiwi' ? 0.95 : 1.05) * legs, 1, size.z * 1.35 * legs * legs);
+  if (LOW_SHADOW[id]) size.multiplyScalar(LOW_SHADOW[id]!); // long and winding, or a body between spread legs
+  m.scale.set(size.x * (id === 'kiwi' ? 0.95 : 1.05), 1, size.z * 1.35 * (LOW_SHADOW[id] ?? 1));
   m.position.y = 0.025;
+  if (SNAKES.has(id)) {
+    // It is hardly ever straight: a wide, faint patch about its middle.
+    m.scale.set(size.x * 0.62, 1, size.x * 0.34);
+    m.position.x = -size.x * 0.12;
+    m.material.opacity = 0.32;
+  } else if (id === 'lizard' || id === 'basilisk' || id === 'croc') m.position.x = (box.min.x + box.max.x) / 2;
   m.userData.contact = true;
   return m;
 }

@@ -11,7 +11,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
  * a phone's browser closes a page that takes too much memory.
  */
 
-export const CHARACTER_MODELS = ['kiwi', 'rat', 'cat', 'possum', 'dog', 'stoat', 'matriarch', 'hedgehog', 'bighog', 'boar', 'stag', 'whitepossum', 'goat', 'ferret', 'wallaby', 'skitter', 'spider', 'centipede'] as const;
+export const CHARACTER_MODELS = ['kiwi', 'rat', 'cat', 'possum', 'dog', 'stoat', 'matriarch', 'hedgehog', 'bighog', 'boar', 'stag', 'whitepossum', 'goat', 'ferret', 'wallaby', 'skitter', 'spider', 'centipede', 'leech', 'lizard', 'basilisk', 'croc', 'rattler', 'viper', 'scorpion', 'cobra'] as const;
 /** Things that turn up on every map. */
 const PROP_MODELS = ['crate', 'honey', 'plume', 'portal', 'grub', 'egg', 'nest', 'burrow'];
 /** What grows and lies about on each map. */
@@ -24,6 +24,8 @@ export const PLACE_MODELS: Record<Biome, readonly string[]> = {
   volcano: ['basalt', 'lavarock1', 'lavarock2', 'charred', 'log'],
   geysers: ['sinter1', 'sinter2', 'vent', 'deadtree', 'driftlog'],
   fiord: ['rimu1', 'rimu2', 'fiordrock', 'cliff', 'log', 'fern', 'ponga'],
+  swamp: ['swamptree1', 'swamptree2', 'bigswamp', 'swamplog', 'cattail', 'fern'],
+  desert: ['redrock1', 'redrock2', 'hoodoo', 'arch', 'cactus1', 'cactus2', 'timber', 'wreck', 'dune'],
 };
 const BIOMES = Object.keys(PLACE_MODELS) as Biome[];
 /** Soft cut-out textures shared by all feathers and leaves. */

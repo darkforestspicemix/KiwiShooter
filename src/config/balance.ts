@@ -28,6 +28,9 @@ export interface BulletWeaponStats extends BaseWeaponStats {
   pellets: number;
   spreadDeg: number; // total fan width (or random jitter for single shots)
   pierce?: number; // extra enemies each shot passes through (upgrade)
+  shards?: { count: number; mul: number; rangePx: number }; // needles it bursts into, wherever it ends
+  venom?: number; // its burn is poison, which adds up over this many hits
+  parry?: boolean; // knocks enemy shots out of the air
   bounces?: number; // ricochets off obstacles this many times before stopping
   slowMul?: number; // hit enemies move at this fraction of their speed...
   slowMs?: number; // ...for this long
@@ -53,10 +56,16 @@ export interface MortarWeaponStats extends BaseWeaponStats {
   damage: number;
   blastRadius: number;
   cluster?: number; // small follow-up blasts around the impact (upgrade)
-  look?: 'lantern'; // what flies, if not an egg
+  look?: MortarLook; // what flies, if not an egg
   lureMs?: number; // stands there this long before it bursts...
   lurePx?: number; // ...and everyone this close goes for it instead of the kiwi
+  /** While it stands there, it drags predators in and wears them down (Sand Vortex). */
+  pull?: { px: number; speed: number; everyMs: number; damage: number };
+  /** A cloud stays where it burst, as wide as the blast (Mushroom Pot). */
+  cloud?: { ms: number; everyMs: number; damage: number; slowMul: number };
 }
+
+export type MortarLook = 'lantern' | 'pot' | 'vortex';
 
 /** Flies out, then back to the kiwi, passing through enemies (each can be hit once per pass). */
 export interface BoomerangWeaponStats extends BaseWeaponStats {
@@ -270,6 +279,107 @@ export const WEAPONS = {
     lureMs: 2200,
     lurePx: 340,
   },
+  /** The Swamp, slot 1. */
+  blowgun: {
+    kind: 'bullet',
+    name: 'Blowgun',
+    short: 'Dart',
+    texture: 'dart',
+    fireIntervalMs: 220,
+    bulletSpeed: 780,
+    rangePx: 560,
+    damage: 9,
+    pellets: 1,
+    spreadDeg: 2,
+    knockback: 0,
+    stunMs: 0,
+    burnDamage: 3, // for each dart in it...
+    burnMs: 2600,
+    venom: 3, // ...up to three
+  },
+  /** The Swamp, slot 2. */
+  flaxWhip: {
+    kind: 'bullet',
+    name: 'Flax Whip',
+    short: 'Whip',
+    texture: 'whip',
+    fireIntervalMs: 520,
+    bulletSpeed: 950,
+    rangePx: 185,
+    damage: 13,
+    pellets: 3,
+    spreadDeg: 95,
+    knockback: 430,
+    stunMs: 220,
+    pierce: 99,
+    hitRadius: 32,
+    parry: true,
+  },
+  /** The Swamp, slot 3. */
+  mushroomPot: {
+    kind: 'mortar',
+    name: 'Mushroom Pot',
+    short: 'Spores',
+    fireIntervalMs: 2300,
+    minRangePx: 80,
+    rangePx: 540,
+    flightMs: 540,
+    damage: 24,
+    blastRadius: 120,
+    look: 'pot',
+    cloud: { ms: 4200, everyMs: 420, damage: 7, slowMul: 0.55 },
+  },
+  /** The Desert, slot 1. */
+  cactusGun: {
+    kind: 'bullet',
+    name: 'Cactus Gun',
+    short: 'Cactus',
+    texture: 'cactus',
+    fireIntervalMs: 300,
+    bulletSpeed: 580,
+    rangePx: 430,
+    damage: 15,
+    pellets: 1,
+    spreadDeg: 3,
+    knockback: 0,
+    stunMs: 0,
+    shards: { count: 7, mul: 0.4, rangePx: 150 },
+  },
+  /** The Desert, slot 2. */
+  sandBlast: {
+    kind: 'bullet',
+    name: 'Sand Blaster',
+    short: 'Sand',
+    texture: 'sandpuff',
+    fireIntervalMs: 600,
+    bulletSpeed: 560,
+    rangePx: 250,
+    damage: 8,
+    pellets: 6,
+    spreadDeg: 60,
+    knockback: 360,
+    stunMs: 200,
+    slowMul: 0.5,
+    slowMs: 1500,
+    pierce: 2,
+    hitRadius: 15,
+    startlePx: 270, // blows buried vipers out of the sand
+  },
+  /** The Desert, slot 3. */
+  sandVortex: {
+    kind: 'mortar',
+    name: 'Sand Vortex',
+    short: 'Vortex',
+    fireIntervalMs: 3000,
+    minRangePx: 80,
+    rangePx: 540,
+    flightMs: 480,
+    damage: 42,
+    blastRadius: 120,
+    look: 'vortex',
+    lureMs: 2300,
+    pull: { px: 230, speed: 175, everyMs: 460, damage: 4 },
+  },
 } as const satisfies Record<string, WeaponStats>;
 
 /** Crate weapons: 15 s in a temporary slot 4. */
@@ -319,7 +429,7 @@ export const OBSTACLES = {
   spawnClearRadius: 200, // keep the spawn point free
 };
 
-export type EnemyKind = 'rat' | 'cat' | 'possum' | 'dog' | 'boar' | 'stoat' | 'matriarch' | 'hedgehog' | 'bighog' | 'stag' | 'whitepossum' | 'goat' | 'ferret' | 'wallaby' | 'skitter' | 'spider' | 'centipede';
+export type EnemyKind = 'rat' | 'cat' | 'possum' | 'dog' | 'boar' | 'stoat' | 'matriarch' | 'hedgehog' | 'bighog' | 'stag' | 'whitepossum' | 'goat' | 'ferret' | 'wallaby' | 'skitter' | 'spider' | 'centipede' | 'leech' | 'lizard' | 'basilisk' | 'croc' | 'rattler' | 'viper' | 'scorpion' | 'cobra';
 
 export interface EnemyStats {
   kind: EnemyKind;
@@ -510,6 +620,94 @@ export const ENEMIES: Record<EnemyKind, EnemyStats> = {
     score: 800,
     knockbackTaken: 0,
   },
+  leech: {
+    kind: 'leech',
+    name: 'Leech',
+    maxHealth: 16,
+    speed: 145,
+    radius: 10,
+    contactDamage: 5,
+    contactIntervalMs: 800,
+    score: 8,
+    knockbackTaken: 1,
+  },
+  lizard: {
+    kind: 'lizard',
+    name: 'Monitor Lizard',
+    maxHealth: 105,
+    speed: 125,
+    radius: 18,
+    contactDamage: 9,
+    contactIntervalMs: 800,
+    score: 45,
+    knockbackTaken: 0.35,
+  },
+  basilisk: {
+    kind: 'basilisk',
+    name: 'Basilisk',
+    maxHealth: 48,
+    speed: 185,
+    radius: 14,
+    contactDamage: 6,
+    contactIntervalMs: 800,
+    score: 35,
+    knockbackTaken: 0.8,
+  },
+  croc: {
+    kind: 'croc',
+    name: 'Old Crocodile',
+    maxHealth: 660,
+    speed: 100,
+    radius: 30,
+    contactDamage: 12,
+    contactIntervalMs: 900,
+    score: 800,
+    knockbackTaken: 0,
+  },
+  rattler: {
+    kind: 'rattler',
+    name: 'Rattlesnake',
+    maxHealth: 55,
+    speed: 115,
+    radius: 15,
+    contactDamage: 8,
+    contactIntervalMs: 800,
+    score: 35,
+    knockbackTaken: 0.6,
+  },
+  viper: {
+    kind: 'viper',
+    name: 'Sand Viper',
+    maxHealth: 40,
+    speed: 150,
+    radius: 14,
+    contactDamage: 7,
+    contactIntervalMs: 800,
+    score: 35,
+    knockbackTaken: 0.7,
+  },
+  scorpion: {
+    kind: 'scorpion',
+    name: 'Scorpion',
+    maxHealth: 105,
+    speed: 80,
+    radius: 21,
+    contactDamage: 10,
+    contactIntervalMs: 800,
+    score: 50,
+    knockbackTaken: 0.2,
+  },
+  cobra: {
+    kind: 'cobra',
+    name: 'King Cobra',
+    maxHealth: 490,
+    speed: 115,
+    radius: 28,
+    contactDamage: 11,
+    contactIntervalMs: 900,
+    score: 1000,
+    knockbackTaken: 0,
+  },
   boar: {
     kind: 'boar',
     name: 'Wild Boar',
@@ -695,6 +893,184 @@ export const MATRIARCH = {
   packCount: 3,
   enragePackCount: 5,
   maxStoatsForPack: 6,
+  dazeTaken: 0.35,
+};
+
+/** The Swamp: comes out of the bog in packs, latches on and has to be shaken off with a dodge. */
+export const LEECH = {
+  emergeMs: 900,
+  inchMs: 420, // stretches, then pulls its tail in
+  gripMs: 3600, // lets go by itself after this
+  gripSlow: 0.86, // each one hanging on slows the kiwi to this share
+  maxGrips: 4,
+  shakenPx: 85, // flung this far by a dodge...
+  shakenMs: 1100, // ...and needs this long to come to
+  againMs: 1500,
+};
+
+/** The Swamp: sprints in, then sweeps its tail all round. */
+export const LIZARD = {
+  sprintMul: 1.75,
+  sprintMs: 900,
+  walkMs: [900, 1700] as [number, number],
+  sweepRange: 92, // close enough to try
+  sweepRadius: 112,
+  sweepWarnMs: 620,
+  sweepDamage: 14,
+  sweepPushPx: 110, // the kiwi, if it is caught
+  tiredMs: 850,
+  againMs: 1900,
+};
+
+/** The Swamp: runs across water, stops to spit, and is gone again. */
+export const BASILISK = {
+  nearPx: 210,
+  farPx: 370,
+  runMs: [700, 1200] as [number, number],
+  spitRange: 470,
+  spitWarnMs: 480,
+  spitCount: 3,
+  spitArcDeg: 34,
+  spitSpeed: 300,
+  spitShotRange: 540,
+  spitDamage: 8,
+  restMs: 650,
+  hopBackPx: 130,
+};
+
+export type CrocAttack = 'dive' | 'sweep' | 'snap' | 'call';
+
+/** The Old Crocodile, boss of the Swamp. */
+export const CROC = {
+  roamMs: 1300,
+  windupMs: { dive: 500, sweep: 750, snap: 650, call: 600 } satisfies Record<CrocAttack, number>,
+  actCapMs: { dive: 5200, sweep: 260, snap: 4200, call: 120 } satisfies Record<CrocAttack, number>,
+  recoverMs: { dive: 700, sweep: 600, snap: 700, call: 500 } satisfies Record<CrocAttack, number>,
+  summonAttack: 'call' as CrocAttack,
+  summonCooldownMs: 9000,
+  enrageAt: 0.4,
+  enrageWindupMul: 0.7,
+  enrageRecoverMul: 0.7,
+  enrageSpeedMul: 1.25,
+
+  // Dive: sinks into the mud, a wake comes for the kiwi, and it breaches on the red circle.
+  wakeSpeed: 250,
+  wakeMs: 2600,
+  breachWarnMs: 650,
+  breachRadius: 125,
+  breachDamage: 20,
+  breachDazeMs: 1500, // belly flop...
+  breachDazeDamageMul: 1.5, // ...and it takes extra damage
+  // Sweep: the tail, all the way round; mud flies off it.
+  sweepRadius: 185,
+  sweepDamage: 17,
+  mudBalls: 10,
+  mudSpeed: 240,
+  mudRange: 520,
+  mudDamage: 7,
+  // Snap: jaws first, twice; biting into a tree or a log, it is stuck.
+  snaps: 2,
+  enrageSnaps: 3,
+  snapAimMs: 460,
+  snapSpeed: 590,
+  snapPastPx: 140,
+  snapMaxPx: 520,
+  snapDamage: 21,
+  stuckMs: 2200,
+  stuckDamageMul: 1.5,
+  sweepMaxRange: 230,
+  callCount: 5,
+  enrageCallCount: 7,
+  maxLeechesForCall: 6,
+  dazeTaken: 0.35,
+};
+
+/** The Desert: closes in, coils up with a rattle, and strikes in a line. */
+export const RATTLER = {
+  slither: 0.6, // radians to either side as it winds along
+  slitherMs: 640,
+  coilRange: 235,
+  coilMs: 780, // the rattle: get off the line
+  strikeSpeed: 780,
+  strikePastPx: 70,
+  strikeMaxPx: 300,
+  strikeDamage: 15,
+  strikeCapMs: 700,
+  tiredMs: 900, // stretched out, wide open
+  againMs: 1500,
+};
+
+/** The Desert: under the sand until it bursts out from below. */
+export const VIPER = {
+  digSpeed: 165,
+  trackMs: 6500,
+  nearPx: 26,
+  warnMs: 700,
+  radius: 66,
+  damage: 12,
+  dazedMs: 1400, // blown out of the sand
+  groundMs: [4200, 6200] as [number, number],
+  settleMs: 700, // after bursting out
+  sidewind: 0.9, // radians off the straight way to the kiwi
+  sidewindMs: 1100,
+  digWarnMs: 700, // wriggles in: a last chance to hit it
+};
+
+/** The Desert: claws up front, a sting that reaches over them. */
+export const SCORPION = {
+  frontArcDeg: 60, // shots from within ±60° of its face...
+  frontMul: 0.25, // ...lose most of their damage
+  turnDegPerSec: 105,
+  stingRange: 175,
+  stingWarnMs: 800,
+  stingRadius: 58,
+  stingDamage: 17,
+  stuckMs: 1300, // pulls its sting out: the claws are down
+  againMs: 1700,
+};
+
+export type CobraAttack = 'spit' | 'strike' | 'circle' | 'call';
+
+/** The King Cobra, boss of the Desert. */
+export const COBRA = {
+  roamMs: 1200,
+  windupMs: { spit: 600, strike: 500, circle: 450, call: 650 } satisfies Record<CobraAttack, number>,
+  actCapMs: { spit: 2600, strike: 6500, circle: 3200, call: 120 } satisfies Record<CobraAttack, number>,
+  recoverMs: { spit: 600, strike: 600, circle: 600, call: 500 } satisfies Record<CobraAttack, number>,
+  summonAttack: 'call' as CobraAttack,
+  summonCooldownMs: 9500,
+  enrageAt: 0.4,
+  enrageWindupMul: 0.75,
+  enrageRecoverMul: 0.7,
+  enrageSpeedMul: 1.25,
+
+  // Spit: fans of venom; the gaps move from one to the next.
+  volleys: 3,
+  enrageVolleys: 4,
+  spitEveryMs: 560,
+  drops: 7,
+  spitArcDeg: 92,
+  spitSpeed: 260,
+  spitRange: 640,
+  spitDamage: 8,
+  // Strike: rears over a red circle, and is there.
+  strikes: 3,
+  enrageStrikes: 4,
+  strikeWarnMs: 640,
+  strikeReachPx: 430,
+  strikeMs: 170,
+  strikeRadius: 82,
+  strikeDamage: 17,
+  dazeMs: 1600, // nose in the sand after the last one...
+  dazeDamageMul: 1.5, // ...and it takes extra damage
+  // Circle: runs a ring round the kiwi and spits inward.
+  circlePx: 265,
+  circleSpeed: 470,
+  circleMs: 2700,
+  circleSpitMs: 430,
+  callCount: 2,
+  enrageCallCount: 3,
+  maxVipersForCall: 3,
   dazeTaken: 0.35,
 };
 
@@ -959,6 +1335,26 @@ export const GEYSERS = {
   poolSpeedMul: 0.62,
 };
 
+/** Swamp map: deep bog that slows everyone not born in it, and that leeches come out of. */
+export const SWAMP = {
+  bogs: 11,
+  minRadius: 62,
+  maxRadius: 118,
+  speedMul: 0.55,
+  leechPx: 900, // leeches come out of a bog this close to the kiwi, if there is one...
+  leechFromKiwi: 190, // ...but not right beside it
+};
+
+/** Desert map: quicksand that drags you in, and sandstorms that push everyone about. */
+export const DESERT = {
+  sinks: 8,
+  minRadius: 66,
+  maxRadius: 104,
+  speedMul: 0.62,
+  dragSpeed: 62, // px/s toward the middle
+  storm: { firstMs: 16000, everyMs: 27000, warnMs: 2600, blowMs: 7500, fadeMs: 1200, push: 62 },
+};
+
 /** Autumn map: piles of leaves that predators hide in. */
 export const AUTUMN = {
   piles: 15,
@@ -1112,6 +1508,23 @@ export const VOLCANO_MIX: EnemyMixEntry[] = [
   { kind: 'possum', fromWave: 12, weight: 2, weightPerWave: 0.2 },
 ];
 
+/** The Swamp (waves 6-10): scales and slime, a new one each wave. */
+export const SWAMP_MIX: EnemyMixEntry[] = [
+  { kind: 'rat', fromWave: 6, weight: 3, weightPerWave: 0 },
+  { kind: 'leech', fromWave: 6, weight: 5, weightPerWave: 0.2, hint: 'Leeches crawl out of the bog and hang on. Dodge to shake them off!' },
+  { kind: 'lizard', fromWave: 7, weight: 3.2, weightPerWave: 0.4, hint: 'The Monitor Lizard sweeps its tail all round. Step out of the circle!' },
+  { kind: 'basilisk', fromWave: 8, weight: 3.4, weightPerWave: 0.4, hint: 'Basilisks run on water. Hit them when they stop to spit, or knock the spit away with the Whip!' },
+];
+
+/** The Desert (waves 11-15): whatever hides in the sand. */
+export const DESERT_MIX: EnemyMixEntry[] = [
+  { kind: 'rat', fromWave: 11, weight: 4, weightPerWave: 0 },
+  { kind: 'hedgehog', fromWave: 11, weight: 1.6, weightPerWave: 0, hint: HEDGEHOG_HINT },
+  { kind: 'rattler', fromWave: 11, weight: 3.4, weightPerWave: 0.2, hint: 'A rattle is a warning: step off the line, then hit the snake while it lies stretched out.' },
+  { kind: 'viper', fromWave: 12, weight: 2.6, weightPerWave: 0.3, hint: 'A moving bump? A viper under the sand! The Sand Blaster digs it out.' },
+  { kind: 'scorpion', fromWave: 13, weight: 2.2, weightPerWave: 0.3, hint: 'Claws stop shots from the front. Let the scorpion sting the ground, then go for it!' },
+];
+
 /** Geyser Fields (waves 6-10). */
 export const GEYSER_MIX: EnemyMixEntry[] = [
   { kind: 'stoat', fromWave: 6, weight: 5, weightPerWave: 0.4, hint: STOAT_HINT },
@@ -1132,10 +1545,10 @@ export const FIORD_MIX: EnemyMixEntry[] = [
 ];
 
 /** Enemies that arrive in packs rather than alone. */
-export const PACK_KINDS: EnemyKind[] = ['rat', 'stoat', 'skitter'];
+export const PACK_KINDS: EnemyKind[] = ['rat', 'stoat', 'skitter', 'leech'];
 
 /** No more than this many of these at once: each takes some watching. */
-export const MOST_AT_ONCE: Partial<Record<EnemyKind, number>> = { spider: 4, centipede: 3 };
+export const MOST_AT_ONCE: Partial<Record<EnemyKind, number>> = { spider: 4, centipede: 3, lizard: 5, basilisk: 5, viper: 4, scorpion: 4 };
 
 export const SPAWNER = {
   /** Minions a boss calls in get this share of the wave's extra health (0.5: x2 instead of x3 at wave 15). */
@@ -1197,7 +1610,7 @@ export const GOALS = {
   nest: {
     eggs: 3,
     seconds: 65,
-    raiders: ['rat', 'stoat', 'hedgehog', 'skitter'] as EnemyKind[], // the others keep the kiwi busy
+    raiders: ['rat', 'stoat', 'hedgehog', 'skitter', 'lizard'] as EnemyKind[], // the others keep the kiwi busy
     maxRaiders: 4, // after the eggs at the same time; Difficulty.goalNeed scales it
     othersShare: 0.4, // cats, dogs and possums: never more of the crowd than this, so thieves keep coming
     thiefSpeed: 80, // px/s at most, whoever it is: an egg is heavy

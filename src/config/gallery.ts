@@ -75,6 +75,42 @@ export const GALLERY: GalleryEntry[] = [
     tip: 'Work from the tail to the head, or lure it to a Lantern.',
   },
   {
+    id: 'leech', name: 'Bog Leech', sprite: 'leech', role: 'Predator',
+    description: 'Gets around like a spring and thinks like one. Has come for a drink.',
+    attacks: 'Climbs out of the bog in packs, hangs on to you, sips your health and slows you down.',
+    tip: 'A dodge shakes them all off at once. The Whip sweeps up the rest.',
+  },
+  {
+    id: 'lizard', name: 'Swamp Monitor', sprite: 'lizard', role: 'Predator',
+    description: 'The bouncer of the bog. Moves like a door, hits like one too.',
+    attacks: 'Waddles up, turns its side to you, and sweeps its tail all the way round: it knocks you flying.',
+    tip: 'Stay out of the red circle. It is too heavy to push, but poison darts keep working while you back away.',
+  },
+  {
+    id: 'basilisk', name: 'Bolting Basilisk', sprite: 'basilisk', role: 'Predator',
+    description: 'Runs across water because nobody ever told it that it can\'t.',
+    attacks: 'Dashes past on its hind legs, bog or no bog, then stops to spit at you.',
+    tip: 'Swat the spit away with the Whip, and hit it while it catches its breath.',
+  },
+  {
+    id: 'rattler', name: 'Rattlesnake', sprite: 'rattler', role: 'Predator',
+    description: 'Travels with its own drum kit. The solo always ends the same way.',
+    attacks: 'Winds up to you, coils, rattles, and strikes in a straight line, very fast.',
+    tip: 'Rattling stops? Step aside! Stretched out, it needs a while to gather itself up again.',
+  },
+  {
+    id: 'viper', name: 'Sand Viper', sprite: 'viper', role: 'Predator',
+    description: 'Has sand everywhere, and has stopped complaining about it.',
+    attacks: 'Follows you as a bump in the sand and bursts out under your feet.',
+    tip: 'Keep moving when a red circle shows. The Sand Blaster blows it out of the ground, belly up.',
+  },
+  {
+    id: 'scorpion', name: 'Emperor Scorpion', sprite: 'scorpion', role: 'Predator',
+    description: 'All armour at the front, all opinions at the back.',
+    attacks: 'Walks behind its claws, which shrug off most shots, and drives its sting into the red circle.',
+    tip: 'Shoot it from the side or from behind, or when its sting is stuck in the ground.',
+  },
+  {
     id: 'boar', name: 'Wild Boar', sprite: 'boar', role: 'Boss',
     description: 'Boss of the Native Bush. Immovable, bristly and short-tempered.',
     attacks: 'Charge; stomp (red circle); squeals for rats. Enraged below 40% health.',
@@ -121,5 +157,17 @@ export const GALLERY: GalleryEntry[] = [
     description: 'Boss of the Coast. Its spines take most of the sting out of shots to the face.',
     attacks: 'Rolls at you bouncing off rocks; fires a ring of quills; calls hedgehogs.',
     tip: 'Hit it from the side or behind, or while it is dizzy after a roll (1.6× damage).',
+  },
+  {
+    id: 'croc', name: 'Old Crocodile', sprite: 'croc', role: 'Boss',
+    description: 'Boss of the Swamp. So old that moss grows on it. So patient that you will not notice it until too late.',
+    attacks: 'Sinks into the mud and breaches under you; sweeps its tail; snaps two or three times in a row; calls leeches.',
+    tip: 'Put a tree between you and its jaws: they get stuck in it, and it takes extra damage. Poison works on it, too.',
+  },
+  {
+    id: 'cobra', name: 'King Cobra', sprite: 'cobra', role: 'Boss',
+    description: 'Boss of the Desert. Wears its crown on its neck, and expects you to bow.',
+    attacks: 'Fans of venom; three or four strikes in a row at the red circles; rings around you; calls vipers.',
+    tip: 'Count the strikes: after the last one its nose is in the sand, and it takes extra damage.',
   },
 ];

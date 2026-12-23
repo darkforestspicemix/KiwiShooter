@@ -224,13 +224,45 @@ def fiord(rng, n):
     things(18, twig, rng, zf)
 
 
+def swamp(rng, n):
+    h = pnoise(n, (3, 6, 13, 29), rng)
+    fine = pnoise(n, (40, 90, 180), rng)
+    H = 0.17 * h + 0.03 * fine
+    wet = np.clip(-h * 3.2 - 0.45, 0, 1)[..., None]
+    moss = np.clip((pnoise(n, (3, 7, 15, 40), rng) - 0.02) * 4 + fine * 0.9, 0, 1)[..., None] * (1 - wet)
+    mud = C(0.038, 0.030, 0.018) + (C(0.118, 0.092, 0.052) - C(0.038, 0.030, 0.018)) * np.clip(0.5 + fine * 0.8 + 0.2 * h, 0, 1)[..., None]
+    green = C(0.030, 0.046, 0.010) + (C(0.112, 0.138, 0.028) - C(0.030, 0.046, 0.010)) * np.clip(0.5 + fine * 0.9, 0, 1)[..., None]
+    base(np.maximum(H, -0.09) + 0.05 * moss[..., 0], (mud * (1 - moss) + green * moss) * (1 - 0.62 * wet) + C(0.010, 0.016, 0.008) * wet, 0.55)
+    zf = lambda p: max(-0.08, H[int(p[0] / S * n) % n, int(p[1] / S * n) % n]) + 0.025
+    leaves(700, 0.32, 0.20, [(0.105, 0.078, 0.034), (0.070, 0.052, 0.024), (0.085, 0.110, 0.030), (0.150, 0.130, 0.045)], rng, zf)
+    leaves(520, 0.09, 0.075, [(0.120, 0.200, 0.040), (0.160, 0.240, 0.055)], rng, zf, 0.1)  # duckweed
+    leaves(260, 0.75, 0.05, [(0.130, 0.125, 0.050), (0.080, 0.100, 0.028)], rng, zf)
+    things(44, lambda r: twig(r, (0.070, 0.050, 0.030)), rng, zf)
+
+
+def desert(rng, n):
+    h = pnoise(n, (2, 4, 9, 18), rng)
+    fine = pnoise(n, (64, 128, 256), rng)
+    g = np.linspace(0, 2 * math.pi, n, endpoint=False)
+    X, Y = np.meshgrid(g, g, indexing='ij')
+    w = np.sin(X * 17 + Y * 5 + h * 3.0 + 1.1 * np.sin(Y * 4) + 0.7 * np.sin(X * 3))
+    rip = 1 - 2 * np.abs(((np.arcsin(np.clip(w, -1, 1)) / np.pi) + 0.5)) ** 1.6  # sharp crests, long backs
+    H = 0.13 * h + 0.034 * rip * np.clip(0.75 + h, 0.15, 1) + 0.007 * fine
+    c = C(0.400, 0.235, 0.112) + (C(0.660, 0.450, 0.245) - C(0.400, 0.235, 0.112)) * np.clip(0.5 + 0.35 * h + 0.14 * rip + 0.4 * fine, 0, 1)[..., None]
+    base(H, c, 0.92)
+    zf = lambda p: H[int(p[0] / S * n) % n, int(p[1] / S * n) % n]
+    things(52, lambda r: stone(r, [(0.42, 0.22, 0.115), (0.54, 0.36, 0.21), (0.28, 0.15, 0.09)][r.integers(3)], 0.13), rng, zf)
+    leaves(34, 0.6, 0.035, [(0.46, 0.33, 0.15), (0.34, 0.24, 0.11)], rng, zf)
+    things(7, lambda r: twig(r, (0.42, 0.32, 0.22)), rng, zf)
+
+
 def tile(name, px=1024):
     import OpenEXR
     reset()
     M._cache.clear()
     s = bpy.context.scene
     s.render.threads_mode, s.render.threads = 'FIXED', int(os.environ.get('ART_THREADS', '2'))
-    {'bush': bush, 'winter': winter, 'coast': coast, 'autumn': autumn, 'volcano': volcano, 'caves': caves, 'geysers': geysers, 'fiord': fiord}[name](np.random.default_rng({'bush': 5, 'winter': 6, 'coast': 7, 'autumn': 8, 'volcano': 9, 'caves': 10, 'geysers': 11, 'fiord': 12}[name]), 420)
+    {'bush': bush, 'winter': winter, 'coast': coast, 'autumn': autumn, 'volcano': volcano, 'caves': caves, 'geysers': geysers, 'fiord': fiord, 'swamp': swamp, 'desert': desert}[name](np.random.default_rng({'bush': 5, 'winter': 6, 'coast': 7, 'autumn': 8, 'volcano': 9, 'caves': 10, 'geysers': 11, 'fiord': 12, 'swamp': 13, 'desert': 14}[name]), 420)
     world((1, 1, 1), 1.0)
     camera((S / 2, S / 2, 20), (S / 2, S / 2, 0), ortho=S)
     s.camera.rotation_euler = (0, 0, 0)

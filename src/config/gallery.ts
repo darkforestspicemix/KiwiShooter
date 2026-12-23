@@ -63,10 +63,10 @@ export const GALLERY: GalleryEntry[] = [
     tip: 'Make it charge into a tree: it is stunned and takes 1.5× damage.',
   },
   {
-    id: 'matriarch', name: 'Stoat Matriarch', sprite: 'matriarch', role: 'Boss',
-    description: 'Boss of the Winter Alps. Tunnels under the snow and calls her pack.',
+    id: 'matriarch', name: 'Stoat Warlord', sprite: 'matriarch', role: 'Boss',
+    description: 'Boss of the Winter Alps: chief of the gang that robs kiwi nests. Tunnels under the snow and calls in its raiders.',
     attacks: 'Burrow and erupt (red ring); triple lunge; calls stoats. Enraged below 40% health.',
-    tip: 'Step out of the ring, then hit her while she is dazed after bursting out (1.5× damage).',
+    tip: 'Step out of the ring, then hit it while it is dazed after bursting out (1.5× damage).',
   },
   {
     id: 'bighog', name: 'Giant Hedgehog', sprite: 'bighog', role: 'Boss',

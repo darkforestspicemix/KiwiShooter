@@ -341,7 +341,7 @@ function stoatBody(kind: 'stoat' | 'matriarch'): CharacterRig {
     at(ruff, r * 1.3, q.body.position.y + r * 0.2, 0);
     q.bodyPivot.add(ruff);
   }
-  // Underground (the Matriarch burrowing): only a moving mound of snow shows.
+  // Underground (the Stoat Warlord burrowing): only a moving mound of snow shows.
   const mound = part(sph(), 0xe6eef5, false);
   mound.scale.set(r * 1.8, r * 0.7, r * 1.3);
   mound.visible = false;

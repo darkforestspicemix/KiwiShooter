@@ -322,7 +322,7 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0x000000).fillCircle(40, 9, 1.4).fillCircle(40, 15, 1.4).fillCircle(43, 12, 1.6);
     g.generateTexture('stoat', 46, 24);
 
-    g.clear(); // Stoat Matriarch: big, darker, white ruff
+    g.clear(); // Stoat Warlord: big, darker, white ruff
     g.lineStyle(7, 0x5a3a24).beginPath().moveTo(2, 24).lineTo(18, 24).strokePath();
     g.fillStyle(0x111111).fillCircle(4, 24, 5);
     g.fillStyle(0x6b4630).fillEllipse(38, 24, 52, 30);
@@ -333,7 +333,7 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0x6b4630).fillCircle(60, 12, 4).fillCircle(60, 36, 4);
     g.generateTexture('matriarch', 78, 48);
 
-    g.clear(); // moving bump in the snow while she tunnels
+    g.clear(); // moving bump in the snow while it tunnels
     g.fillStyle(0xb8c9d6).fillEllipse(30, 20, 56, 32);
     g.fillStyle(0xffffff).fillEllipse(26, 16, 40, 20);
     g.fillStyle(0x9fb3c4).fillCircle(12, 26, 4).fillCircle(46, 28, 3).fillCircle(30, 32, 3);

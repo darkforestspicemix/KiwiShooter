@@ -282,9 +282,9 @@ export const ENEMIES: Record<EnemyKind, EnemyStats> = {
   },
   matriarch: {
     kind: 'matriarch',
-    name: 'Stoat Matriarch',
+    name: 'Stoat Warlord',
     maxHealth: 650, // times the wave's health multiplier: 1625 on wave 10
-    speed: 115, // between attacks; her lunges and tunnelling are much faster
+    speed: 115, // between attacks; its lunges and tunnelling are much faster
     radius: 24,
     contactDamage: 10,
     contactIntervalMs: 900,
@@ -384,7 +384,7 @@ export const STOAT = {
 
 export type MatriarchAttack = 'burrow' | 'lunge' | 'pack';
 
-/** The Stoat Matriarch, boss of the Winter Alps. */
+/** The Stoat Warlord, boss of the Winter Alps. */
 export const MATRIARCH = {
   roamMs: 1300,
   windupMs: { burrow: 500, lunge: 350, pack: 600 } satisfies Record<MatriarchAttack, number>,
@@ -403,7 +403,7 @@ export const MATRIARCH = {
   surfaceWarnMs: 550, // red ring before it erupts
   surfaceRadius: 115,
   surfaceDamage: 20,
-  surfaceDazeMs: 1200, // after bursting out she is dazed...
+  surfaceDazeMs: 1200, // after bursting out it is dazed...
   surfaceDazeDamageMul: 1.5, // ...and takes extra damage: the reward for dodging the eruption
   // Lunge: three quick pounces in a row, each aimed at where the kiwi is.
   lunges: 3,

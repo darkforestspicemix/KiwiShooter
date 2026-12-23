@@ -28,7 +28,7 @@ describe('ice', () => {
 });
 
 describe('Winter Alps chapter', () => {
-  it('is chapter 2, with the Frost Flinger and the Matriarch', () => {
+  it('is chapter 2, with the Frost Flinger and the Stoat Warlord', () => {
     const w = CHAPTERS[1];
     expect(w.name).toBe('Winter Alps');
     expect(w.mainWeapon).toBe(WEAPONS.frostFlinger);
@@ -47,7 +47,7 @@ describe('Winter Alps chapter', () => {
   });
 });
 
-describe('Matriarch attack choice', () => {
+describe('Stoat Warlord attack choice', () => {
   const pick = (d: number, canSummon: boolean) => {
     const rng = createRng(4);
     const c = { burrow: 0, lunge: 0, pack: 0 };

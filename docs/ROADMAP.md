@@ -12,7 +12,7 @@ Decisions agreed for the next phase.
 | Waves | Map | Map mechanic | Boss |
 |---|---|---|---|
 | 1–5 | Native bush | Trees and logs as cover | Wild Boar (done) |
-| 6–10 | Winter Alps | Ice (sliding), breakable snowdrifts | Stoat Matriarch (burrows, ambushes, calls a stoat pack) |
+| 6–10 | Winter Alps | Ice (sliding), breakable snowdrifts | Stoat Warlord (burrows, ambushes, calls a stoat pack) |
 | 11–15 | Coast | Tide floods part of the map | Giant Hedgehog (rolls; spines block shots from the front) |
 | 16–20 | Volcanic plateau | Steam vents that hurt everyone | Possum Overlord (jumps between trees) |
 | 21–25 | Fiordland rainforest | Rain and fog | Ferret Twins (shared health bar) |
@@ -34,7 +34,7 @@ Fern Flinger (bush) → Frost Flinger (winter, slows) → Pāua Disc (coast, ric
 ## Order
 1. M9 Collectibles ✅
 2. M10 Run structure: chapters, upgrade cards, portal, carried state ✅
-3. M11 Winter Alps chapter: map, stoats, Stoat Matriarch, Frost Flinger ✅
+3. M11 Winter Alps chapter: map, stoats, Stoat Warlord, Frost Flinger ✅
 4. M12 The Coast ✅ (prize screen now after wave 15)
 5. Difficulty (easy, medium, hard), spatial sound, 4K performance, red crosshair ✅
 6. Goals in the waves and game modes: Night Foraging, Most Wanted, Nest Guard, Boss Marathon ✅. Ideas not built yet: trap line, bird rescue, chick escort, last until dawn

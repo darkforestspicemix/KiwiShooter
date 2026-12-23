@@ -128,7 +128,7 @@ function curl(rig: CharacterRig, ball: THREE.Mesh, bone: THREE.Object3D, skins: 
   };
 }
 
-/** The Matriarch underground: a moving mound of snow. */
+/** The Stoat Warlord underground: a moving mound of snow. */
 function burrow(rig: CharacterRig, holder: THREE.Object3D): void {
   const mound = model('drift')?.clone(true);
   if (!mound) return;

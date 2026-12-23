@@ -410,7 +410,7 @@ export class View3D {
     SHARED.uTime.value = s.time / 1000;
     this.kiwiRig = this.syncCharacter(s.kiwi, 'kiwi', s.kiwi.pose, 1, dtMs, seen).userData.rig as CharacterRig;
     for (const e of s.enemies) {
-      // Underground (the Matriarch tunnelling): the game hides her; the 3D view shows her snow mound.
+      // Underground (the Stoat Warlord tunnelling): the game hides it; the 3D view shows its snow mound.
       const burrowed = e.kind === 'matriarch' && e.untargetable && !e.visible;
       this.syncCharacter({ ...e, visible: e.visible || burrowed }, e.kind, burrowed ? 'burrowed' : e.pose, (e.boss ? 1.15 : 1) * e.size, dtMs, seen);
     }

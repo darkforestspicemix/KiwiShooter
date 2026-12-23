@@ -41,7 +41,7 @@ export const CHAPTERS: ChapterDef[] = [
     boss: 'matriarch',
     biome: 'winter',
     mix: WINTER_MIX,
-    bossHint: 'Stoat Matriarch! Watch the snow bump, step out of the red ring, then hit her while she is dazed.',
+    bossHint: 'Stoat Warlord! Watch the snow bump, step out of the red ring, then hit it while it is dazed.',
     mainWeaponHint: 'Shots slow enemies down',
   },
   {

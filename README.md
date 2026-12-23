@@ -69,7 +69,7 @@ Each weapon keeps its own cooldown, so switching never resets it.
 | Hedgehog | 11 (coast) | Slow and spiny; curls up when hit (half damage for 1 s) | Keep shooting through the curl, or use the Mortar |
 | **Wild Boar** (boss) | 5 | Charges, stomps (red circle), squeals for rats. Enraged below 40% health | Step out of the circle or dodge through it; make it charge into a tree to stun it and deal 1.5× damage |
 
-| **Stoat Matriarch** (boss) | 10 | Burrows under the snow (a bump tunnels toward you, a red ring shows where she bursts out), triple lunge, calls stoat packs. Enraged below 40% | Step out of the ring, then hit her while she's dazed after bursting out (1.5× damage). A Kiwi Call digs her out |
+| **Stoat Warlord** (boss) | 10 | Burrows under the snow (a bump tunnels toward you, a red ring shows where it bursts out), triple lunge, calls stoat packs. Enraged below 40% | Step out of the ring, then hit it while it's dazed after bursting out (1.5× damage). A Kiwi Call digs it out |
 
 | **Giant Hedgehog** (boss) | 15 | Spines weaken shots hitting its face (±45°): half damage on Hard, three quarters on Medium, full on Easy. It turns slowly. Rolls at you, bouncing off rocks up to twice and hitting at most once per roll (barely hurt meanwhile), fires a ring of quills, calls hedgehogs. Enraged below 40% | Hit it from the side or behind, or right after a roll while it's dizzy (1.6× damage) |
 
@@ -94,7 +94,7 @@ Every 5 waves is a chapter: one map ending in a boss. After the boss (and after 
 | Chapter | Waves | Map | Main weapon (slot 1) | Boss |
 |---|---|---|---|---|
 | 1 | 1–5 | **Native Bush**: trees and logs | Fern Flinger | Wild Boar |
-| 2 | 6–10 | **Winter Alps**: snow, **ice** (you slide), **snowdrifts** (cover that breaks when shot), falling snow | **Frost Flinger** (shots slow enemies 40% for 1.2 s) | **Stoat Matriarch** |
+| 2 | 6–10 | **Winter Alps**: snow, **ice** (you slide), **snowdrifts** (cover that breaks when shot), falling snow | **Frost Flinger** (shots slow enemies 40% for 1.2 s) | **Stoat Warlord** |
 | 3 | 11–15 | **The Coast**: sand, boulders, driftwood, rock pools; every 40 s **the tide** floods the bottom third of the map for 12 s (4 s warning) and everyone in the water moves at 55% | **Pāua Disc** (ricochets off rocks and logs twice) | **Giant Hedgehog** |
 
 `?play&chapter=2` or `?play&chapter=3` starts at a later chapter. Beating the Giant Hedgehog wins the game.
@@ -148,7 +148,7 @@ Best with headphones: every sound comes from where it happens, so a growl on the
 | M8 Polish pass | ✅ |
 | M9 Collectibles | ✅ |
 | M10 Chapters, upgrade cards, portal, prize screen | ✅ |
-| M11 Winter Alps: ice, snowdrifts, stoats, Stoat Matriarch, Frost Flinger | ✅ |
+| M11 Winter Alps: ice, snowdrifts, stoats, Stoat Warlord, Frost Flinger | ✅ |
 | M12 The Coast: tide, boulders, hedgehogs, Giant Hedgehog, Pāua Disc | ✅ |
 | G1–G6 3D view, character gallery, 3D maps, performance | ✅ |
 | G7 Cinematic overhaul: sculpted models, new light and atmosphere, key art, new UI | ✅ |

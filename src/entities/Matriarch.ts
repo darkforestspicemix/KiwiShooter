@@ -9,12 +9,13 @@ import { idOf } from '../view/ids';
 type Sub = 'none' | 'tunnel' | 'surfacing' | 'aim' | 'pounce';
 
 /**
- * Stoat Matriarch, boss of the Winter Alps. Every attack has a warning:
+ * The Stoat Warlord, boss of the Winter Alps (`matriarch` in the code and the art, after its first name).
+ * Every attack has a warning:
  * - burrow: dives under the snow (can't be hit), a moving bump heads for the kiwi,
- *   a red ring shows where she'll burst out, then she erupts
+ *   a red ring shows where it'll burst out, then it erupts
  * - lunge: three quick pounces, each re-aimed, each with a short "!" first
  * - pack: calls stoats
- * Below 40% health she enrages: quicker, faster, bigger packs.
+ * Below 40% health it enrages: quicker, faster, bigger packs.
  */
 export class Matriarch extends Enemy {
   private brain = new BossBrain<MatriarchAttack>(easeBoss<MatriarchAttack, typeof MATRIARCH>(MATRIARCH, this.host.difficulty), (ctx, last, rng) =>
@@ -67,7 +68,7 @@ export class Matriarch extends Enemy {
 
   protected onKnocked(now: number): void {
     if (this.brain.phase === 'windup' || this.brain.phase === 'act') {
-      this.surface(); // a Kiwi Call digs her out
+      this.surface(); // a Kiwi Call digs it out
       this.brain.interrupt(now, MATRIARCH.recoverMs.lunge);
       this.sub = 'none';
       this.showAlert(false);
@@ -148,7 +149,7 @@ export class Matriarch extends Enemy {
         this.moveAt(this.angleTo(target), MATRIARCH.burrowSpeed * enr, false);
         this.bump?.setPosition(this.x, this.y).setRotation(Math.sin(now / 60) * 0.15);
         if (this.distanceTo(target) < 30 || now >= this.subUntil) {
-          // Stop and warn where she'll come up.
+          // Stop and warn where it'll come up.
           this.halt();
           this.sub = 'surfacing';
           this.subUntil = now + MATRIARCH.surfaceWarnMs * this.host.difficulty.warn * (this.enraged ? MATRIARCH.enrageWindupMul : 1);

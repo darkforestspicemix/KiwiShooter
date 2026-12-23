@@ -147,8 +147,9 @@ export class Hud {
     this.face.setPosition(mid - words / 2 - 28 - FACE.w / 2, by + 12);
     this.frame.setPosition(this.face.x, this.face.y);
     this.bannerBack.clear();
-    this.bannerBack.fillGradientStyle(INK, INK, INK, INK, 0, 0.8, 0, 0.8).fillRect(width / 2 - 480, by - 46, 480, 116);
-    this.bannerBack.fillGradientStyle(INK, INK, INK, INK, 0.8, 0, 0.8, 0).fillRect(width / 2, by - 46, 480, 116);
+    const half = Math.max(480, (words + pic) / 2 + 220); // still dark behind the ends of a long line
+    this.bannerBack.fillGradientStyle(INK, INK, INK, INK, 0, 0.8, 0, 0.8).fillRect(width / 2 - half, by - 46, half, 116);
+    this.bannerBack.fillGradientStyle(INK, INK, INK, INK, 0.8, 0, 0.8, 0).fillRect(width / 2, by - 46, half, 116);
     for (const y of [by - 46, by + 69]) {
       this.bannerBack.fillGradientStyle(0xc79a5b, 0xc79a5b, 0xc79a5b, 0xc79a5b, 0, 0.9, 0, 0.9).fillRect(width / 2 - 360, y, 360, 1.5);
       this.bannerBack.fillGradientStyle(0xc79a5b, 0xc79a5b, 0xc79a5b, 0xc79a5b, 0.9, 0, 0.9, 0).fillRect(width / 2, y, 360, 1.5);

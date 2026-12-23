@@ -56,7 +56,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private statusIcon: Phaser.GameObjects.Image;
   private dazedUntil = 0;
   private detour = new Detour();
-  /** True while it can't be hit or touched (the Matriarch underground). */
+  /** True while it can't be hit or touched (the Stoat Warlord underground). */
   untargetable = false;
   /** Set by the scene each frame: 1 normally, lower while wading through the tide. */
   terrainMul = 1;

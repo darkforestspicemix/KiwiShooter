@@ -22,7 +22,7 @@ export function slide(current: Vec2, target: Vec2, grip: number, dtMs: number): 
   return { x: current.x + (target.x - current.x) * k, y: current.y + (target.y - current.y) * k };
 }
 
-/** Matriarch picks: burrow anywhere (more when far), lunges up close, a pack when allowed. */
+/** The Stoat Warlord picks: burrow anywhere (more when far), lunges up close, a pack when allowed. */
 export function matriarchWeights(distance: number, canSummon: boolean, lungeMaxRange: number) {
   return {
     burrow: distance > 350 ? 4 : 2.5,

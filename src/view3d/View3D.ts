@@ -3,7 +3,7 @@ import { hurtAmount } from './fxTime';
 import type { ActorView, MapDescription, ViewEvent, WorldSnapshot } from '../view/types';
 import { PX_PER_UNIT, cameraPosition, DEFAULT_RIG, groundHit, headingToYaw, PHONE_RIG, pushToGround, toScene, toWorld } from './coords';
 import { geo } from './materials';
-import { buildBolt, buildPickup, buildPortal, buildProjectile, isBolt, shotColor } from './models';
+import { buildBolt, buildMark, buildPickup, buildPortal, buildProp, buildProjectile, isBolt, shotColor } from './models';
 import { buildCharacter, type CharacterId, type CharacterRig } from './characters';
 import { bodyScale, motion } from './anim';
 import { buildScenery, sculptedObstacle, type Scenery } from './scenery';
@@ -52,6 +52,8 @@ export class View3D {
   private rings = new Map<number, Fx>();
   private scenery: Scenery | null = null;
   private portal: THREE.Object3D | null = null;
+  private night = 0;
+  private dark = false;
   private now = 0;
   private lastFrame = 0;
   private shakeUntil = 0;
@@ -409,8 +411,8 @@ export class View3D {
     this.kiwiRig = this.syncCharacter(s.kiwi, 'kiwi', s.kiwi.pose, 1, dtMs, seen).userData.rig as CharacterRig;
     for (const e of s.enemies) {
       // Underground (the Matriarch tunnelling): the game hides her; the 3D view shows her snow mound.
-      const burrowed = e.untargetable && !e.visible;
-      this.syncCharacter({ ...e, visible: e.visible || burrowed }, e.kind, burrowed ? 'burrowed' : e.pose, e.boss ? 1.15 : 1, dtMs, seen);
+      const burrowed = e.kind === 'matriarch' && e.untargetable && !e.visible;
+      this.syncCharacter({ ...e, visible: e.visible || burrowed }, e.kind, burrowed ? 'burrowed' : e.pose, (e.boss ? 1.15 : 1) * e.size, dtMs, seen);
     }
     for (const p of s.projectiles) {
       const pos = toScene(p.x, p.y);
@@ -453,6 +455,24 @@ export class View3D {
       spin.rotation.y = p.kind === 'feather' ? -Math.PI / 2 + Math.sin(s.time / 600) * 0.7 : s.time / 700; // a feather is flat: it sways, facing the camera
       spin.position.y = 0.35 + Math.sin(s.time / 320) * 0.14;
     }
+    for (const p of s.props) {
+      const obj = this.ensure(p.id, `prop:${p.kind}`, () => buildProp(p.kind), seen);
+      const pos = toScene(p.x, p.y);
+      obj.position.set(pos.x, p.lift, pos.z);
+      obj.visible = p.visible;
+      if (p.kind === 'grub') obj.rotation.y = headingToYaw(p.rotation);
+      if (obj.userData.halo) (obj.userData.halo as THREE.Object3D).visible = !p.held;
+      const item = obj.userData.item as THREE.Object3D;
+      if (p.kind === 'grub') item.scale.set(1 + 0.09 * Math.sin(s.time / 130 + p.id), 1, 1);
+      if (p.kind === 'egg') item.rotation.z = p.lift > 0.2 ? Math.sin(s.time / 90) * 0.18 : p.lift ? Math.sin(p.id * 2.4) * 0.22 : 1.2; // jolting on a back, upright in the nest, lying on the ground
+    }
+    for (const m of s.marks) {
+      const obj = this.ensure(MARK_ID + m.id, `mark:${m.kind}`, () => buildMark(m.kind), seen);
+      const pos = toScene(m.x, m.y);
+      obj.position.set(pos.x, 0, pos.z);
+      obj.scale.setScalar((m.radius / 20) * (1.25 + 0.08 * Math.sin(s.time / 160)));
+    }
+    this.darken(s.night);
     for (const [id, obj] of this.actors) {
       if (!seen.has(id)) {
         this.release(obj);
@@ -551,6 +571,21 @@ export class View3D {
     this.draw();
   }
 
+  /** Eases into night and back: moonlight instead of sun, and the kiwi's own warm light stands out. */
+  private darken(night: number): void {
+    const n = (this.night += (night - this.night) * 0.04);
+    if (n < 0.002 && !night && !this.dark) return;
+    this.dark = n >= 0.002;
+    const { mood } = this;
+    const k = this.dark ? n : 0;
+    this.sun.color.set(mood.sun[0]).lerp(MOON, k * 0.85);
+    this.sun.intensity = mood.sun[1] * (1 - 0.72 * k);
+    this.hemi.intensity = mood.hemi[2] * (1 - 0.45 * k);
+    this.lantern.intensity = mood.lantern + (NIGHT_LANTERN - mood.lantern) * k;
+    const fog = this.scene.fog as THREE.FogExp2 | null;
+    fog?.color.set(mood.fog).lerp(NIGHT_FOG, k * 0.8);
+  }
+
   private draw(): void {
     if (this.quality === 'high') this.lens.render(this.now / 1000, hurtAmount(this.now - this.hurtAt));
     else this.renderer.render(this.scene, this.camera);
@@ -573,6 +608,8 @@ export class View3D {
     g.add(buildBolt('seed'));
     for (const t of ['seed', 'kauri']) g.add(buildProjectile(t), buildProjectile(t, true));
     for (const k of ['honey', 'feather', 'crate'] as const) g.add(buildPickup(k));
+    for (const k of ['grub', 'egg', 'nest', 'burrow'] as const) g.add(buildProp(k));
+    g.add(buildMark('bounty'));
     g.add(buildPortal(), textSprite('!', '#ffffff', 20));
     const egg = new THREE.Mesh(geo('fxEgg', eggShape), eggMaterial());
     egg.castShadow = true;
@@ -689,6 +726,12 @@ export class View3D {
     return obj;
   }
 }
+
+/** Rings under predators share their ids, out of the way of everything else's. */
+const MARK_ID = 1e9;
+const MOON = new THREE.Color(0x8fb4ff);
+const NIGHT_FOG = new THREE.Color(0x060d18);
+const NIGHT_LANTERN = 130;
 
 const eggShape = () => new THREE.SphereGeometry(0.35, 12, 8);
 const eggMaterial = () => new THREE.MeshStandardMaterial({ color: 0xf1e6cc, roughness: 0.35 });

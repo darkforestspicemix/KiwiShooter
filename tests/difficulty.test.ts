@@ -57,7 +57,7 @@ describe('difficulty levels', () => {
 
 describe('trying again', () => {
   const run: RunState = { ...newRun(1, 'medium'), score: 1000, kills: 50, health: 12, callCharge: 30, upgrades: ['maxHealth'] };
-  const at: WaveCheckpoint = { wave: 9, score: 2500, kills: 120, callCharge: 80, upgrades: ['maxHealth'] };
+  const at: WaveCheckpoint = { wave: 9, goalsWon: 2, score: 2500, kills: 120, callCharge: 80, upgrades: ['maxHealth'] };
   it('easy: the same wave, with what you had when it began', () => {
     expect(retryRun({ ...run, difficulty: 'easy' }, at)).toMatchObject({ chapter: 1, firstWave: 9, score: 2500, kills: 120, health: null });
   });

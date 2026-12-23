@@ -284,9 +284,17 @@ def scenery(name):
         one(T.plume(r), size=64, budget=200)
     elif name == 'portal':
         one(T.portal(r), size=1024, budget=6000)
+    elif name == 'grub':
+        one(T.grub(), size=256, budget=1100)
+    elif name == 'egg':
+        one(T.egg(), size=256, budget=900)
+    elif name == 'nest':
+        one(T.nest(r), size=1024, budget=6500)
+    elif name == 'burrow':
+        one(T.burrow(r), size=1024, budget=4500)
 
 
-SCEN = ['tree1', 'tree2', 'bigtree', 'ponga', 'pine', 'fern', 'rock1', 'rock2', 'rock3', 'snowrock', 'drift', 'seastack', 'log', 'driftlog', 'crate', 'honey', 'plume', 'portal']
+SCEN = ['tree1', 'tree2', 'bigtree', 'ponga', 'pine', 'fern', 'rock1', 'rock2', 'rock3', 'snowrock', 'drift', 'seastack', 'log', 'driftlog', 'crate', 'honey', 'plume', 'portal', 'grub', 'egg', 'nest', 'burrow']
 
 if __name__ == '__main__':
     for n in sys.argv[1:]:

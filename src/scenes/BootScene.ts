@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 
 const PORTRAITS = ['kiwi', 'rat', 'cat', 'possum', 'dog', 'stoat', 'matriarch', 'hedgehog', 'bighog', 'boar'];
-const ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy'];
+const ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest'];
 
 /** Loads the pictures (menus, icons) and draws the 2D view's sprites in code. A picture that fails to load is simply not shown. */
 export class BootScene extends Phaser.Scene {
@@ -203,6 +203,37 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0x000000, 0.5).fillTriangle(2, 2, 26, 13, 2, 24);
     g.fillStyle(0x6fd04a).fillTriangle(4, 5, 22, 13, 4, 21);
     g.generateTexture('arrow-pickup', 28, 26);
+
+    // Goals: grubs, eggs, the nest and the burrow, and arrows that show the way.
+    g.clear();
+    g.fillStyle(0x1c130a, 0.35).fillEllipse(17, 13, 32, 14);
+    for (let i = 0; i < 6; i++) g.fillStyle(i % 2 ? 0xf0dcae : 0xe0c48c).fillEllipse(6 + i * 4.4, 11, 9, 11 + Math.sin((i / 5) * Math.PI) * 4);
+    g.fillStyle(0x7a3b17).fillCircle(31, 11, 4);
+    g.generateTexture('goal-grub', 36, 22);
+    g.clear();
+    g.fillStyle(0x1c130a, 0.3).fillEllipse(11, 15, 20, 16);
+    g.fillStyle(0xe9ecd6).fillEllipse(11, 13, 17, 22);
+    g.fillStyle(0xffffff, 0.8).fillEllipse(8, 9, 5, 8);
+    g.generateTexture('goal-egg', 22, 26);
+    g.clear();
+    g.fillStyle(0x4a3018).fillCircle(36, 36, 35);
+    g.fillStyle(0x24160b).fillCircle(36, 36, 23);
+    for (let i = 0; i < 26; i++) {
+      const a = i * 0.77;
+      const b = a + 0.55;
+      g.lineStyle(3, [0x8a6236, 0x6b4826, 0xa67c48][i % 3]).beginPath().moveTo(36 + Math.cos(a) * 31, 36 + Math.sin(a) * 31).lineTo(36 + Math.cos(b) * (25 + (i % 4) * 2), 36 + Math.sin(b) * (25 + (i % 4) * 2)).strokePath();
+    }
+    g.generateTexture('goal-nest', 72, 72);
+    g.clear();
+    g.fillStyle(0x2f4a1e).fillEllipse(48, 36, 94, 70);
+    g.fillStyle(0x44662a).fillEllipse(46, 30, 78, 52);
+    g.fillStyle(0x0a0705).fillEllipse(48, 50, 38, 34);
+    g.lineStyle(5, 0x6b4826).beginPath().arc(48, 50, 21, Math.PI, Math.PI * 2).strokePath();
+    g.generateTexture('goal-burrow', 96, 72);
+    g.clear();
+    g.fillStyle(0x000000, 0.5).fillTriangle(2, 2, 26, 13, 2, 24);
+    g.fillStyle(0xffc23a).fillTriangle(4, 5, 22, 13, 4, 21);
+    g.generateTexture('arrow-goal', 28, 26);
 
     // Power weapon projectiles.
     g.clear();

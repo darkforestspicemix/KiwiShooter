@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
-import { FRESH_RUN, type RunState } from '../systems/run';
+import { FRESH_RUN, type FreshRun, type RunState } from '../systems/run';
 import { button } from '../ui/theme';
 import { isTouch } from '../view/stage';
 
 /** Starts again from an overlay on top of the frozen game: a new run, or the one given. */
-export function playAgain(s: Phaser.Scene, run: RunState | typeof FRESH_RUN = FRESH_RUN): void {
+export function playAgain(s: Phaser.Scene, run: RunState | FreshRun = FRESH_RUN): void {
   s.scene.stop();
   s.scene.get('Game').scene.restart(run);
 }

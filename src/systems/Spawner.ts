@@ -32,6 +32,8 @@ export class Spawner {
   private pools: Record<EnemyKind, Enemy[]> = { rat: [], cat: [], possum: [], dog: [], boar: [], stoat: [], matriarch: [], hedgehog: [], bighog: [] };
   /** Which predators the current chapter draws from. */
   mix: EnemyMixEntry[] = BUSH_MIX;
+  /** Something else to stay away from, besides the kiwi: the nest. */
+  avoid: { at: Vec2; px: number } | null = null;
 
   constructor(
     private scene: Phaser.Scene,
@@ -53,7 +55,7 @@ export class Spawner {
       { width: WORLD.width, height: WORLD.height, margin: 40 },
       kiwi,
       SPAWNER.minDistanceFromKiwi,
-      (pt) => this.isClear(pt.x, pt.y),
+      (pt) => this.isClear(pt.x, pt.y) && (!this.avoid || Math.hypot(pt.x - this.avoid.at.x, pt.y - this.avoid.at.y) >= this.avoid.px),
     );
     if (!centre) return 0;
 
@@ -80,6 +82,15 @@ export class Spawner {
     const boss = this.obtain(kind);
     boss.spawn(p.x, p.y, spec.bossHealthMul, bossSpeed, this.clock());
     return boss;
+  }
+
+  /** Places a single predator with this much health, away from the kiwi. Returns it, or null if there was no room. */
+  spawnOne(kind: EnemyKind, kiwi: Vec2, health: number, speedMul: number): Enemy | null {
+    const p = pickSpawnPoint(this.rng, { width: WORLD.width, height: WORLD.height, margin: 80 }, kiwi, SPAWNER.minDistanceFromKiwi, (pt) => this.isClear(pt.x, pt.y, 10));
+    if (!p) return null;
+    const e = this.obtain(kind);
+    e.spawn(p.x, p.y, health / e.stats.maxHealth, speedMul, this.clock());
+    return e;
   }
 
   /** Spawns `count` of `kind` in a ring around a point (boss summons). Returns how many were placed. */

@@ -557,6 +557,57 @@ export const WAVES = {
   clearBonusPerWave: 50,
 };
 
+export type GoalKind = 'forage' | 'bounty' | 'nest';
+
+/** Waves with something to do besides surviving. Counts and times are for Hard; Difficulty scales them. */
+export const GOALS = {
+  roundsPerMap: 3, // in the modes made of one goal
+  /** Predators keep coming until the goal is settled, but fewer at once and less often than in a plain wave. */
+  pressure: { alive: 0.5, interval: 1.7 },
+  retreatMs: 1400, // when it is settled, the rest run off
+  rewardDelayMs: 1500, // a moment to enjoy it before the cards
+  readyMs: 1500, // the clock starts a little after the announcement
+  forage: {
+    need: 20,
+    seconds: 90,
+    carry: 5,
+    slowPerGrub: 0.07, // five grubs: a third slower
+    onMap: 9,
+    clusterMax: 3,
+    regrowMs: 900,
+    minFromBurrow: 280,
+    maxFromBurrow: 800,
+    reachPx: 38,
+    burrowReachPx: 84,
+    spill: 3, // shaken loose by a hit
+    spillGraceMs: 700,
+    trailGapPx: 27,
+    scorePerGrub: 15,
+  },
+  nest: {
+    eggs: 3,
+    seconds: 65,
+    raiders: ['rat', 'stoat', 'hedgehog'] as EnemyKind[], // the others keep the kiwi busy
+    maxRaiders: 4, // after the eggs at the same time; Difficulty.goalNeed scales it
+    othersShare: 0.4, // cats, dogs and possums: never more of the crowd than this, so thieves keep coming
+    thiefSpeed: 80, // px/s at most, whoever it is: an egg is heavy
+    grabPx: 26,
+    graceMs: 2000, // a dropped egg can't be snatched again at once
+    reachPx: 44,
+    minSpawnFromNest: 560,
+    scorePerEgg: 150,
+  },
+  bounty: {
+    seconds: 60,
+    health: 600,
+    healthPerMap: 0.45, // more on each later map
+    score: 400,
+    thief: { speedMul: 1.3, honeyEveryMs: 9000, healShare: 0.2, reachPx: 34 },
+    ghost: { everyHealth: 0.22, hiddenMs: 2200, speedMul: 2, puffMs: 220, dazeMs: 700 },
+    pack: { guards: 4, shield: 0.25, recallMs: 9000 },
+  },
+};
+
 /** Space: a short dash with brief invulnerability. */
 export const DODGE = {
   speed: 700,

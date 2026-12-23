@@ -1,18 +1,18 @@
 import Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
 import { readBest } from '../systems/bestScore';
-import { CHAPTERS } from '../config/chapters';
+import { launch, resumeLaunch } from './launch';
 import { relayout } from './overlay';
 import { DIFFICULTIES, nextDifficulty } from '../config/difficulty';
 import { loadDifficulty, saveDifficulty } from '../systems/difficulty';
 import { FRESH_RUN } from '../systems/run';
 import { loadViewMode, otherMode, saveViewMode } from '../view/viewMode';
-import { loadView3D, view3dIfLoaded, view3dProgress, view3dReadyFor } from '../view3d/loader';
+import { loadView3D, view3dIfLoaded } from '../view3d/loader';
 import { loadQuality, saveQuality } from '../view/quality';
 import { loadMet } from '../systems/bestiary';
 import { GALLERY } from '../config/gallery';
 import { backdrop, body, button, C, embers, FONT, gild, heading, keyHint, rule, sides } from '../ui/theme';
-import { goFullscreen, isTouch } from '../view/stage';
+import { isTouch } from '../view/stage';
 import { language, LANGUAGES, num, otherLanguage, setLanguage, t } from '../i18n';
 
 const CONTROLS: [string, string][] = [
@@ -24,9 +24,6 @@ const CONTROLS: [string, string][] = [
   ['ESC', 'pause'],
   ['F', 'frame rate'],
 ];
-
-/** PLAY was pressed and the 3D art is still on its way. Outlives the scene, which starts over when a phone goes full screen. */
-let begun = false;
 
 export class MenuScene extends Phaser.Scene {
   constructor() {
@@ -54,7 +51,7 @@ export class MenuScene extends Phaser.Scene {
     else shade.fillGradientStyle(0x050c0c, 0x050c0c, 0x050c0c, 0x050c0c, 0, 0, 0.9, 0.9).fillRect(0, height - 110, width, 110);
 
     // Everything scales with the window's height, within reason. Touch screens get two columns with taller buttons.
-    const k = Phaser.Math.Clamp(Math.min(height / (touch ? 760 : 900), width / 1400), 0.62, 1.25);
+    const k = Phaser.Math.Clamp(Math.min(height / (touch ? 770 : 970), width / 1400), 0.62, 1.25);
     const edge = sides(Math.round(64 * k));
     const left = Math.round(edge.left);
     const right = Math.round(width - edge.right);
@@ -81,28 +78,16 @@ export class MenuScene extends Phaser.Scene {
       fn();
     };
 
-    const enter = () => {
-      begun = false;
-      this.scene.start('Game', FRESH_RUN);
+    const begin = () => {
+      sfx.unlock();
+      sfx.play('click');
+      launch(this, FRESH_RUN, (text) => play.setLabel(text));
     };
-    const wait = () => {
-      if (loadViewMode() === '2d' || view3dReadyFor(CHAPTERS[0])) return enter();
-      // Wait for the 3D art, so the game doesn't open in 2D and switch mid-fight. If it fails, 2D it is.
-      const show = () => play.setLabel(t('ENTERING THE BUSH  {n}%', { n: Math.round(view3dProgress() * 100) }));
-      show();
-      this.time.addEvent({ delay: 100, loop: true, callback: show });
-      let here = true;
-      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => (here = false));
-      void loadView3D().then(() => here && enter());
-    };
-    const begin = click(() => {
-      if (begun) return;
-      begun = true;
-      goFullscreen();
-      wait();
-    });
     const play = button(this, left, y, w, playH, t('PLAY'), 'ENTER', begin, true);
     y += playH + gap;
+    const openModes = click(() => this.scene.start('Modes'));
+    button(this, left, y, w, h, t('GAME MODES'), 'T', openModes);
+    y += h + gap;
 
     // Difficulty: what it means is spelled out under the button.
     const levelText = () => t('DIFFICULTY   {level}', { level: t(DIFFICULTIES[loadDifficulty()].label) });
@@ -113,7 +98,7 @@ export class MenuScene extends Phaser.Scene {
       showBest();
     });
     const level = button(this, left, y, w, h, levelText(), 'D', nextLevel);
-    const blurb = body(this, left + 4, y + h + 5 * k, t(DIFFICULTIES[loadDifficulty()].blurb), (touch ? 25 : 17) * k, C.bone, { wordWrap: { width: touch ? w * 1.15 : 0 } });
+    const blurb = body(this, left + 4, y + h + 5 * k, t(DIFFICULTIES[loadDifficulty()].blurb), (touch ? 25 : 17) * k, C.bone, { wordWrap: { width: touch ? w * 1.6 : 0 } });
     y += h + gap + 24 * k;
 
     // Touch screens: the rest goes in a column of its own on the right, under the best score.
@@ -175,6 +160,7 @@ export class MenuScene extends Phaser.Scene {
 
     const kb = this.input.keyboard;
     kb?.on('keydown-ENTER', begin);
+    kb?.on('keydown-T', openModes);
     kb?.on('keydown-D', nextLevel);
     kb?.on('keydown-G', openGallery);
     kb?.on('keydown-V', toggleView);
@@ -187,6 +173,6 @@ export class MenuScene extends Phaser.Scene {
     if (loadViewMode() === '3d') void loadView3D();
     // The layout is fixed at creation; build it again if the window changes size.
     relayout(this);
-    if (begun) wait(); // the window changed while the art was loading
+    resumeLaunch(this, (text) => play.setLabel(text)); // the window changed while the art was loading
   }
 }

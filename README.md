@@ -82,7 +82,7 @@ Enemies that attack show **!** first, so every hit can be avoided.
 
 ## Chapters, upgrades and the ending
 
-Every 5 waves is a chapter: one map ending in a boss. After the boss, **choose 1 of 3 upgrade cards**, then walk into the **portal** (a violet arrow points to it) to travel to the next map. Health, score, Kiwi Call charge and upgrades carry over. Main-weapon upgrades apply to slot 1, whichever weapon is in it. Beat the last chapter's boss to win the **Golden Kiwi**.
+Every 5 waves is a chapter: one map ending in a boss. After the boss (and after every goal reached, see below), **choose 1 of 3 upgrade cards**, then walk into the **portal** (a violet arrow points to it) to travel to the next map. Health, score, Kiwi Call charge and upgrades carry over. Main-weapon upgrades apply to slot 1, whichever weapon is in it. Beat the last chapter's boss to win the **Golden Kiwi**.
 
 | Group | Upgrades |
 |---|---|
@@ -110,6 +110,22 @@ One appears every 25–35 s (at most 2 at a time), 250–900 px from the kiwi. G
 | Weapon crate (~1 in 5) | A power weapon for 15 s in slot 4, selected automatically: **Hail Gatling** (very fast fire), **Harakeke Boomerang** (out and back through enemies), **Huhu Swarm** (homing beetles). When it runs out you're put back on your previous weapon |
 
 When 3 or fewer predators are left in a wave, arrows at the screen edge point to the ones off-screen.
+
+## Goals and game modes
+
+On every map, three of the five waves have a goal. Predators keep coming (fewer than in a plain wave) until it is settled. Reach it and you **choose an upgrade card**; miss it and you simply play on without one.
+
+| Goal | What to do | Easy / Medium / Hard |
+|---|---|---|
+| **Night Foraging** | Carry huhu grubs to your burrow before the time runs out. Five at a time at most; each one slows you down, a hit shakes some loose, and a full load is worth double points | 12 grubs in 117 s / 16 in 104 s / 20 in 90 s |
+| **Most Wanted** | Beat one marked predator before it gets away. A *thief* runs and heals on your honey, a *ghost* vanishes when hurt, a *pack leader* is shielded by its guards | 78 s / 69 s / 60 s |
+| **Nest Guard** | Rats, stoats and hedgehogs carry off the three eggs. Stop the thief, then touch the egg to send it home. One egg left at the end is enough | hold for 39 s / 52 s / 65 s |
+
+Gold arrows show where to go, red ones where an egg is being carried off.
+
+**PLAY** starts the campaign. **GAME MODES** in the menu starts one goal on its own (three rounds on each of the three maps), or the **Boss Marathon**: all three bosses, two upgrades after each, against the clock. The clock runs only while you fight; on Easy and Medium a fall means the same boss again with the clock still running. Each mode keeps its own best result per difficulty.
+
+For testing: `?play&mode=nest&chapter=2&wave=7` (modes `forage`, `bounty`, `nest`, `bossRush`; leave `mode` out for the campaign).
 
 ## How it plays
 
@@ -145,6 +161,7 @@ What's next, and the decisions behind it: [docs/ROADMAP.md](docs/ROADMAP.md).
 - `src/config/balance.ts`: all gameplay numbers
 - `src/scenes/`: Boot (loads pictures, draws the 2D sprites), Menu, Game, Gallery and the overlays
 - `src/systems/waves.ts`: difficulty curve and wave loop (no Phaser, fully tested)
+- `src/config/modes.ts`: which wave has which goal in each mode, and who is wanted; `src/systems/goals.ts`: the rules of the goals (no Phaser, tested); `src/goals/`: the goals in play, one class each. A goal gives predators errands, puts its things on the map, and says what the HUD and arrows show; the numbers are in `GOALS` in `balance.ts`
 - `src/entities/`, `src/weapons/`, `src/systems/`, `src/ui/`
 - `src/view/`: the view layer. `GameScene.snapshot()` describes each frame as plain data, `mapDescription` the static map, and `viewBus` announces short-lived effects (hits, deaths, blasts, warning rings, mortar lobs, shockwaves). `WorldHudCameras` draws the world and the HUD with separate cameras, so another renderer (the 3D view) can take over the world while the HUD and physics stay in Phaser
 - `src/view3d/`: the 3D view (Three.js): angled camera following the kiwi, physically based materials, shadows, per-map light. It draws only from the snapshot, the map description and the effect events, so it cannot change gameplay. `assets.ts` downloads the models and textures in `public/art/`; `rigged.ts` moves the characters' skeletons (walking with planted feet, aiming, crouching, leaping, rearing, rolling, falling), with its maths in `motion.ts` (the simple code-built characters in `characters.ts` stand in if a download fails); `sculpted.ts` gives the scenery models their materials; `pbr.ts` holds the materials (characters, leaves, ground), `atmosphere.ts` each map's mood (light, mist, shafts, bloom, colour grade), `scenery.ts` the ground, undergrowth, surrounding forest, ice and water (`water.ts`), and `particles.ts` sparks and smoke. Its canvas sits behind Phaser's transparent canvas; aiming casts a ray from the 3D camera to the ground. The 3D code (with Three.js) is a separate download, fetched only the first time 3D or the gallery is opened (`loader.ts`)

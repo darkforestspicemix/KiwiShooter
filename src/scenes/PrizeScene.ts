@@ -4,11 +4,17 @@ import { backdrop, body, C, embers, FONT, gild, heading, rule } from '../ui/them
 import { stats } from './GameOverScene';
 import { choiceHeight, choices, playAgain, relayout, toMenu } from './overlay';
 import { num, t } from '../i18n';
+import { MODES, roundsOf, type ModeId } from '../config/modes';
+import { CHAPTERS } from '../config/chapters';
+import { raceTime } from '../systems/goals';
 
 export interface PrizeData {
+  mode: ModeId;
   score: number;
   kills: number;
-  wave: number;
+  goalsWon: number;
+  /** Time spent fighting: the marathon's result. */
+  ms: number;
   upgrades: number;
   /** Label of the difficulty it was won on. */
   difficulty: string;
@@ -40,21 +46,23 @@ export class PrizeScene extends Phaser.Scene {
     const real = this.textures.exists('icon-trophy');
     const trophy = this.add.image(cx, y - 100 - cup / 2, real ? 'icon-trophy' : 'trophy').setScale(0);
     this.tweens.add({ targets: trophy, scale: real ? cup / trophy.height : cup / 184, duration: 700, ease: 'Back.Out' });
-    heading(this, cx, y - 92, t('AWARDED: THE GOLDEN KIWI  ·  {level}', { level: t(data.difficulty) }), 26, C.gold, { letterSpacing: 5 }).setOrigin(0.5);
+    const mode = MODES.find((m) => m.id === data.mode);
+    const race = data.mode === 'bossRush';
+    heading(this, cx, y - 92, mode ? `${t(mode.name).toUpperCase()}  ·  ${t(data.difficulty)}` : t('AWARDED: THE GOLDEN KIWI  ·  {level}', { level: t(data.difficulty) }), 26, C.gold, { letterSpacing: 5 }).setOrigin(0.5);
     const size = Math.round(Math.min(84, width / 14));
     gild(this.add.text(cx, y - 28, t('YOU SAVED THE BUSH'), { fontFamily: FONT.title, fontSize: `${size}px`, padding: { x: 10, y: 8 } }).setOrigin(0.5));
     rule(this, cx, y + 34, 760, 'centre');
     stats(this, cx, y + 54, [
-      [t('SCORE'), num(data.score)],
-      [t(data.newBest ? 'NEW BEST' : 'BEST'), num(data.best)],
-      [t('WAVES'), `${data.wave}`],
+      race ? [t('TIME'), raceTime(data.ms)] : [t('SCORE'), num(data.score)],
+      [t(data.newBest ? 'NEW BEST' : 'BEST'), race ? raceTime(data.best) : num(data.best)],
+      race ? [t('BOSSES'), `${CHAPTERS.length}`] : [t('GOALS'), `${data.goalsWon} / ${CHAPTERS.reduce((n, _, c) => n + roundsOf(data.mode, c).filter((r) => r.goal).length, 0)}`],
       [t('PREDATORS'), `${data.kills}`],
       [t('UPGRADES'), `${data.upgrades}`],
     ]);
     rule(this, cx, y + 146, 760, 'centre');
     body(this, cx, y + 170, t(data.difficulty === 'HARD' ? 'The forest is loud again tonight.' : 'The forest is loud again tonight. Ready for a harder one?'), 21, C.dim).setOrigin(0.5);
     choices(this, y + 206, [
-      { label: t('PLAY AGAIN'), key: 'R', code: 'R', run: () => playAgain(this) },
+      { label: t('PLAY AGAIN'), key: 'R', code: 'R', run: () => playAgain(this, { fresh: true, mode: data.mode }) },
       { label: t('MENU'), key: 'ESC', code: 'ESC', run: () => toMenu(this) },
     ], 800);
     if (!data.again) sfx.play('victory');

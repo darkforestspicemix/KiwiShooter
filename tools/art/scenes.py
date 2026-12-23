@@ -324,6 +324,18 @@ def icon(name, px=192, samples=40):
                 m.data.materials[i] = gold.m
         lathe('base', (0, 0, -1.22), (0, 0, 1), [(0, 0.66), (0.10, 0.70), (0.16, 0.60), (0.40, 0.54), (0.46, 0.60), (0.56, 0.58), (0.56, 0)], stand, 48)
         lathe('band', (0, 0, -0.98), (0, 0, 1), [(0, 0.565), (0.0, 0.60), (0.09, 0.59), (0.09, 0.55)], gold.m, 48)
+    elif name in ('grub', 'egg', 'nest'):  # the game's own models, turned toward the camera
+        from mathutils import Euler, Matrix, Vector
+        if name == 'nest':
+            parts = [(T.nest(rng), (0, 0, -0.42), (0, 0.42, 0), 0.78)] + [(T.egg(), (0.05 + dx, dy, 0.02 + dz), (rx, 0.35, 0), 0.86) for dx, dy, dz, rx in ((0.10, -0.36, -0.28, 0.35), (0.10, 0.36, -0.28, -0.35), (-0.25, 0, -0.12, 0.0))]
+        elif name == 'egg':
+            parts = [(T.egg(), (0, 0.22, -0.85), (0.24, 0.1, 0), 2.2)]
+        else:
+            parts = [(T.grub(), (0, -0.14, -0.34), (0, 0.35, 1.25), 1.5)]
+        for objs, loc, rot, k in parts:
+            m = Matrix.Translation(Vector(loc)) @ Euler(rot).to_matrix().to_4x4() @ Matrix.Scale(k, 4)
+            for o in objs:
+                o.matrix_world = m @ o.matrix_world
     world((0.30, 0.36, 0.38), 0.8)
     area((3.2, -2.4, 3.2), (0, 0, 0), 1.5, 260, (1.0, 0.84, 0.64))
     area((-1.5, 3.2, 2.2), (0, 0, 0), 1.2, 340, (0.45, 0.88, 0.95))
@@ -332,7 +344,7 @@ def icon(name, px=192, samples=40):
     print('saved icon', name)
 
 
-ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy']
+ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest']
 
 if __name__ == '__main__':
     what = sys.argv[1]
@@ -342,7 +354,7 @@ if __name__ == '__main__':
         key(sc, sm)
     elif what == 'icons':
         for n in (sys.argv[4:] or ICONS):
-            icon(n, int((512 if n == 'trophy' else 192) * sc), sm)
+            icon(n, int((512 if n in ('trophy', 'nest') else 192) * sc), sm)
     elif what == 'portraits':
         for n in (sys.argv[4:] or PORTRAIT):
             portrait(n, sc, sm)

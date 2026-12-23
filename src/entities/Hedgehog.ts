@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { ENEMIES, HEDGEHOG } from '../config/balance';
-import { Enemy, type Target } from './Enemy';
+import { Enemy, type Errand, type Target } from './Enemy';
 
 /** Slow and spiny. Curls into a ball when hit (half damage), then needs a moment before it can curl again. */
 export class Hedgehog extends Enemy {
@@ -31,6 +31,12 @@ export class Hedgehog extends Enemy {
       this.halt();
     }
     return died;
+  }
+
+  protected runErrand(errand: Errand, now: number): void {
+    if (now < this.curledUntil) return this.halt();
+    if (this.curled) this.setTexture('hedgehog');
+    super.runErrand(errand, now);
   }
 
   protected think(target: Target, now: number): void {

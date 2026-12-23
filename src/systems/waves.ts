@@ -1,4 +1,4 @@
-import { WAVES } from '../config/balance';
+import { GOALS, WAVES } from '../config/balance';
 import { BASELINE, type Difficulty } from '../config/difficulty';
 
 export interface WaveSpec {
@@ -11,20 +11,23 @@ export interface WaveSpec {
   healthMul: number;
   bossHealthMul: number;
   boss: boolean; // a boss wave: just the boss (it calls in its own rats)
+  open: boolean; // a goal wave: predators keep coming until finish() is called
 }
 
 /** Difficulty curve: everything a wave needs, from its number (1-based). */
-export function waveSpec(wave: number, cfg = WAVES, d: Difficulty = BASELINE): WaveSpec {
+export function waveSpec(wave: number, cfg = WAVES, d: Difficulty = BASELINE, open = false): WaveSpec {
   const i = Math.max(0, wave - 1);
   const boss = wave > 0 && wave % cfg.bossEvery === 0;
+  const ease = open ? GOALS.pressure : { alive: 1, interval: 1 };
   const steps = cfg.healthStepMul * Math.floor(i / cfg.healthStepEveryWaves);
   return {
     wave,
     boss,
+    open,
     count: boss ? 1 : Math.max(3, Math.round((cfg.baseCount + cfg.countPerWave * i) * d.count)),
-    spawnIntervalMs: Math.max(cfg.minSpawnIntervalMs, cfg.baseSpawnIntervalMs - cfg.spawnIntervalStepMs * i),
+    spawnIntervalMs: Math.max(cfg.minSpawnIntervalMs, cfg.baseSpawnIntervalMs - cfg.spawnIntervalStepMs * i) * ease.interval,
     packSize: Math.min(cfg.maxPackSize, 1 + Math.floor(i / 2)),
-    maxAlive: Math.max(6, Math.round(Math.min(cfg.maxAliveCap, cfg.baseMaxAlive + cfg.maxAlivePerWave * i) * d.count)),
+    maxAlive: Math.max(6, Math.round(Math.min(cfg.maxAliveCap, cfg.baseMaxAlive + cfg.maxAlivePerWave * i) * d.count * ease.alive)),
     speedMul: Math.min(cfg.maxSpeedMul, 1 + cfg.speedPerWave * i) * d.speed,
     healthMul: 1 + steps * d.healthGrowth,
     bossHealthMul: (1 + steps) * d.bossHealth,
@@ -41,6 +44,8 @@ export interface WaveHooks {
   /** Try to place the boss of a boss wave; return 1 if placed, 0 to retry soon. */
   spawnBoss(spec: WaveSpec): number;
   aliveCount(): number;
+  /** True for waves that a goal decides, not the last predator standing. */
+  isOpen?(wave: number): boolean;
 }
 
 /**
@@ -55,6 +60,7 @@ export class WaveManager {
   private nextWaveAt = 0;
   private nextSpawnAt = 0;
   private toSpawn = 0;
+  private finished = false;
 
   constructor(
     private hooks: WaveHooks,
@@ -74,8 +80,14 @@ export class WaveManager {
     this.state = 'idle';
   }
 
-  /** Enemies of this wave still to come or still alive. */
+  /** The goal of an open wave is settled: it ends with the next update, whoever is still out there. */
+  finish(): void {
+    this.finished = true;
+  }
+
+  /** Enemies of this wave still to come or still alive (just those on the map in an open wave). */
   get remaining(): number {
+    if (this.state === 'active' && this.spec?.open) return this.hooks.aliveCount();
     return this.state === 'active' ? this.toSpawn + this.hooks.aliveCount() : 0;
   }
 
@@ -88,7 +100,8 @@ export class WaveManager {
     const events: WaveEvent[] = [];
     if (this.state === 'intermission' && now >= this.nextWaveAt) {
       this.wave++;
-      this.spec = waveSpec(this.wave, this.cfg, this.difficulty);
+      this.spec = waveSpec(this.wave, this.cfg, this.difficulty, this.hooks.isOpen?.(this.wave) ?? false);
+      this.finished = false;
       this.toSpawn = this.spec.count;
       this.nextSpawnAt = now;
       this.state = 'active';
@@ -101,12 +114,12 @@ export class WaveManager {
         const size = Math.min(this.spec.packSize, this.toSpawn, room);
         if (size > 0) {
           const spawned = this.spec.boss ? this.hooks.spawnBoss(this.spec) : this.hooks.spawnPack(size, this.spec);
-          this.toSpawn -= spawned;
+          if (!this.spec.open) this.toSpawn -= spawned;
           // If nothing could be placed, retry soon rather than waiting a full interval.
           this.nextSpawnAt = now + (spawned > 0 ? this.spec.spawnIntervalMs : 200);
         }
       }
-      if (this.toSpawn === 0 && this.hooks.aliveCount() === 0) {
+      if (this.spec.open ? this.finished : this.toSpawn === 0 && this.hooks.aliveCount() === 0) {
         this.state = 'intermission';
         this.nextWaveAt = now + this.cfg.intermissionMs;
         events.push({ type: 'waveCleared', wave: this.wave });

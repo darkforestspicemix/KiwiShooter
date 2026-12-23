@@ -9,6 +9,15 @@ import type { StatusIcon, ViewEvent } from '../view/types';
 
 export type Target = { x: number; y: number };
 
+/** Somewhere a goal sends it, instead of after the kiwi. */
+export interface Errand {
+  to: Target;
+  speedMul: number;
+}
+
+/** How much bigger the wanted ones are than the rest of their kind. */
+const WANTED_SIZE: Partial<Record<EnemyKind, number>> = { rat: 1.75, stoat: 1.7, hedgehog: 1.65, cat: 1.5, dog: 1.35 };
+
 const WARN: Partial<Record<EnemyKind, [SfxName, number]>> = {
   cat: ['warn-cat', 1], dog: ['warn-dog', 1], boar: ['roar-boar', 0.45], matriarch: ['roar-matriarch', 0.4], bighog: ['roar-bighog', 0.45],
 };
@@ -51,6 +60,15 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   untargetable = false;
   /** Set by the scene each frame: 1 normally, lower while wading through the tide. */
   terrainMul = 1;
+  private errand: Errand | null = null;
+  /** Set for a wanted one: its own name, shown over its health. */
+  alias: string | null = null;
+  /** 1 for most; a wanted predator is bigger than its kind. */
+  size = 1;
+  /** Share of the damage that gets through (guards shield their leader). */
+  shield = 1;
+  /** Running off now that the goal is settled: harmless, and out of reach. */
+  leaving = false;
   private chillUntil = 0;
   private chillMul = 1;
   private chillFactor = 1;
@@ -94,6 +112,13 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.dazedUntil = 0;
     this.detour.reset();
     this.untargetable = false;
+    this.errand = null;
+    this.alias = null;
+    this.size = 1;
+    this.shield = 1;
+    this.leaving = false;
+    this.scene.tweens.killTweensOf(this);
+    this.setAlpha(1);
     this.chillUntil = 0;
     this.chillFactor = 1;
     this.chillTinted = false;
@@ -133,7 +158,53 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       if (this.dazedUntil) this.statusIcon.setRotation(now / 150);
     }
     if (now < this.stunnedUntil) return; // keep sliding from the knockback
-    this.think(target, now);
+    if (this.errand) this.runErrand(this.errand, now);
+    else this.think(target, now);
+  }
+
+  /** Sends it somewhere else, or back to hunting (null). */
+  send(errand: Errand | null, now: number): void {
+    if (this.leaving) return;
+    if (errand && !this.errand) this.onKnocked(now); // forgets about an attack it was winding up
+    this.errand = errand;
+  }
+
+  /** Makes it the wanted one: bigger, under its own name. */
+  promote(name: string): void {
+    this.alias = name;
+    this.size = WANTED_SIZE[this.kind] ?? 1.5;
+    this.setScale(1);
+  }
+
+  /** Can't be seen, hit or touched until reveal(). */
+  hide(): void {
+    this.untargetable = true;
+    this.setVisible(false);
+    this.dazedUntil = 0;
+    this.statusIcon.setVisible(false);
+  }
+
+  reveal(): void {
+    this.untargetable = false;
+    this.setVisible(true);
+  }
+
+  /** The goal is settled: it runs for the nearest edge and is gone. */
+  retreat(now: number, ms: number): void {
+    if (!this.active || this.leaving) return;
+    const toEdge = [{ x: -200, y: this.y }, { x: WORLD.width + 200, y: this.y }, { x: this.x, y: -200 }, { x: this.x, y: WORLD.height + 200 }];
+    const gap = [this.x, WORLD.width - this.x, this.y, WORLD.height - this.y];
+    this.send({ to: toEdge[gap.indexOf(Math.min(...gap))], speedMul: 1.6 }, now);
+    this.leaving = true;
+    this.untargetable = true;
+    this.setVisible(true);
+    this.statusIcon.setVisible(false);
+    this.scene.tweens.add({ targets: this, alpha: 0, delay: ms * 0.6, duration: ms * 0.4, onComplete: () => this.disableBody(true, true) });
+  }
+
+  /** Sizes are written for its kind; a wanted one is bigger throughout. */
+  setScale(x: number, y = x): this {
+    return super.setScale(x * (this.size ?? 1), y * (this.size ?? 1));
   }
 
   /** Shoves the enemy along `angle`; it stops acting for `stunMs` (both scaled by knockback resistance). */
@@ -166,7 +237,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
    * when known (used by enemies that block hits from the front).
    */
   takeHit(damage: number, now: number, _fromAngle?: number): boolean {
-    const died = this.health.damage(damage);
+    if (this.shield < 1) this.host.blocked(this.x, this.y);
+    const died = this.health.damage(damage * this.shield);
     if (died) {
       this.die();
     } else {
@@ -186,6 +258,10 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   protected onSpawn(_now: number): void {}
   protected onDeath(): void {}
   protected onKnocked(_now: number): void {}
+
+  protected runErrand(errand: Errand, now: number): void {
+    this.chaseToward(errand.to, this.speed * errand.speedMul, now);
+  }
 
   /** Default behaviour: run at the target. */
   protected think(target: Target, now: number): void {

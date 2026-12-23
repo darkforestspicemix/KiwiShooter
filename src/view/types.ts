@@ -42,6 +42,8 @@ export interface ActorView {
 export interface EnemyView extends ActorView {
   kind: EnemyKind;
   boss: boolean;
+  /** Bigger than its kind (a wanted one); 1 for most. The scales above don't include it. */
+  size: number;
   untargetable: boolean;
 }
 
@@ -62,6 +64,35 @@ export interface PickupView {
   visible: boolean;
 }
 
+/** Things that belong to a goal: what to gather, guard, or bring it to. */
+export type PropKind = 'grub' | 'egg' | 'nest' | 'burrow';
+
+export interface PropView {
+  id: number;
+  kind: PropKind;
+  x: number;
+  y: number;
+  rotation: number;
+  /** Height above the ground in 3D units: an egg on a thief's back. */
+  lift: number;
+  /** Being carried: no need to shine for attention. */
+  held: boolean;
+  visible: boolean;
+}
+
+/** A coloured ring under a predator that matters to the goal. */
+export type MarkKind = 'bounty' | 'guard' | 'thief';
+
+export interface MarkView {
+  id: number;
+  x: number;
+  y: number;
+  kind: MarkKind;
+  radius: number;
+}
+
+export const MARK_COLOR: Record<MarkKind, number> = { bounty: 0xffc23a, guard: 0xff8a3d, thief: 0xff4a38 };
+
 /** Everything that moves or changes, for one frame. */
 export interface WorldSnapshot {
   time: number;
@@ -69,6 +100,10 @@ export interface WorldSnapshot {
   enemies: EnemyView[];
   projectiles: ProjectileView[];
   pickups: PickupView[];
+  props: PropView[];
+  marks: MarkView[];
+  /** 0 by day, 1 at night (foraging). Views ease into it. */
+  night: number;
   portal: { x: number; y: number } | null;
   /** Obstacles destroyed so far (snowdrifts), and those cracked. */
   removedObstacles: number[];

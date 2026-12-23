@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { PickupKind } from '../config/balance';
+import { MARK_COLOR, type MarkKind, type PropKind } from '../view/types';
 import type { Biome } from '../config/chapters';
 import type { ObstacleType } from '../view/types';
 import { PX_PER_UNIT } from './coords';
@@ -227,6 +228,59 @@ export function buildPickup(kind: PickupKind): THREE.Object3D {
   ring.position.y = 0.05;
   g.add(item, ring);
   g.userData.spin = item;
+  return g;
+}
+
+const PROP: Record<PropKind, { size: number; color: number; glow: number }> = {
+  grub: { size: 1.25, color: 0xf0d9a4, glow: 0.16 },
+  egg: { size: 1.15, color: 0xe6ead2, glow: 0.10 },
+  nest: { size: 1.35, color: 0x6b4826, glow: 0 },
+  burrow: { size: 1.45, color: 0x3c5226, glow: 0 },
+};
+
+/** Something a goal is about. Turned by its parent, so `userData.item` can sway on its own. */
+export function buildProp(kind: PropKind): THREE.Object3D {
+  const g = new THREE.Group();
+  const { size, color, glow: shine } = PROP[kind];
+  const src = model(kind);
+  const item = new THREE.Group();
+  if (src) {
+    const m = src.clone(true);
+    for (const mat of dress(m, 1.3)) {
+      mat.emissive.set(color);
+      mat.emissiveIntensity = shine;
+    }
+    m.scale.setScalar(size);
+    item.add(m);
+  } else {
+    const r = kind === 'nest' || kind === 'burrow' ? 1.5 : 0.4;
+    const ball = mesh(geo(`prop${r}`, () => new THREE.SphereGeometry(r, 16, 10)), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
+    if (kind === 'nest') ball.scale.y = 0.25;
+    item.add(ball);
+  }
+  g.add(item);
+  if (kind === 'grub') {
+    const halo = glow(0xffd98a, 2.6, 0.42);
+    halo.position.y = 0.4;
+    halo.material.depthTest = false;
+    g.add(halo);
+    g.userData.halo = halo;
+  }
+  g.userData.item = item;
+  return g;
+}
+
+/** A ring of light on the ground, and for the wanted one a star over its head. Size 1: scaled to who it marks. */
+export function buildMark(kind: MarkKind): THREE.Object3D {
+  const g = new THREE.Group();
+  const color = new THREE.Color(MARK_COLOR[kind]).multiplyScalar(2);
+  const ring = mesh(geo('markRing', () => new THREE.RingGeometry(1.25, 1.42, 44)), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false }), false);
+  const fill = mesh(geo('markFill', () => new THREE.CircleGeometry(1.25, 44)), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.24, depthWrite: false }), false);
+  for (const m of [ring, fill]) {
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = 0.06;
+  }
+  g.add(ring, fill);
   return g;
 }
 

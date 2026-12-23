@@ -34,11 +34,12 @@ export function actorView(s: SpriteLike, status: StatusIcon = null): ActorView {
 }
 
 export function enemyView(
-  s: SpriteLike & { kind: EnemyKind; untargetable: boolean },
+  s: SpriteLike & { kind: EnemyKind; untargetable: boolean; size?: number },
   status: StatusIcon,
   boss: boolean,
 ): EnemyView {
-  return { ...actorView(s, status), kind: s.kind, boss, untargetable: s.untargetable };
+  const size = s.size ?? 1;
+  return { ...actorView(s, status), scaleX: s.scaleX / size, scaleY: s.scaleY / size, size, kind: s.kind, boss, untargetable: s.untargetable };
 }
 
 /** Active projectiles only. */

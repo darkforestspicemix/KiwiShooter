@@ -7,6 +7,9 @@ import { isTouch } from '../view/stage';
 import { relayout } from './overlay';
 
 export interface UpgradeSceneData {
+  /** What earned it, and how many more to choose after this one. */
+  header: string;
+  more: number;
   cards: UpgradeDef[];
   owned: UpgradeId[];
   /** Picture of the current main weapon. */
@@ -23,7 +26,7 @@ const GROUP: Record<UpgradeDef['group'], { ink: string; icon: string | null }> =
   Kiwi: { ink: '#2c5f66', icon: 'icon-dodge' },
 };
 
-/** "Choose 1 of 3" after a boss: field-journal cards over the paused game. Click a card or press 1/2/3. */
+/** "Choose 1 of 3" after a boss or a goal: field-journal cards over the paused game. Click a card or press 1/2/3. */
 export class UpgradeScene extends Phaser.Scene {
   constructor() {
     super('Upgrade');
@@ -37,7 +40,7 @@ export class UpgradeScene extends Phaser.Scene {
     if (!this.textures.exists('parchment')) paintParchment(this);
 
     const top = height / 2 - H / 2 + 30;
-    heading(this, cx, top - 122, t('BOSS DEFEATED'), 26, C.gold, { letterSpacing: 6 }).setOrigin(0.5);
+    heading(this, cx, top - 122, data.more ? `${data.header}  ·  ${t('{n} more after this', { n: data.more })}` : data.header, 26, C.gold, { letterSpacing: 6 }).setOrigin(0.5);
     heading(this, cx, top - 78, t('CHOOSE AN UPGRADE'), 60, C.bone, { letterSpacing: 3 }).setOrigin(0.5);
     rule(this, cx, top - 40, 640, 'centre');
 

@@ -31,6 +31,9 @@ export interface Difficulty {
   healOnClear: number;
   /** Time between collectibles. */
   pickupGap: number;
+  /** How much a goal asks for (grubs, how long to hold the nest), the health of whoever is wanted, and the time given. */
+  goalNeed: number;
+  goalTime: number;
   retry: RetryFrom;
 }
 
@@ -50,6 +53,8 @@ export const DIFFICULTIES: Record<DifficultyId, Difficulty> = {
     throughSpines: 1,
     healOnClear: 50,
     pickupGap: 0.55,
+    goalNeed: 0.6,
+    goalTime: 1.3,
     retry: 'wave',
   },
   medium: {
@@ -67,6 +72,8 @@ export const DIFFICULTIES: Record<DifficultyId, Difficulty> = {
     throughSpines: 0.75,
     healOnClear: 35,
     pickupGap: 0.75,
+    goalNeed: 0.8,
+    goalTime: 1.15,
     retry: 'map',
   },
   hard: {
@@ -84,6 +91,8 @@ export const DIFFICULTIES: Record<DifficultyId, Difficulty> = {
     throughSpines: 0.5,
     healOnClear: 25,
     pickupGap: 0.9,
+    goalNeed: 1,
+    goalTime: 1,
     retry: 'start',
   },
 };

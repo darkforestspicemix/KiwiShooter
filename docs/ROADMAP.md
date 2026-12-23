@@ -37,7 +37,8 @@ Fern Flinger (bush) → Frost Flinger (winter, slows) → Pāua Disc (coast, ric
 3. M11 Winter Alps chapter: map, stoats, Stoat Matriarch, Frost Flinger ✅
 4. M12 The Coast ✅ (prize screen now after wave 15)
 5. Difficulty (easy, medium, hard), spatial sound, 4K performance, red crosshair ✅
-6. M13+ Volcanic plateau, Fiordland: one chapter at a time
+6. Goals in the waves and game modes: Night Foraging, Most Wanted, Nest Guard, Boss Marathon ✅. Ideas not built yet: trap line, bird rescue, chick escort, last until dawn
+7. M13+ Volcanic plateau, Fiordland: one chapter at a time
 
 ## Graphics: 2D/3D view, character gallery, 3D maps (agreed)
 

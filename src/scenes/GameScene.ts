@@ -1,10 +1,15 @@
 import Phaser from 'phaser';
-import { CHAPTER_FLOW, COAST, KIWI, KIWI_CALL, WINTER, OBSTACLES, PICKUPS, POWER_WEAPONS, WAVES, WEAPONS, WORLD, type PickupKind, type WeaponStats } from '../config/balance';
+import { CHAPTER_FLOW, COAST, GOALS, KIWI, KIWI_CALL, WINTER, OBSTACLES, PICKUPS, POWER_WEAPONS, WAVES, WEAPONS, WORLD, type PickupKind, type WeaponStats } from '../config/balance';
 import { CHAPTERS, isLastChapter, type ChapterDef } from '../config/chapters';
 import { inEllipse, type Ellipse } from '../systems/terrain';
 import { TideCycle, waterLine } from '../systems/coast';
-import type { EnemyKind } from '../config/balance';
-import { isRunState, newRun, nextChapter, type RunState, type WaveCheckpoint } from '../systems/run';
+import type { EnemyKind, GoalKind } from '../config/balance';
+import { GOAL_LOST, GOAL_WON, MODES, bountyOf, goalOf, isLastRound, roundNumber, type ModeId } from '../config/modes';
+import type { GoalHost, GoalRun } from '../goals/GoalRun';
+import { BountyRun } from '../goals/BountyRun';
+import { ForageRun } from '../goals/ForageRun';
+import { NestRun } from '../goals/NestRun';
+import { isRunState, newRun, nextChapter, type FreshRun, type RunState, type WaveCheckpoint } from '../systems/run';
 import { drawCards, kiwiMods, upgradeMainWeapon, upgradeMortar, upgradeScatter, type UpgradeId } from '../systems/upgrades';
 import type { UpgradeSceneData } from './UpgradeScene';
 import type { PrizeData } from './PrizeScene';
@@ -35,7 +40,7 @@ import { WaveManager, type WaveEvent } from '../systems/waves';
 import { Crosshair } from '../ui/Crosshair';
 import { DIFFICULTIES, damageTaken, minionCount, type Difficulty } from '../config/difficulty';
 import { loadDifficulty } from '../systems/difficulty';
-import { recordBest } from '../systems/bestScore';
+import { readBest, recordBest } from '../systems/bestScore';
 import type { GameOverData } from './GameOverScene';
 import { Effects } from '../ui/Effects';
 import { ViewBus } from '../view/ViewBus';
@@ -150,6 +155,18 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   private portal: Phaser.GameObjects.Image | null = null;
   private portalArrow!: OffscreenArrows;
   private leaving = false;
+  /** What this wave is about, besides surviving; null in a plain fight. */
+  private goal: GoalRun | null = null;
+  private goalTitle = '';
+  private goalWon = false;
+  private goalsWon = 0;
+  private goArrows!: OffscreenArrows;
+  private alarmArrows!: OffscreenArrows;
+  private nightShade!: Phaser.GameObjects.Rectangle;
+  /** Time spent fighting. */
+  private fightMs = 0;
+  /** The run as this map was entered: where a retry of the map starts from. */
+  private entered!: RunState;
   private fx!: Effects;
   private trees: Phaser.Physics.Arcade.Image[] = [];
   private score = 0;
@@ -168,9 +185,14 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 
   create(data?: unknown): void {
     // A carried run (next chapter), a fresh run (menu, play again), or the first start (?chapter= may apply).
-    this.run = isRunState(data) ? data : newRun(data && (data as { fresh?: boolean }).fresh ? 0 : startChapterFromUrl(), loadDifficulty());
+    this.run = isRunState(data) ? data : isFresh(data) ? newRun(0, loadDifficulty(), data.mode) : runFromUrl();
     this.difficulty = DIFFICULTIES[this.run.difficulty];
-    this.checkpoint = { wave: this.run.firstWave, score: this.run.score, kills: this.run.kills, callCharge: this.run.callCharge, upgrades: [...this.run.upgrades] };
+    this.entered = { ...this.run, upgrades: [...this.run.upgrades] };
+    this.run = { ...this.run, upgrades: [...this.run.upgrades] };
+    this.checkpoint = { wave: this.run.firstWave, score: this.run.score, kills: this.run.kills, callCharge: this.run.callCharge, goalsWon: this.run.goalsWon, upgrades: [...this.run.upgrades] };
+    this.goal = null;
+    this.goalsWon = this.run.goalsWon;
+    this.fightMs = this.run.fightMs;
     this.chapter = CHAPTERS[this.run.chapter];
     this.portal = null;
     this.leaving = false;
@@ -251,6 +273,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         return 1;
       },
       aliveCount: () => this.enemies.countActive(true),
+      isOpen: (wave) => goalOf(this.run.mode, this.run.chapter, wave) !== null,
     }, WAVES, this.difficulty);
 
     this.physics.add.collider(this.kiwi, this.obstacles);
@@ -321,6 +344,9 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.arrows = new OffscreenArrows(this, STRAGGLER_ARROWS);
     this.pickupArrows = new OffscreenArrows(this, PICKUPS.maxOnMap, 'arrow-pickup');
     this.portalArrow = new OffscreenArrows(this, 1, 'arrow-portal');
+    this.goArrows = new OffscreenArrows(this, 3, 'arrow-goal');
+    this.alarmArrows = new OffscreenArrows(this, 3);
+    this.nightShade = this.add.rectangle(0, 0, WORLD.width, WORLD.height, 0x040c22, 1).setOrigin(0, 0).setDepth(22).setAlpha(0);
     this.pickupDirector.start(this.now);
     this.bindWeaponKeys();
     this.bindAbilityKeys();
@@ -333,12 +359,14 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     const resume = () => sfx.hush(false);
     this.events.on(Phaser.Scenes.Events.PAUSE, pause).on(Phaser.Scenes.Events.RESUME, resume);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off(Phaser.Scenes.Events.PAUSE, pause).off(Phaser.Scenes.Events.RESUME, resume));
-    if (this.run.chapter === 0) this.hud.announce(t('Defend the bush!'), t('Rats incoming'));
-    else {
-      this.hud.announce(t(this.chapter.name), t(this.chapter.subtitle), 2600);
+    const mode = MODES.find((m) => m.id === this.run.mode);
+    if (mode) this.hud.announce(t(mode.name), t(this.chapter.name), WAVES.firstDelayMs - 300);
+    else if (this.run.chapter === 0) this.hud.announce(t('Defend the bush!'), t('Rats incoming'));
+    else this.hud.announce(t(this.chapter.name), t(this.chapter.subtitle), 2600);
+    if (this.run.chapter > 0) {
       const prev = CHAPTERS[this.run.chapter - 1];
       if (prev.mainWeapon !== this.chapter.mainWeapon) {
-        this.time.delayedCall(3200, () => this.hud.announce(t('New main weapon: {name}', { name: t(this.chapter.mainWeapon.name) }), t(this.chapter.mainWeaponHint), 2400));
+        this.time.delayedCall(mode ? WAVES.firstDelayMs + 3700 : 3200, () => this.hud.announce(t('New main weapon: {name}', { name: t(this.chapter.mainWeapon.name) }), t(this.chapter.mainWeaponHint), 2400));
       }
     }
     if (theme.snowfall) this.startSnowfall();
@@ -359,7 +387,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 
     const onIce = this.ice.some((e) => inEllipse(this.kiwi, e));
     const line = this.updateTide(time);
-    this.kiwi.updateControl(aim.x, aim.y, time, onIce ? WINTER.iceGrip : null, delta, this.kiwi.y > line ? COAST.waterSpeedMul : 1);
+    this.kiwi.updateControl(aim.x, aim.y, time, onIce ? WINTER.iceGrip : null, delta, (this.kiwi.y > line ? COAST.waterSpeedMul : 1) * (this.goal?.kiwiSpeed ?? 1));
 
     if (fire) {
       const muzzle = this.kiwi.muzzle();
@@ -369,7 +397,9 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       }
     }
 
+    if (this.waves.state === 'active') this.fightMs += delta;
     for (const ev of this.waves.update(time)) this.onWaveEvent(ev);
+    this.updateGoal(time);
     for (const e of this.enemies.getChildren() as Enemy[]) {
       if (!e.active) continue;
       if (!this.metKinds.has(e.kind)) {
@@ -377,21 +407,26 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         markMet(e.kind); // for the gallery
       }
       e.terrainMul = e.y > line ? COAST.waterSpeedMul : 1;
+      e.send(this.goal?.errand(e) ?? null, time);
       e.tick(this.kiwi, time);
     }
 
-    this.hud.update(this.kiwi, this.weapon, this.waves, this.score, time);
+    this.updateHud(time);
     this.slotBar?.update(time);
     this.touch?.update();
     if (this.boss && !this.boss.active) this.boss = null;
-    this.hud.updateBoss(this.boss);
+    const wanted = this.goal?.hud().target;
+    this.hud.updateBoss(this.boss ?? wanted ?? null, !!wanted);
     // Point at the last few enemies of a wave, so nobody hunts for a straggler.
     const stragglers =
-      this.waves.state === 'active' && this.waves.remaining <= STRAGGLER_ARROWS
+      this.waves.state === 'active' && !this.waves.spec?.open && this.waves.remaining <= STRAGGLER_ARROWS
         ? (this.enemies.getChildren() as Enemy[]).filter((e) => e.active)
         : [];
     const project = this.v3 ? (x: number, y: number) => this.v3!.worldToScreen(x, y) : undefined;
     this.arrows.update(stragglers, time, project);
+    const way = this.goal?.arrows() ?? { go: [], alarm: [] };
+    this.goArrows.update(way.go, time, project);
+    this.alarmArrows.update(way.alarm, time, project);
     this.fadeCanopies();
     this.footsteps(line);
     this.updatePickups(time);
@@ -534,14 +569,26 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     ];
   }
 
-  /** After a boss: upgrade cards then the portal, or the prize screen after the last chapter. */
-  private chapterComplete(): void {
+  /** Once a wave is over: the cards it earned, then the way on (or the prize screen) if it was the map's last. */
+  private roundOver(boss: boolean, last: boolean): void {
     if (this.over) return;
-    if (isLastChapter(this.run.chapter)) return this.victory();
-    if (this.v3) void loadView3D(CHAPTERS[this.run.chapter + 1]); // whoever lives on the next map
-    const cards = drawCards(this.run.upgrades, this.rng);
-    if (cards.length === 0) return this.openPortal();
+    if (last && isLastChapter(this.run.chapter)) return this.victory();
+    if (last && this.v3) void loadView3D(CHAPTERS[this.run.chapter + 1]); // whoever lives on the next map
+    const race = this.run.mode === 'bossRush';
+    const picks = boss ? (race ? 2 : 1) : this.goalWon ? 1 : 0;
+    this.offerCards(picks, t(boss ? 'BOSS DEFEATED' : 'GOAL COMPLETE'), () => {
+      if (last && race) this.travel(); // no time for a walk
+      else if (last) this.openPortal();
+    });
+  }
+
+  /** "Choose 1 of 3", as many times as earned, over the paused game. */
+  private offerCards(picks: number, header: string, then: () => void): void {
+    const cards = picks > 0 ? drawCards(this.run.upgrades, this.rng) : [];
+    if (cards.length === 0) return then();
     const data: UpgradeSceneData = {
+      header,
+      more: picks - 1,
       cards,
       owned: [...this.run.upgrades],
       mainIcon: weaponIcon(this.weapons[0].stats.short),
@@ -549,7 +596,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         this.applyUpgrade(id);
         this.scene.resume();
         this.input.setDefaultCursor('none');
-        this.openPortal();
+        this.offerCards(picks - 1, header, then);
       },
     };
     this.scene.pause();
@@ -597,7 +644,11 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.portalArrow.update(this.portal ? [this.portal] : [], now, this.v3 ? (x, y) => this.v3!.worldToScreen(x, y) : undefined);
     if (!this.portal || this.leaving) return;
     if (Phaser.Math.Distance.Between(this.portal.x, this.portal.y, this.kiwi.x, this.kiwi.y) > CHAPTER_FLOW.portalRadius + KIWI.radius) return;
-    // Travel: fade out, then restart this scene as the next chapter with everything carried over.
+    this.travel();
+  }
+
+  /** Fades out, then restarts this scene as the next chapter with everything carried over. */
+  private travel(): void {
     this.leaving = true;
     sfx.play('portalEnter');
     this.kiwi.setVelocity(0, 0);
@@ -605,8 +656,10 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     const carried = nextChapter(this.run, {
       score: this.score,
       kills: this.kills,
-      health: this.kiwi.health.current,
+      health: this.run.mode === 'bossRush' ? null : this.kiwi.health.current, // the marathon: rested for the next boss
       callCharge: this.callMeter.value,
+      fightMs: this.fightMs,
+      goalsWon: this.goalsWon,
     });
     this.cams.fadeOut(CHAPTER_FLOW.travelFadeMs, () => {
       // A phone may still be fetching the next map's animals.
@@ -623,10 +676,12 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     const data: PrizeData = {
       score: this.score,
       kills: this.kills,
-      wave: this.waves.wave,
+      mode: this.run.mode,
+      ms: Math.round(this.fightMs),
+      goalsWon: this.goalsWon,
       upgrades: this.run.upgrades.length,
       difficulty: this.difficulty.label,
-      ...recordBest(this.score, undefined, this.run.difficulty),
+      ...recordBest(this.run.mode === 'bossRush' ? Math.round(this.fightMs) : this.score, undefined, this.run.difficulty, this.run.mode),
     };
     this.scene.launch('Prize', data);
   }
@@ -809,6 +864,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     if (this.kiwi.health.current < before) {
       sfx.play('kiwiHurt', this.kiwi);
       this.fx.kiwiHurt();
+      this.goal?.onKiwiHurt();
     }
     if (died) this.gameOver();
   }
@@ -883,6 +939,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       this.kills++;
       this.score += enemy.stats.score;
       this.fx.death(x, y, kind);
+      this.goal?.onKill(enemy);
       if (enemy === this.boss) {
         sfx.play('bossDie');
         this.hud.announce(t('{name} defeated!', { name: t(enemy.stats.name) }), `+${enemy.stats.score}`, 2000);
@@ -897,25 +954,120 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 
   private onWaveEvent(ev: WaveEvent): void {
     if (ev.type === 'waveStarted') {
-      this.checkpoint = { wave: ev.wave, score: this.score, kills: this.kills, callCharge: this.callMeter.value, upgrades: [...this.run.upgrades] };
+      this.checkpoint = { wave: ev.wave, score: this.score, kills: this.kills, callCharge: this.callMeter.value, goalsWon: this.goalsWon, upgrades: [...this.run.upgrades] };
       const spec = this.waves.spec!;
       const fresh = newKindsInWave(ev.wave, this.chapter.mix).filter((m) => m.hint);
       sfx.play(spec.boss ? 'bossIntro' : 'waveStart');
-      if (spec.boss)
-        this.hud.announce(t('Wave {wave}: BOSS', { wave: ev.wave }), t(this.chapter.bossHint), 3200, this.chapter.boss);
+      if (spec.open) {
+        this.beginGoal(ev.wave);
+        // First things first: the goal, then who else is new here.
+        if (fresh.length && ev.wave !== this.run.firstWave) this.time.delayedCall(3900, () => !this.over && this.hud.announce(t('New predator!'), fresh.map((m) => t(m.hint ?? '')).join('  '), 2200, fresh[0].kind));
+      } else if (spec.boss)
+        this.hud.announce(this.run.mode === 'bossRush' ? t('Boss {n} of {all}', { n: this.run.chapter + 1, all: CHAPTERS.length }) : t('Wave {wave}: BOSS', { wave: ev.wave }), t(this.chapter.bossHint), 3200, this.chapter.boss);
       else if (fresh.length) this.hud.announce(t('Wave {wave}: new predator!', { wave: ev.wave }), fresh.map((m) => t(m.hint ?? '')).join('  '), 2600, fresh[0].kind);
       else this.hud.announce(t('Wave {wave}', { wave: ev.wave }), t('{n} predators', { n: spec.count }));
     } else {
       const bonus = WAVES.clearBonusPerWave * ev.wave;
       this.score += bonus;
       this.kiwi.health.heal(this.difficulty.healOnClear);
-      sfx.play('waveClear');
-      if (this.waves.spec?.boss) {
-        this.waves.halt(); // no next wave: upgrade cards and the portal come first
-        this.time.delayedCall(CHAPTER_FLOW.afterBossMs, () => this.chapterComplete());
-      }
-      this.hud.announce(t('Wave cleared!'), t('+{bonus} bonus · +{health} health', { bonus, health: this.difficulty.healOnClear }), 1800);
+      const { boss, open } = this.waves.spec!;
+      const last = isLastRound(this.run.mode, this.run.chapter, ev.wave);
+      const lost = open && !this.goalWon;
+      sfx.play(lost ? 'powerDown' : 'waveClear');
+      if (last) this.waves.halt(); // no next wave: upgrade cards and the portal come first
+      this.time.delayedCall(boss ? CHAPTER_FLOW.afterBossMs : GOALS.rewardDelayMs, () => this.roundOver(boss, last));
+      if (lost) this.hud.announce(t(GOAL_LOST[this.goalKind!]), t('No upgrade this time. On you go!'), 2000);
+      else this.hud.announce(open ? t(GOAL_WON[this.goalKind!]) : t('Wave cleared!'), t('+{bonus} bonus · +{health} health', { bonus, health: this.difficulty.healOnClear }), 1800);
     }
+  }
+
+  private goalKind: GoalKind | null = null;
+
+  private get isNight(): boolean {
+    return this.goal?.kind === 'forage';
+  }
+
+  private updateHud(now: number): void {
+    const { mode, chapter } = this.run;
+    const { wave } = this.waves;
+    const goal = this.goal && { title: this.goalTitle, msLeft: this.goal.timeLeft(now), hud: this.goal.hud() };
+    const round = mode === 'campaign' ? t('WAVE {wave}', { wave }) : mode === 'bossRush' ? t('BOSS {n} / {all}', { n: chapter + 1, all: CHAPTERS.length }) : t('ROUND {n}', { n: roundNumber(mode, chapter, wave) });
+    this.hud.update(this.kiwi, this.weapon, this.waves, this.score, now, goal, mode === 'bossRush' ? this.fightMs : null, round);
+  }
+
+  /** Sets up what this wave is about and tells the player. */
+  private beginGoal(wave: number): void {
+    const { mode, chapter } = this.run;
+    const kind = goalOf(mode, chapter, wave);
+    if (!kind) return;
+    this.goalKind = kind;
+    this.goalWon = false;
+    const host = this.goalHost();
+    if (kind === 'forage') {
+      const goal = new ForageRun(host);
+      this.goal = goal;
+      this.goalTitle = t('Night Foraging');
+      this.hud.announce(this.goalTitle, t('Carry {n} grubs to your burrow, {carry} at a time at most', { n: goal.need, carry: GOALS.forage.carry }), 3200);
+    } else if (kind === 'nest') {
+      this.goal = new NestRun(host);
+      this.goalTitle = t('Nest Guard');
+      this.hud.announce(this.goalTitle, t('Stop the egg thieves! Touch a dropped egg to send it home'), 3200, this.chapter.mix.map((m) => m.kind).reverse().find((k) => GOALS.nest.raiders.includes(k)));
+    } else {
+      const who = bountyOf(mode, chapter, wave);
+      const goal = new BountyRun(host, who, chapter);
+      this.goal = goal;
+      this.goalTitle = t('Wanted: {name}', { name: t(who.name) });
+      this.hud.announce(this.goalTitle, t(goal.hint), 3200, who.kind);
+    }
+  }
+
+  private updateGoal(now: number): void {
+    this.nightShade.setAlpha(this.nightShade.alpha + ((this.isNight ? 0.5 : 0) - this.nightShade.alpha) * 0.04);
+    if (!this.goal) return;
+    this.goal.update(now);
+    if (!this.goal.outcome) return;
+    // Settled: everyone else loses interest, and the wave ends on the next frame.
+    this.goalWon = this.goal.outcome === 'won';
+    if (this.goalWon) this.goalsWon++;
+    this.goal.destroy();
+    this.goal = null;
+    for (const e of this.enemies.getChildren() as Enemy[]) e.retreat(now, GOALS.retreatMs);
+    for (const s of this.enemyShots.getChildren() as Bullet[]) if (s.active) s.kill();
+    this.waves.finish();
+  }
+
+  private goalHost(): GoalHost {
+    const scene = this;
+    return {
+      scene,
+      kiwi: this.kiwi,
+      get now() {
+        return scene.now;
+      },
+      rng: this.rng,
+      difficulty: this.difficulty,
+      spawner: this.spawner,
+      spec: this.waves.spec!,
+      enemies: () => (this.enemies.getChildren() as Enemy[]).filter((e) => e.active),
+      honey: () => this.pickups.filter((p) => p.kind === 'honey'),
+      dropHoney: () => this.spawnPickup('honey', this.now),
+      eat: (p) => {
+        this.pickups = this.pickups.filter((q) => q !== p);
+        p.destroy();
+      },
+      addSolid: (x, y, texture, radius) => {
+        const o = this.obstacles.create(x, y, texture) as Phaser.Physics.Arcade.Image;
+        const body = o.setDepth(5).body as Phaser.Physics.Arcade.StaticBody;
+        body.setCircle(radius, o.width / 2 - radius, o.height / 2 - radius);
+        body.reset();
+        return o;
+      },
+      say: (x, y, text, color, size) => this.floatText(x, y, text, color, size),
+      puff: (x, y) => this.fx.snowPuff(x, y),
+      sparkle: (x, y, color) => this.fx.hit(x, y, color),
+      play: (name, at, gain) => sfx.play(name, at, gain),
+      addScore: (n) => (this.score += n),
+    };
   }
 
   private onBulletHitsEnemy(bullet: Bullet, enemy: Enemy): void {
@@ -999,6 +1151,9 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       removedObstacles: [...this.removedObstacles],
       crackedObstacles: [...this.crackedObstacles],
       tideLevel: this.tide ? this.tide.level(this.now) : null,
+      props: this.goal?.propViews() ?? [],
+      marks: this.goal?.markViews() ?? [],
+      night: this.isNight ? 1 : 0,
       camera: { x: view.centerX, y: view.centerY },
       aim: { x: this.crosshair.x, y: this.crosshair.y },
     };
@@ -1180,8 +1335,11 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.physics.pause();
     this.kiwi.setTint(0x888888).setAlpha(1);
     this.crosshair.setVisible(false);
-    this.hud.update(this.kiwi, this.weapon, this.waves, this.score, this.now);
-    const data: GameOverData = { score: this.score, kills: this.kills, wave: this.waves.wave, run: this.run, checkpoint: this.checkpoint, ...recordBest(this.score, undefined, this.run.difficulty) };
+    this.updateHud(this.now);
+    const { mode, difficulty } = this.run;
+    // A marathon that wasn't finished has no time to record.
+    const best = mode === 'bossRush' ? { best: readBest(difficulty, undefined, mode), newBest: false } : recordBest(this.score, undefined, difficulty, mode);
+    const data: GameOverData = { score: this.score, kills: this.kills, wave: this.waves.wave, run: { ...this.entered, fightMs: this.fightMs }, checkpoint: this.checkpoint, ...best };
     this.scene.launch('GameOver', data);
   }
 
@@ -1223,8 +1381,14 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   }
 }
 
-/** ?play&chapter=2 starts at chapter 2 (handy for testing later maps). */
-function startChapterFromUrl(): number {
-  const n = Number(new URLSearchParams(window.location.search).get('chapter'));
-  return Number.isInteger(n) && n >= 1 ? Math.min(n, CHAPTERS.length) - 1 : 0;
+const isFresh = (data: unknown): data is FreshRun => !!(data as FreshRun | undefined)?.fresh;
+
+/** ?play&chapter=2&mode=nest&wave=8 starts there (handy for testing later maps). */
+function runFromUrl(): RunState {
+  const q = new URLSearchParams(window.location.search);
+  const n = Number(q.get('chapter'));
+  const mode = MODES.find((m) => m.id === q.get('mode'))?.id as ModeId | undefined;
+  const run = newRun(Number.isInteger(n) && n >= 1 ? Math.min(n, CHAPTERS.length) - 1 : 0, loadDifficulty(), mode);
+  const wave = Number(q.get('wave'));
+  return wave > run.firstWave && wave < run.firstWave + WAVES.bossEvery ? { ...run, firstWave: wave } : run;
 }

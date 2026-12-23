@@ -5,12 +5,21 @@ import type { WaveManager } from '../systems/waves';
 import type { Enemy } from '../entities/Enemy';
 import { body, C, heading, INK } from './theme';
 import { num, t } from '../i18n';
+import type { GoalHud } from '../goals/GoalRun';
+import { clock, raceTime } from '../systems/goals';
 import { isTouch, stage } from '../view/stage';
 
 type Obj = Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text | Phaser.GameObjects.Graphics | Phaser.GameObjects.Image;
 
 /** Size of the portrait beside a banner. */
 const FACE = { w: 200, h: 156 };
+
+/** A goal as the HUD shows it. */
+export interface GoalLine {
+  title: string;
+  msLeft: number;
+  hud: GoalHud;
+}
 
 /** Fixed-to-camera health, weapon, score, wave and boss readouts, and the centre banners. */
 export class Hud {
@@ -31,6 +40,9 @@ export class Hud {
   private bossBar: Phaser.GameObjects.Graphics;
   private fpsText: Phaser.GameObjects.Text;
   private bossName: Phaser.GameObjects.Text;
+  private goalBar: Phaser.GameObjects.Graphics;
+  private goalText: Phaser.GameObjects.Text;
+  private goalIcons: Phaser.GameObjects.Image[] = [];
   /** Health shown by the pale trail behind the bar: catches up slowly, so a hit is easy to read. */
   private trail = 1;
   private bossTrail = 1;
@@ -67,11 +79,14 @@ export class Hud {
     this.bossBar = fixed(scene.add.graphics());
     this.fpsText = fixed(body(scene, 0, 74, '', 16, C.dim).setOrigin(1, 0));
     this.bossName = fixed(heading(scene, 0, 76, '', 24, C.bone, { letterSpacing: 2 }).setOrigin(0.5, 0));
+    this.goalBar = fixed(scene.add.graphics());
+    this.goalText = fixed(heading(scene, 0, 82, '', 24, C.bone, { letterSpacing: 1 }).setOrigin(0.5, 0), 102);
     // Controls hint: visible at the start of a run, then gets out of the way.
     scene.tweens.add({ targets: this.hint, alpha: 0, delay: 15000, duration: 1500 });
   }
 
-  update(kiwi: Kiwi, weapon: Weapon, waves: WaveManager, score: number, now: number): void {
+  /** `race`: the marathon's clock, shown instead of the score. */
+  update(kiwi: Kiwi, weapon: Weapon, waves: WaveManager, score: number, now: number, goal: GoalLine | null = null, race: number | null = null, round: string = t('WAVE {wave}', { wave: waves.wave })): void {
     const { width, height } = this.scene.scale;
     const dt = Phaser.Math.Clamp(now - this.last, 0, 100);
     this.last = now;
@@ -101,22 +116,28 @@ export class Hud {
     g.fillGradientStyle(INK, INK, INK, INK, 0, 0.8, 0, 0.8).fillRect(width - 260 - right, 12, 260, 62);
     g.fillGradientStyle(INK, INK, INK, INK, 0, 0.75, 0, 0.75).fillRect(width / 2 - 190, 8, 190, 62);
     g.fillGradientStyle(INK, INK, INK, INK, 0.75, 0, 0.75, 0).fillRect(width / 2, 8, 190, 62);
-    this.scoreLabel.setX(width - 20 - right);
-    this.scoreText.setText(num(score)).setX(width - 20 - right);
+    this.scoreLabel.setText(t(race === null ? 'SCORE' : 'TIME')).setX(width - 20 - right);
+    this.scoreText.setText(race === null ? num(score) : raceTime(race)).setX(width - 20 - right);
 
     let line = '';
     let sub = '';
-    if (waves.state === 'active') {
-      line = t('WAVE {wave}', { wave: waves.wave });
+    const hurry = !!goal && goal.msLeft <= 10000;
+    if (goal) {
+      line = goal.title.toUpperCase();
+      sub = clock(goal.msLeft);
+    } else if (waves.state === 'active') {
+      line = round;
       sub = t('{n} left', { n: waves.remaining });
     } else if (waves.state === 'intermission') {
       line = t('NEXT WAVE');
       sub = t('in {n}', { n: Math.ceil(waves.timeToNextWave(now) / 1000) });
     }
     this.waveText.setText(line).setX(width / 2);
-    this.waveSub.setText(sub).setX(width / 2);
+    this.waveText.setScale(Math.min(1, 360 / Math.max(1, this.waveText.width)));
+    this.waveSub.setText(sub).setX(width / 2).setColor(hurry ? '#ff7a5c' : goal ? C.gold : C.dim).setFontSize(goal ? 24 : 18).setY(goal ? 42 : 46);
+    this.drawGoal(goal?.hud ?? null, now);
 
-    const by = Math.round(height * (isTouch() ? 0.235 : 0.27));
+    const by = Math.max(Math.round(height * (isTouch() ? 0.235 : 0.27)), goal?.hud.progress ? 216 : 0); // clear of the goal's readout
     // With a portrait, picture and words are centred together.
     const pic = this.face.visible ? FACE.w + 28 : 0;
     const words = Math.max(this.banner.displayWidth, this.subBanner.displayWidth);
@@ -147,7 +168,7 @@ export class Hud {
   }
 
   /** Boss health bar under the wave line; pass null to hide. */
-  updateBoss(boss: (Enemy & { enraged?: boolean }) | null): void {
+  updateBoss(boss: (Enemy & { enraged?: boolean }) | null, wanted = false): void {
     this.bossBar.clear();
     if (!boss || !boss.active) {
       this.bossName.setVisible(false);
@@ -158,14 +179,44 @@ export class Hud {
     const w = Math.min(560, width - 320);
     const x = width / 2 - w / 2;
     const pct = Phaser.Math.Clamp(boss.health.fraction, 0, 1);
+    const y = wanted ? 86 : 104; // whoever is wanted is already named in the line above
     this.bossTrail = Math.max(pct, this.bossTrail - 0.004);
-    bar(this.bossBar, x, 104, w, 14, pct, this.bossTrail, boss.enraged ? [0xff9a3a, 0xd0260c] : [0xe2553c, 0x7c1a10], 20);
-    this.bossBar.lineStyle(1, 0xc79a5b, 0.8).strokeRect(x - 3.5, 100.5, w + 7, 21);
+    bar(this.bossBar, x, y, w, 14, pct, this.bossTrail, wanted ? [0xffd05a, 0xb8741a] : boss.enraged ? [0xff9a3a, 0xd0260c] : [0xe2553c, 0x7c1a10], 20);
+    this.bossBar.lineStyle(1, 0xc79a5b, 0.8).strokeRect(x - 3.5, y - 3.5, w + 7, 21);
     this.bossName
-      .setVisible(true)
+      .setVisible(!wanted)
       .setX(width / 2)
       .setColor(boss.enraged ? '#ffb27a' : C.bone)
       .setText(boss.enraged ? t('{name}  ·  ENRAGED', { name: t(boss.stats.name).toUpperCase() }) : t(boss.stats.name).toUpperCase());
+  }
+
+  /** Under the time left: how far along, and a small picture for each grub carried or egg in the nest. */
+  private drawGoal(goal: GoalHud | null, now: number): void {
+    const g = this.goalBar;
+    g.clear();
+    const cx = this.scene.scale.width / 2;
+    const { progress, pips = [] } = goal ?? {};
+    this.goalText.setVisible(!!progress);
+    let y = 84;
+    if (progress) {
+      const w = 300;
+      bar(g, cx - w / 2, y, w, 22, Phaser.Math.Clamp(progress.have / progress.need, 0, 1), 0, [0xffd98a, 0xa8702a], progress.need);
+      g.lineStyle(1, 0xc79a5b, 0.8).strokeRect(cx - w / 2 - 3.5, y - 3.5, w + 7, 29);
+      this.goalText.setText(`${progress.have} / ${progress.need}`).setPosition(cx, y - 2);
+      y += 34;
+    }
+    const size = progress ? 34 : 46;
+    pips.forEach((p, i) => {
+      const img = (this.goalIcons[i] ??= this.scene.add.image(0, 0, p.icon).setScrollFactor(0).setDepth(102));
+      const x = cx + (i - (pips.length - 1) / 2) * (size + 12);
+      const beat = p.state === 'alarm' ? 0.5 + 0.5 * Math.sin(now / 90) : 0;
+      g.fillStyle(p.state === 'alarm' ? 0x8a1c10 : INK, p.state === 'alarm' ? 0.6 + 0.4 * beat : 0.7).fillCircle(x, y + size / 2, size * 0.58);
+      g.lineStyle(2, p.state === 'alarm' ? 0xff7a5c : p.state === 'on' ? 0xe0b36a : 0x5a6660, 0.9).strokeCircle(x, y + size / 2, size * 0.58);
+      img.setTexture(p.icon).setVisible(true).setPosition(x, y + size / 2).setDisplaySize(size * (0.9 + beat * 0.12), size * (0.9 + beat * 0.12));
+      img.setAlpha(p.state === 'off' || p.state === 'gone' ? 0.22 : 1);
+      if (p.state === 'gone') g.lineStyle(4, 0xe2553c, 0.9).lineBetween(x - size * 0.3, y + size * 0.2, x + size * 0.3, y + size * 0.8);
+    });
+    for (let i = pips.length; i < this.goalIcons.length; i++) this.goalIcons[i].setVisible(false);
   }
 
   /** Big centred message that fades out, with a character's portrait if it's about one. */
@@ -180,6 +231,7 @@ export class Hud {
     const room = this.scene.scale.width - 80 - (show ? FACE.w + 28 : 0);
     this.banner.setScale(Math.min(1, room / Math.max(1, this.banner.width)));
     this.subBanner.setText(subtitle);
+    this.subBanner.setScale(Math.min(1, room / Math.max(1, this.subBanner.width)));
     const all = [this.banner, this.subBanner, this.bannerBack, this.face, this.frame];
     this.scene.tweens.killTweensOf(all);
     this.scene.tweens.add({ targets: all, alpha: { from: 0.2, to: 1 }, duration: 160 });

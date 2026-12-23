@@ -327,3 +327,92 @@ def portal(rng):
     D = P - C(0, 0, 1.45) + rng.normal(0, 0.6, P.shape)
     out.append(fronds('ferns', P, D, (0, 0, 1), 0.75, 0.24, greens(rng, 16), leafmat('frond'), droop=1.3, rise=0.7, seg=4))
     return out
+
+
+# ---------------------------------------------------------------- goals: what the kiwi gathers and guards
+
+
+def grub():
+    """A huhu grub: fat creamy rings curling up a little at both ends, a small brown head. Lies along X."""
+    k = M.N('grubskin')
+    x = k.n('ShaderNodeSeparateXYZ', {0: k.n('ShaderNodeTexCoord').outputs['Object']}).outputs[0]
+    g = k.n('ShaderNodeMapRange', {0: x, 1: -0.6, 2: 0.6}).outputs[0]
+    k.to(k.mix(k.math('MULTIPLY', k.noise(5, 4), 0.35), k.ramp(g, [(0.0, (0.46, 0.30, 0.13)), (0.25, (0.80, 0.63, 0.36)), (0.7, (0.90, 0.78, 0.52)), (1.0, (0.82, 0.60, 0.30))]), (0.62, 0.42, 0.18)), 'Base Color')
+    k.to(0.30, 'Roughness').to(k.bump(k.noise(34, 4), 0.12, 0.006), 'Normal')
+    n = 9
+    at = lambda u: C(-0.52 + 1.02 * u, 0.05 * math.sin(u * 5), 0.20 + 0.16 * (2 * u - 1) ** 2)
+    s = Sculpt()
+    for i in range(n):
+        u = i / (n - 1)
+        r = 0.205 * (0.70 + 0.42 * math.sin(math.pi * (0.12 + 0.76 * u)))
+        s.ell(at(u), (0.088, r, r * 0.96), rot=(0, 0.45 * (1 - 2 * u), 0), k=0.022)
+    body = s.mesh('grub', 0.016, k.m)
+    h = at(1.0) + C(0.10, 0, 0.03)
+    head = Sculpt().ell(h, (0.095, 0.115, 0.105)).ell(h + C(0.075, 0.045, -0.035), (0.045, 0.022, 0.022), k=0.02).ell(h + C(0.075, -0.045, -0.035), (0.045, 0.022, 0.022), k=0.02).mesh('head', 0.012, M.horn((0.42, 0.17, 0.05), (0.13, 0.04, 0.015)))
+    legs = Sculpt()
+    for i in (6, 7):
+        for y in (-1, 1):
+            p = at(i / (n - 1))
+            legs.cap(p + C(0.02, y * 0.13, -0.10), p + C(0.05, y * 0.20, -0.19), 0.026, 0.012, 0.01)
+    return [body, head, legs.mesh('legs', 0.012, M.horn((0.42, 0.17, 0.05), (0.13, 0.04, 0.015)))]
+
+
+def egg():
+    """A kiwi egg: huge for the bird, smooth, off-white with a green cast and faint freckles. Stands on its blunt end."""
+    k = M.N('eggshell')
+    n = k.noise(26, 5, 0.7)
+    base = k.mix(k.noise(3, 3), (0.74, 0.80, 0.66), (0.90, 0.88, 0.76))
+    k.to(k.mix(k.val(n, [(0.63, 0), (0.70, 0.55)]), base, (0.36, 0.25, 0.12)), 'Base Color').to(0.26, 'Roughness')
+    k.to(k.bump(k.noise(60, 3), 0.08, 0.004), 'Normal')
+    prof = [(0.80 * (0.5 - 0.5 * math.cos(a)), 0.315 * math.sin(a) * (1.10 - 0.24 * (0.5 - 0.5 * math.cos(a)))) for a in np.linspace(0, math.pi, 22)]
+    return [lathe('egg', (0, 0, 0), (0, 0, 1), prof, k.m, 32, up=(1, 0, 0))]
+
+
+def nest(rng):
+    """A ring of woven twigs round a bed of leaves, wide enough for three eggs."""
+    out = [Sculpt().ell((0, 0, -0.12), (1.45, 1.45, 0.34)).ell((0, 0, 0.50), (0.95, 0.95, 0.48), k=0.15, cut=True).mesh('bed', 0.05, M.bark(0.55, (0.10, 0.065, 0.035)), noise=lambda P: 0.05 * vnoise(P, 5, 3))]
+    woods = [M.wood((0.20, 0.12, 0.065)), M.wood((0.115, 0.068, 0.038)), M.bark(0.35, (0.085, 0.056, 0.036))]
+    for i in range(74):
+        a = rng.random() * 6.283
+        r = 1.20 + rng.normal(0, 0.11)
+        z = 0.10 + 0.34 * rng.random()
+        span = 0.45 + 0.5 * rng.random()
+        tilt = rng.normal(0, 0.10)
+        flare = rng.normal(0.03, 0.09)
+        pts = [C(math.cos(a + span * u) * (r + flare * u * 2), math.sin(a + span * u) * (r + flare * u * 2), z + tilt * u + 0.05 * math.sin(3 * u + i)) for u in np.linspace(-0.6, 0.6, 5)]
+        out.append(tube('twig', pts, 0.030 + 0.028 * rng.random(), woods[i % 3], 5, taper=[0.6, 1, 1, 0.8, 0.35]))
+    m = 26
+    a = rng.random(m) * 6.283
+    q = np.stack([np.cos(a) * 1.15, np.sin(a) * 1.15, 0.12 + 0.2 * rng.random(m)], 1)
+    d = np.stack([np.cos(a + rng.normal(0, 0.5, m)), np.sin(a + rng.normal(0, 0.5, m)), 0.25 + 0 * a], 1)
+    out.append(fronds('trim', q, d, (0, 0, 1), 0.55 + 0.35 * rng.random(m), 0.26, greens(rng, m), leafmat('frond'), droop=0.9, rise=0.25, seg=3))
+    return out
+
+
+def burrow(rng):
+    """The kiwi's burrow: a mossy bank with a dark mouth between roots, facing -Y (toward the camera in the game)."""
+    s = Sculpt().ell((0, 0.35, 0.30), (1.95, 1.45, 1.25)).ell((-1.1, 0.35, 0.05), (1.0, 0.95, 0.75), k=0.3).ell((1.15, 0.45, 0.05), (1.0, 0.95, 0.65), k=0.3)
+    s.ell((0, -1.05, 0.42), (0.66, 1.15, 0.62), k=0.10, cut=True)
+    s.ell((0, 0.5, -1.9), (4, 4, 1.75), k=0.04, cut=True)
+    earth = s.mesh('bank', 0.055, M.bark(1.0, (0.085, 0.060, 0.038)), noise=lambda P: 0.07 * fbm(P, 2.2, 3, 5) + 0.02 * vnoise(P, 9, 2))
+    dark = M.N('mouth')
+    dark.to((0.004, 0.004, 0.004, 1), 'Base Color').to(1.0, 'Roughness')
+    hole = Sculpt().ell((0, -0.42, 0.42), (0.60, 0.42, 0.56)).mesh('mouth', 0.05, dark.m)
+    out = [earth, hole]
+    w = M.bark(0.45, (0.115, 0.074, 0.044))
+    for x, r in ((-1, 0.13), (1, 0.12)):
+        out.append(tube('root', [C(x * 0.10, -0.62, 1.22), C(x * 0.50, -0.88, 1.06), C(x * 0.74, -1.04, 0.62), C(x * 0.80, -1.18, 0.18), C(x * 1.10, -1.50, -0.06)], r, w, 9, taper=[0.8, 1.15, 1, 0.85, 0.35]))
+        out.append(tube('root', [C(x * 0.40, -0.70, 1.20), C(x * 1.00, -0.86, 0.86), C(x * 1.36, -1.10, 0.36), C(x * 1.80, -1.26, -0.05)], r * 0.7, w, 7, taper=[1, 1, 0.8, 0.3]))
+    st = boulder(33, 0.30, 0.7, M.rock(0.4, 0.7), res=0.08)
+    for x, y, k in ((-1.45, -0.98, 1.0), (1.55, -0.80, 0.8), (1.05, -1.30, 0.55)):
+        o = link(bpy.data.objects.new('stone', st.data.copy()))
+        o.location, o.scale, o.rotation_euler = (x, y, 0.06), (k,) * 3, (0, 0, x * 3)
+        out.append(o)
+    bpy.data.objects.remove(st)
+    m = 24
+    a = rng.uniform(0.0, 3.14, m)
+    r = 0.45 + 0.6 * rng.random(m)
+    q = np.stack([np.cos(a) * 1.75 * r, 0.35 + np.sin(a) * 1.25 * r - 0.35, 1.30 - 0.85 * r ** 2], 1)
+    d = np.stack([np.cos(a), np.sin(a) * 0.6 - 0.35, 0.7 + 0 * a], 1) + rng.normal(0, 0.3, (m, 3))
+    out.append(fronds('ferns', q, d, (0, 0, 1), 0.75 + 0.45 * rng.random(m), 0.30, greens(rng, m), leafmat('frond'), droop=1.2, rise=0.6, seg=4))
+    return out

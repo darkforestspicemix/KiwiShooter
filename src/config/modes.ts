@@ -1,0 +1,99 @@
+import { GOALS, WAVES, type EnemyKind, type GoalKind } from './balance';
+import { chapterFirstWave } from './chapters';
+
+/** What a run is made of. The campaign mixes everything; the others are one kind of round, map after map. */
+export type ModeId = 'campaign' | 'forage' | 'bounty' | 'nest' | 'bossRush';
+
+export interface ModeDef {
+  id: ModeId;
+  name: string;
+  /** Shown on its card. */
+  blurb: string;
+  /** Picture on its card. */
+  picture: string;
+}
+
+export const MODES: ModeDef[] = [
+  { id: 'forage', name: 'Night Foraging', blurb: 'Gather huhu grubs in the dark and carry them to your burrow before the time runs out.', picture: 'icon-grub' },
+  { id: 'bounty', name: 'Most Wanted', blurb: 'One marked predator with a trick of its own. Beat it before it gets away.', picture: 'portrait-rat' },
+  { id: 'nest', name: 'Nest Guard', blurb: 'They are after the eggs, not you. Chase the thieves and win the eggs back.', picture: 'icon-nest' },
+  { id: 'bossRush', name: 'Boss Marathon', blurb: 'Three bosses in a row, two upgrades after each. The clock is running.', picture: 'portrait-boar' },
+];
+
+export interface Round {
+  wave: number;
+  /** null: a plain fight, or the boss. */
+  goal: GoalKind | null;
+}
+
+/** The campaign's five waves on each map. The first lets you get your bearings, the last is the boss. */
+const CAMPAIGN: (GoalKind | null)[][] = [
+  [null, 'forage', 'bounty', 'nest', null],
+  [null, 'nest', 'bounty', 'forage', null],
+  [null, 'bounty', 'forage', 'nest', null],
+];
+
+/** The rounds of a mode on a map. Waves keep the campaign's numbers, and with them its difficulty curve. */
+export function roundsOf(mode: ModeId, chapter: number): Round[] {
+  const first = chapterFirstWave(chapter);
+  if (mode === 'campaign') return CAMPAIGN[chapter % CAMPAIGN.length].map((goal, i) => ({ wave: first + i, goal }));
+  if (mode === 'bossRush') return [{ wave: first + WAVES.bossEvery - 1, goal: null }];
+  return Array.from({ length: GOALS.roundsPerMap }, (_, i) => ({ wave: first + i, goal: mode }));
+}
+
+export const firstWaveOf = (mode: ModeId, chapter: number): number => roundsOf(mode, chapter)[0].wave;
+export const isLastRound = (mode: ModeId, chapter: number, wave: number): boolean => wave >= roundsOf(mode, chapter).at(-1)!.wave;
+export const goalOf = (mode: ModeId, chapter: number, wave: number): GoalKind | null => roundsOf(mode, chapter).find((r) => r.wave === wave)?.goal ?? null;
+
+/** What the player calls this wave: its number in the campaign, or its place in the mode's own count. */
+export function roundNumber(mode: ModeId, chapter: number, wave: number): number {
+  if (mode === 'campaign') return wave;
+  let before = 0;
+  for (let c = 0; c < chapter; c++) before += roundsOf(mode, c).length;
+  return before + wave - firstWaveOf(mode, chapter) + 1;
+}
+
+/** How a wanted predator makes life difficult. */
+export type Trick = 'thief' | 'ghost' | 'pack';
+
+export interface Bounty {
+  name: string;
+  kind: EnemyKind;
+  trick: Trick;
+  /** Who guards a pack leader. */
+  guard?: EnemyKind;
+}
+
+export const TRICK_HINT: Record<Trick, string> = {
+  thief: 'Eats your honey to heal. Cut it off!',
+  ghost: 'Vanishes when hurt. Follow the puffs!',
+  pack: 'Its guards shield it. Take them out first!',
+};
+
+/** Wanted on each map. The campaign uses the first one; the bounty mode goes through all three. */
+export const BOUNTIES: Bounty[][] = [
+  [
+    { name: 'Nibbles', kind: 'rat', trick: 'thief' },
+    { name: 'Scarface', kind: 'cat', trick: 'ghost' },
+    { name: 'The Corporal', kind: 'dog', trick: 'pack', guard: 'rat' },
+  ],
+  [
+    { name: 'The Phantom', kind: 'stoat', trick: 'ghost' },
+    { name: 'Sweet Tooth', kind: 'rat', trick: 'thief' },
+    { name: 'Icefang', kind: 'dog', trick: 'pack', guard: 'stoat' },
+  ],
+  [
+    { name: 'The Admiral', kind: 'dog', trick: 'pack', guard: 'stoat' },
+    { name: 'Pincushion', kind: 'hedgehog', trick: 'thief' },
+    { name: 'The Shadow', kind: 'cat', trick: 'ghost' },
+  ],
+];
+
+/** Who is wanted in this round. */
+export function bountyOf(mode: ModeId, chapter: number, wave: number): Bounty {
+  const list = BOUNTIES[chapter % BOUNTIES.length];
+  return list[mode === 'bounty' ? (wave - firstWaveOf(mode, chapter)) % list.length : 0];
+}
+
+export const GOAL_WON: Record<GoalKind, string> = { forage: 'Dinner is served!', bounty: 'Bounty collected!', nest: 'The eggs are safe!' };
+export const GOAL_LOST: Record<GoalKind, string> = { forage: 'The night is over', bounty: 'It got away!', nest: 'The nest is empty' };

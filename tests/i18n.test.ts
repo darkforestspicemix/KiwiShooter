@@ -5,6 +5,7 @@ import { DIFFICULTIES } from '../src/config/difficulty';
 import { GALLERY } from '../src/config/gallery';
 import { loadLanguage, num, setLanguage, t } from '../src/i18n';
 import { PL } from '../src/i18n.pl';
+import { BOUNTIES, GOAL_LOST, GOAL_WON, MODES, TRICK_HINT } from '../src/config/modes';
 import { UPGRADES } from '../src/systems/upgrades';
 
 const store = (v: Record<string, string> = {}) => ({ getItem: (k: string) => v[k] ?? null, setItem: (k: string, x: string) => void (v[k] = x) });
@@ -55,6 +56,9 @@ describe('languages', () => {
       ...texts(DIFFICULTIES, ['label', 'blurb']),
       ...texts(GALLERY, ['name', 'role', 'description', 'attacks', 'tip']),
       ...texts(UPGRADES, ['name', 'text', 'group']),
+      ...texts(MODES, ['name', 'blurb']),
+      ...texts(BOUNTIES, ['name']),
+      ...[TRICK_HINT, GOAL_WON, GOAL_LOST].flatMap((o) => Object.values(o)),
     ];
     expect(all.length).toBeGreaterThan(90);
     expect(all.filter((x) => !(x in PL))).toEqual([]);

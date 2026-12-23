@@ -4,7 +4,12 @@ import { GALLERY, type GalleryEntry } from '../config/gallery';
 import { sfx } from '../audio/sfx';
 import { firstAppearance, loadMet } from '../systems/bestiary';
 import { backdrop, body, button, C, FONT, heading, panel, rule } from '../ui/theme';
+import { modelSet, RENEWED, setModelSet, type ModelSet } from '../view/modelSet';
 import type { ModelViewer, Rect } from '../view3d/ModelViewer';
+
+/** Characters with a new model on trial: which one to show (and to play with), or both at once. */
+const VERSIONS = ['old', 'new', 'both'] as const;
+const VERSION_LABEL = { old: 'MODEL: OLD', new: 'MODEL: NEW', both: 'MODEL: BOTH' } as const;
 
 const ROLE_COLOR: Record<GalleryEntry['role'], string> = { Hero: C.moss, Predator: C.bone, Boss: C.ember };
 
@@ -24,6 +29,8 @@ export class GalleryScene extends Phaser.Scene {
   private gaugeTexts: { label: Phaser.GameObjects.Text; value: Phaser.GameObjects.Text }[] = [];
   private col = { x: 0, w: 0, y: 0 };
   private walkToggle!: { setLabel(t: string): void };
+  private version: ModelSet | 'both' = 'old';
+  private versionToggle!: Phaser.GameObjects.Text;
 
   constructor() {
     super('Gallery');
@@ -33,6 +40,7 @@ export class GalleryScene extends Phaser.Scene {
     const { width, height } = this.scale;
     this.met = loadMet();
     this.index = 0;
+    this.version = modelSet();
     this.rows = [];
     this.gaugeTexts = [];
     this.input.setDefaultCursor('default');
@@ -62,7 +70,11 @@ export class GalleryScene extends Phaser.Scene {
     const rect: Rect = { x: x0, y: 40, width: width - x0 - textW - m - 32, height: height - 40 - 86 };
     const g = this.add.graphics();
     panel(g, rect.x - 1, rect.y - 1, rect.width + 2, rect.height + 2, { alpha: 0.5 });
-    body(this, rect.x + rect.width / 2, rect.y + rect.height + 12, 'Drag to turn  ·  wheel to zoom', 17, C.dim).setOrigin(0.5, 0);
+    body(this, rect.x, rect.y + rect.height + 12, 'Drag to turn  ·  wheel to zoom', 17, C.dim);
+    this.versionToggle = heading(this, rect.x + rect.width, rect.y + rect.height + 10, '', 22, C.gold, { letterSpacing: 1 })
+      .setOrigin(1, 0)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => this.nextVersion());
 
     const x = rect.x + rect.width + 32;
     this.col = { x, w: textW, y: 0 };
@@ -107,6 +119,7 @@ export class GalleryScene extends Phaser.Scene {
     const kb = this.input.keyboard!;
     kb.on('keydown-UP', () => this.select((this.index + GALLERY.length - 1) % GALLERY.length));
     kb.on('keydown-DOWN', () => this.select((this.index + 1) % GALLERY.length));
+    kb.on('keydown-N', () => this.nextVersion());
     kb.on('keydown-W', () => this.toggleWalk());
     kb.on('keydown-ESC', () => this.scene.start('Menu'));
     this.select(0, true);
@@ -116,6 +129,14 @@ export class GalleryScene extends Phaser.Scene {
     if (!this.viewer) return;
     this.viewer.walking = !this.viewer.walking;
     this.walkToggle.setLabel(this.viewer.walking ? 'STAND STILL' : 'WALK');
+  }
+
+  /** Old model, new model, both. Old and new also set what the game uses. */
+  private nextVersion(): void {
+    if (!this.versionToggle.visible) return;
+    this.version = VERSIONS[(VERSIONS.indexOf(this.version) + 1) % VERSIONS.length];
+    if (this.version !== 'both') setModelSet(this.version);
+    this.select(this.index);
   }
 
   private select(i: number, quiet = false): void {
@@ -130,7 +151,9 @@ export class GalleryScene extends Phaser.Scene {
     this.sprite.setScale(Math.min(60 / this.sprite.width, 60 / this.sprite.height, 1.6));
     if (known) this.sprite.clearTint();
     else this.sprite.setTintFill(0x050805);
-    this.viewer?.show(g.id, !known);
+    const choice = known && RENEWED.includes(g.id);
+    this.versionToggle.setVisible(choice).setText(`${VERSION_LABEL[this.version]}   N`);
+    this.viewer?.show(g.id, !known, choice ? this.version : modelSet());
     if (!quiet) sfx.play('click');
 
     const { x, w } = this.col;

@@ -301,6 +301,37 @@ def metal(kind='rust'):
 
 
 @memo
+def armour(c=(0.60, 0.585, 0.54), name='armour', wear=0.55):
+    """Painted machine panels: chipped to bare metal along the edges, a little grime."""
+    k = N(name)
+    n, fine = k.noise(6, 6, 0.65), k.noise(42, 5, 0.7)
+    chip = k.math('MULTIPLY', k.edge(0.54, 0.62), k.val(fine, [(0.50, 0), (0.62, wear)]))
+    base = k.mix(k.val(n, [(0.30, 0.30), (0.55, 0)]), c, tuple(v * 0.6 for v in c))
+    k.to(k.mix(chip, base, (0.16, 0.16, 0.17)), 'Base Color').to(k.val(chip, [(0.3, 0), (0.7, 1)]), 'Metallic')
+    k.to(k.val(n, [(0.3, 0.55), (0.7, 0.34)]), 'Roughness').to(k.bump(fine, 0.12, 0.004), 'Normal')
+    return k.m
+
+
+@memo
+def gunmetal(c=(0.050, 0.058, 0.070), name='gunmetal'):
+    """Clean machined metal."""
+    k = N(name)
+    fine = k.noise(60, 4, 0.7)
+    e = k.edge(0.53, 0.62)
+    k.to(k.mix(k.math('MULTIPLY', e, 0.6), c, tuple(min(1, v * 3 + 0.08) for v in c)), 'Base Color').to(0.70, 'Metallic')
+    k.to(k.val(fine, [(0.2, 0.34), (0.8, 0.50)]), 'Roughness')
+    return k.m
+
+
+@memo
+def glowing():
+    """Energy: the game lights it up in the colour of the weapon in use."""
+    k = N('glow')
+    k.to((1, 1, 1, 1), 'Base Color').to(0.4, 'Roughness')
+    return k.m
+
+
+@memo
 def cloth(c=(0.045, 0.085, 0.045), weave=130.0):
     k = N('cloth')
     vec = k.coord()
@@ -327,6 +358,20 @@ def eye(iris=(0.20, 0.085, 0.022)):
     k.to(c, 'Base Color').to(0.12, 'Roughness')
     k.b.inputs['Coat Weight'].default_value = 1.0
     k.b.inputs['Coat Roughness'].default_value = 0.02
+    return k.m
+
+
+@memo
+def cateye(iris=(0.42, 0.52, 0.04)):
+    """A cat's eye: bright, with a tall slit. Looks along the object's local +X."""
+    k = N('eye')
+    nrm = k.n('ShaderNodeVectorMath', {0: k.n('ShaderNodeTexCoord').outputs['Object']}, operation='NORMALIZE').outputs[0]
+    xyz = k.n('ShaderNodeSeparateXYZ', {0: nrm})
+    fib = k.noise(9, 4, 0.7, k.n('ShaderNodeMapping', {0: nrm, 3: (0.5, 3, 3)}).outputs[0])
+    f = k.math('ADD', xyz.outputs[0], k.math('MULTIPLY', k.math('SUBTRACT', fib, 0.5), 0.03))
+    c = k.ramp(f, [(0.42, (0.02, 0.014, 0.012)), (0.50, tuple(v * 0.25 for v in iris)), (0.68, iris), (0.95, tuple(min(1, v * 1.9) for v in iris))])
+    slit = k.math('ADD', k.math('MULTIPLY', k.math('ABSOLUTE', xyz.outputs[1]), 4.6), k.math('MULTIPLY', k.math('ABSOLUTE', xyz.outputs[2]), 1.55))
+    k.to(k.mix(k.val(slit, [(0.70, 1), (0.80, 0)]), c, (0.004, 0.003, 0.003)), 'Base Color').to(0.12, 'Roughness')
     return k.m
 
 

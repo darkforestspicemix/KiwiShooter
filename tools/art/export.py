@@ -50,8 +50,7 @@ def select(objs):
     bpy.context.view_layer.objects.active = objs[0]
 
 
-def bake(objs, name, size, samples=12):
-    """One shared atlas for all objs. Returns the baked material."""
+def project(objs):
     for o in objs:
         for l in list(o.data.uv_layers):
             o.data.uv_layers.remove(l)
@@ -63,6 +62,18 @@ def bake(objs, name, size, samples=12):
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.0025, area_weight=0.3)
     bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def bake(objs, name, size, samples=12, unwrap=None, paint=None):
+    """One shared atlas for all objs. Returns the baked material.
+
+    unwrap(objs) lays out the texture instead of the automatic way; paint(col, nrm, orm) may repaint parts of it
+    (display colours, first row at the bottom) before it is saved.
+    """
+    if unwrap:
+        unwrap(objs)
+    else:
+        project(objs)
     mats = {m for o in objs for m in o.data.materials}
     s = bpy.context.scene
     s.cycles.samples = samples
@@ -70,7 +81,10 @@ def bake(objs, name, size, samples=12):
     s.render.bake.margin = 4
     s.render.bake.use_clear = False
 
-    def run(kind, tag, srgb=False, prep=None, n=3, **kw):
+    # What gets repainted anyway only needs its occlusion baked.
+    plain = [o for o in objs if not o.get('paint')] if paint else objs
+
+    def run(kind, tag, srgb=False, prep=None, n=3, objs=plain, size=size, **kw):
         s.cycles.samples = n
         im = bpy.data.images.new(f'{name}_{tag}', size, size, float_buffer=False)
         im.colorspace_settings.name = 'sRGB' if srgb else 'Non-Color'
@@ -115,13 +129,18 @@ def bake(objs, name, size, samples=12):
     nrm = run('NORMAL', 'nrm')
     rgh = run('ROUGHNESS', 'rgh')
     met = run('ROUGHNESS', 'met', False, lambda nt, b: [swap(nt, b, 'Roughness', src='Metallic')])
-    ao = run('AO', 'ao', n=samples)
+    small = min(size, 1024)
+    ao = run('AO', 'ao', n=samples, objs=objs, size=small)
+    if small < size:
+        ao = np.repeat(np.repeat(ao, size // small, 0), size // small, 1)
     ao = 0.35 + 0.65 * np.clip(ao, 0, 1)
     # Occlusion goes into the colour (linear), so it also shows on a sunlit side: grounded and chunky.
     lin = lambda c: np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
     srgb = lambda c: np.where(c <= 0.0031308, c * 12.92, 1.055 * np.clip(c, 0, 1) ** (1 / 2.4) - 0.055)
     col = srgb(lin(col) * ao)
     orm = np.dstack([ao[..., 0], rgh[..., 0], met[..., 0]])
+    if paint:
+        col, nrm, orm = paint(col, nrm, orm)
 
     def image(tag, a, sr):
         p = os.path.join(CACHE, f'{name}_{tag}.png')

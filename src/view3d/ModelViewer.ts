@@ -6,6 +6,7 @@ import { buildCharacter, type CharacterId, type CharacterRig } from './character
 import { groundMaterial, SHARED } from './pbr';
 import { dress } from './sculpted';
 import type { Biome } from '../config/chapters';
+import { modelSet, type ModelSet } from '../view/modelSet';
 
 export { loadAssets } from './assets';
 
@@ -46,7 +47,7 @@ export class ModelViewer {
   private rimR = new THREE.DirectionalLight(0xffa860, 1.6);
   private biome: Biome | null = null;
   private props: THREE.Object3D[] = [];
-  private rig: CharacterRig | null = null;
+  private rigs: CharacterRig[] = [];
   private yaw = 0.75;
   private pitch = 0.16;
   private zoom = 1;
@@ -98,24 +99,33 @@ export class ModelViewer {
     this.camera.updateProjectionMatrix();
   }
 
-  /** Shows a character; `silhouette` hides everything but its outline shape (not met yet). */
-  show(id: CharacterId, silhouette: boolean): void {
+  /** Shows a character, or its current and new model side by side; `silhouette` hides everything but its outline shape (not met yet). */
+  show(id: CharacterId, silhouette: boolean, which: ModelSet | 'both' = modelSet()): void {
     this.dress(HOME[id] ?? 'bush');
     this.holder.clear();
-    this.rig = buildCharacter(id);
-    if (silhouette) this.rig.root.traverse((o) => ((o as THREE.Mesh).isMesh ? ((o as THREE.Mesh).material = SILHOUETTE) : undefined));
-    this.rig.root.traverse((o) => (o.castShadow = true));
-    // Centre it and frame it, whatever its size.
-    const box = new THREE.Box3().setFromObject(this.rig.root);
-    const size = box.getSize(new THREE.Vector3());
-    const centre = box.getCenter(new THREE.Vector3());
-    this.rig.root.position.set(-centre.x, 0, -centre.z);
-    const across = Math.max(size.x, size.z) / Math.min(1.35, this.camera.aspect);
-    this.fit = Math.max(across, size.y) * 1.95 + 0.7;
-    this.mid = size.y * 0.5;
+    this.rigs = (which === 'both' ? (['old', 'new'] as const) : [which]).map((set) => buildCharacter(id, set));
+    let across = 0;
+    let tall = 0;
+    this.rigs.forEach((rig, i) => {
+      if (silhouette) rig.root.traverse((o) => ((o as THREE.Mesh).isMesh ? ((o as THREE.Mesh).material = SILHOUETTE) : undefined));
+      rig.root.traverse((o) => (o.castShadow = true));
+      // Centre it and frame it, whatever its size.
+      const box = new THREE.Box3().setFromObject(rig.root);
+      const size = box.getSize(new THREE.Vector3());
+      const centre = box.getCenter(new THREE.Vector3());
+      // Each turns on its own spot, so a pair stays side by side: the current one on the left.
+      rig.root.position.set(-centre.x, 0, -centre.z);
+      const spot = new THREE.Group();
+      spot.userData.side = this.rigs.length > 1 ? (i - 0.5) * Math.max(size.x, size.z) * 1.0 : 0;
+      spot.add(rig.root);
+      this.holder.add(spot);
+      across = Math.max(across, (Math.max(size.x, size.z) * (this.rigs.length > 1 ? 2.0 : 1)) / Math.min(1.35, this.camera.aspect));
+      tall = Math.max(tall, size.y);
+    });
+    this.fit = Math.max(across, tall) * 1.95 + 0.7;
+    this.mid = tall * 0.5;
     this.yaw = 0.75;
     this.zoom = 1;
-    this.holder.add(this.rig.root);
   }
 
   /** Builds the place around the stage: ground, a backdrop of plants or rocks, mist and light. */
@@ -194,11 +204,12 @@ export class ModelViewer {
     this.last = now;
     SHARED.uTime.value = now / 1000;
     if (!this.dragging) this.yaw += dt * 0.00018; // slow turntable
-    this.rig?.animate({ dtMs: dt, time: now, speed: this.walking ? 4 : 0, pose: 'walk' });
+    for (const rig of this.rigs) rig.animate({ dtMs: dt, time: now, speed: this.walking ? 4 : 0, pose: 'walk' });
     const d = this.fit * this.zoom;
     const [s, c] = [Math.sin(this.yaw), Math.cos(this.yaw)];
     this.camera.position.set(s * Math.cos(this.pitch) * d, Math.sin(this.pitch) * d + this.mid, c * Math.cos(this.pitch) * d);
     this.camera.lookAt(0, this.mid, 0);
+    for (const spot of this.holder.children) spot.position.set(c * spot.userData.side, 0, -s * spot.userData.side);
     // Scenery only stands behind the subject, never between it and the camera.
     for (const o of this.props) o.visible = o.position.x * s + o.position.z * c < 1.5;
     // The lights ride with the camera: warm key from one side, cold rim from behind.

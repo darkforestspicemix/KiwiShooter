@@ -42,6 +42,7 @@ import { actorView, enemyView, obstacleType, pickupViews, projectileViews } from
 import { idOf } from '../view/ids';
 import type { MapDescription, ViewEvent, WorldSnapshot } from '../view/types';
 import type { View3D } from '../view3d/View3D';
+import { modelSet, setModelSet } from '../view/modelSet';
 import { loadView3D, view3dIfLoaded } from '../view3d/loader';
 import { FpsMonitor, loadQuality, saveQuality } from '../view/quality';
 import { markMet } from '../systems/bestiary';
@@ -677,6 +678,13 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       if (this.over) return;
       const mode = this.setViewMode(otherMode(this.viewMode), true);
       this.floatText(this.kiwi.x, this.kiwi.y - 40, mode === '3d' ? '3D view' : '2D view', '#ffffff');
+    });
+    // On trial: the new kiwi and cat, switched while playing (3D only).
+    kb.on('keydown-N', () => {
+      if (this.over || this.viewMode !== '3d') return;
+      const set = modelSet() === 'new' ? 'old' : 'new';
+      setModelSet(set);
+      this.floatText(this.kiwi.x, this.kiwi.y - 40, set === 'new' ? 'New models' : 'Old models', '#ffffff');
     });
     // Pause when the window loses focus, so tabbing away never costs a run.
     const onBlur = () => this.pauseGame();

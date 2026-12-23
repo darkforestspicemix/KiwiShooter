@@ -5,6 +5,8 @@ import { geo, outlined, toon } from './materials';
 import { walkAmount, walkPhase } from './anim';
 import { mergeStatic } from './merge';
 import { sculptedCharacter } from './sculpted';
+import { riggedCharacter } from './rigged';
+import { modelSet, type ModelSet } from '../view/modelSet';
 
 /**
  * 3D characters. `buildCharacter` returns a rig: the model plus how it animates. The sculpted models
@@ -18,11 +20,32 @@ export interface CharacterRig {
   /** Height above the ground for the "!" / stars icon. */
   iconHeight: number;
   /** Called every frame. speed: scene units/s; pose: the 2D texture key or 'burrowed'. */
-  animate(s: { dtMs: number; time: number; speed: number; pose: string }): void;
+  animate(s: {
+    dtMs: number;
+    time: number;
+    speed: number;
+    pose: string;
+    /** The way it moves relative to the way it faces (radians, left positive), and the way it faces. */
+    dir?: number;
+    yaw?: number;
+    act?: 'crouch' | 'lunge' | null;
+  }): void;
   /** Every material of this one character, for flashes and tints. Without it, only `body` shows them. */
   materials?: THREE.MeshStandardMaterial[];
   /** Recoil from a shot. */
   kick?(): void;
+  /** Strikes its own poses for crouches and lunges, instead of being squashed and stretched. */
+  posed?: boolean;
+  /** A jolt from being hit. */
+  flinch?(): void;
+  /** The Kiwi Call. */
+  call?(): void;
+  /** Starts falling over; keep calling animate. */
+  die?(): void;
+  /** Colour of the cannon's energy. */
+  glow?(color: number): void;
+  /** Where shots leave the cannon, in the scene. */
+  muzzle?(): THREE.Vector3;
 }
 
 export type CharacterId = 'kiwi' | EnemyKind;
@@ -433,6 +456,6 @@ export const CHARACTERS: Record<CharacterId, CharacterFactory> = {
   boar,
 };
 
-export function buildCharacter(id: CharacterId): CharacterRig {
-  return sculptedCharacter(id) ?? CHARACTERS[id]();
+export function buildCharacter(id: CharacterId, set: ModelSet = modelSet()): CharacterRig {
+  return (set === 'new' ? riggedCharacter(id) : null) ?? sculptedCharacter(id) ?? CHARACTERS[id]();
 }

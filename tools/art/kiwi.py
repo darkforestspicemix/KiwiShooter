@@ -7,7 +7,10 @@ import mats as M
 from kit import *
 
 
-def build(detail=1.0, res=0.035, seed=7):
+SHAPES = {}  # the soft volumes of the last build, for the one-piece body (rigged.py)
+
+
+def build(detail=1.0, res=0.035, seed=7, plumage=True):
     """Returns {node: [objects]} for body, head, armL, armR, legL, legR (pivot points in PIVOTS)."""
     rng = np.random.default_rng(seed)
     parts = {k: [] for k in ('body', 'head', 'armL', 'armR', 'legL', 'legR')}
@@ -29,6 +32,7 @@ def build(detail=1.0, res=0.035, seed=7):
     h.both(lambda s, y: s.ell((0.745, 0.255 * y, 2.315), (0.11, 0.11, 0.09), k=0.05, cut=True))
     h.both(lambda s, y: s.cap((0.94, 0.10 * y, 2.335), (0.66, 0.40 * y, 2.49), 0.062, 0.072, 0.05))
     head = h.mesh('head', res * 0.75, skin)
+    SHAPES.update(body=b, head=h)
     for o, base in ((body, (0.08, 0.04, 0.02)), (head, (0.09, 0.045, 0.02))):
         set_cols(o.data, np.tile(base, (len(o.data.vertices), 1)))
     parts['body'].append(body)
@@ -78,6 +82,7 @@ def build(detail=1.0, res=0.035, seed=7):
         s.cap(sh, elbow, 0.235, 0.18, 0.1)
         s.ell((sh + elbow) / 2 + np.array([0.05, 0.03 * y, 0.02]), (0.21, 0.19, 0.22), k=0.1)
         s.cap(elbow, hand, 0.175, 0.125, 0.08)
+        SHAPES[node] = s
         o = s.mesh('arm', res, skin)
         set_cols(o.data, np.tile((0.085, 0.043, 0.02), (len(o.data.vertices), 1)))
         parts[node].append(o)
@@ -217,6 +222,9 @@ def build(detail=1.0, res=0.035, seed=7):
         dr = np.array([math.cos(0.98), math.sin(0.98) * y, 0.05])
         hit = np.array(tbn.ray_cast(Vector(np.array([0.36, 0, 2.55]) + dr * 2), Vector(-dr))[0])
         parts['head'].append(decal('fern', tbn, hit, dr, np.array([dr[1] * y, -dr[0] * y, 0.42]), 0.30, 0.34, M.emblem(), off=0.03))
+
+    if not plumage:
+        return parts
 
     # --- plumage ---
     tight = bvh([band, *[o for o in parts['body'] if o.name.startswith(('bandolier', 'belt', 'strap2'))]])

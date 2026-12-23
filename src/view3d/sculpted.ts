@@ -3,16 +3,12 @@ import { CARD_KINDS, model, type CardKind } from './assets';
 import type { CharacterId, CharacterRig } from './characters';
 import { cardMaterial, solidMaterial } from './pbr';
 import { walkAmount, walkPhase } from './anim';
+import { SIZE } from './sizes';
 
 /**
  * Characters from the sculpted models (tools/art). Each .glb has one node per moving part
  * (body, head, legs, arms, tail, ball); this turns them into the same rig the code-built ones use.
  */
-
-/** Model units to scene units, so each animal matches its size in the game. */
-const SIZE: Record<CharacterId, number> = {
-  kiwi: 1.25, rat: 1.14, cat: 1.35, possum: 1.23, dog: 1.48, stoat: 1.07, matriarch: 2.07, hedgehog: 1.10, bighog: 2.37, boar: 2.28,
-};
 
 const isCard = (name: string): name is CardKind => (CARD_KINDS as readonly string[]).includes(name);
 

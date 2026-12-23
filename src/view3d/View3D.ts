@@ -3,7 +3,7 @@ import { hurtAmount } from './fxTime';
 import type { ActorView, MapDescription, ViewEvent, WorldSnapshot } from '../view/types';
 import { PX_PER_UNIT, cameraPosition, DEFAULT_RIG, groundHit, headingToYaw, toScene, toWorld } from './coords';
 import { geo } from './materials';
-import { buildPickup, buildPortal, buildProjectile, shotColor } from './models';
+import { buildBolt, buildPickup, buildPortal, buildProjectile, isBolt, shotColor } from './models';
 import { buildCharacter, CHARACTERS, type CharacterId, type CharacterRig } from './characters';
 import { bodyScale, motion } from './anim';
 import { buildScenery, sculptedObstacle, type Scenery } from './scenery';
@@ -12,6 +12,7 @@ import { Particles } from './particles';
 import { SHARED } from './pbr';
 import { glow, glowMap, scorchTexture } from './glow';
 import { createRng } from '../systems/rng';
+import { modelSet } from '../view/modelSet';
 import { pixelRatio, ResolutionScaler, type Quality } from '../view/quality';
 
 const u = (px: number) => px / PX_PER_UNIT;
@@ -23,7 +24,10 @@ interface Fx {
   update(t: number): void; // t: 0 → 1
 }
 
-
+/** Every skinned model has its own bone texture on the graphics card. */
+function freeBones(obj: THREE.Object3D): void {
+  obj.traverse((o) => (o as THREE.SkinnedMesh).skeleton?.dispose());
+}
 
 /**
  * The 3D view (Three.js). It draws only from plain data: the map description, each frame's snapshot
@@ -154,7 +158,7 @@ export class View3D {
   /** Builds the scenery for a chapter. Call once per chapter (each game scene start). */
   setMap(map: MapDescription): void {
     for (const obj of [...this.mapGroup.children]) this.mapGroup.remove(obj);
-    for (const obj of [...this.actorGroup.children]) this.actorGroup.remove(obj);
+    for (const obj of [...this.actorGroup.children]) this.release(obj);
     for (const f of this.fx) this.scene.remove(f.obj);
     if (this.portal) this.scene.remove(this.portal);
     this.air?.dispose();
@@ -231,6 +235,8 @@ export class View3D {
         break;
       }
       case 'death':
+        this.fall(e.x, e.y, e.kind);
+      // falls through: the same puff of dust
       case 'snowPuff': {
         const snow = e.type === 'snowPuff';
         const p = at(e.x, e.y, 0.5);
@@ -260,6 +266,7 @@ export class View3D {
         break;
       }
       case 'shockwave': {
+        this.kiwiRig?.call?.();
         const m = new THREE.Mesh(geo('fxWave', () => new THREE.TorusGeometry(1, 0.08, 8, 48)), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.7, 0.5), transparent: true, depthWrite: false }));
         m.rotation.x = -Math.PI / 2;
         m.position.copy(at(e.x, e.y, 0.4));
@@ -330,6 +337,33 @@ export class View3D {
     }
   }
 
+  /** New models topple over before they vanish: a stand-in plays the fall where the animal was. */
+  private fall(x: number, y: number, kind: CharacterId): void {
+    const p = toScene(x, y);
+    let last: THREE.Object3D | undefined;
+    for (const o of this.actors.values())
+      if (String(o.userData.model).startsWith(`char:${kind}:`) && Math.hypot(o.position.x - p.x, o.position.z - p.z) < 1.5) last = o;
+    if (!last || !(last.userData.rig as CharacterRig).die) return;
+    const rig = buildCharacter(kind);
+    rig.root.position.set(p.x, 0, p.z);
+    rig.root.rotation.y = last.rotation.y;
+    rig.root.scale.copy(last.scale);
+    const size = last.scale.x;
+    rig.die?.();
+    this.scene.add(rig.root);
+    let before = this.now;
+    this.fx.push({
+      obj: rig.root,
+      start: this.now,
+      end: this.now + 620,
+      update: (t) => {
+        rig.animate({ dtMs: this.now - before, time: this.now, speed: 0, pose: kind });
+        before = this.now;
+        rig.root.scale.setScalar(size * (1 - Math.max(0, (t - 0.72) / 0.28) ** 2));
+      },
+    });
+  }
+
   /** A brief burst of light on everything around it. One lamp, reused: the newest flash wins. */
   private light(at: THREE.Vector3, color: number, power: number, ms: number): void {
     this.flash.position.set(at.x, 2.4, at.z);
@@ -359,18 +393,26 @@ export class View3D {
     for (const p of s.projectiles) {
       const pos = toScene(p.x, p.y);
       const fresh = !this.actors.has(p.id);
-      const obj = this.ensure(p.id, `shot:${p.texture}`, () => buildProjectile(p.texture, p.hostile), seen);
+      const cannon = p.hostile ? undefined : this.kiwiRig?.muzzle;
+      const bolt = !!cannon && isBolt(p.texture);
+      const obj = this.ensure(p.id, `shot:${p.texture}:${bolt}`, () => (bolt ? buildBolt(p.texture) : buildProjectile(p.texture, p.hostile)), seen);
+      if (fresh) obj.userData.off = null;
       if (fresh && !p.hostile) {
         // Muzzle flash and recoil.
         this.kiwiRig?.kick?.();
-        const at = new THREE.Vector3(pos.x, 1.2, pos.z);
-        const m = glow(shotColor(p.texture), 1.9, 0.9);
+        this.kiwiRig?.glow?.(shotColor(p.texture));
+        const at = cannon ? cannon().clone() : new THREE.Vector3(pos.x, 1.2, pos.z);
+        // It leaves the barrel, then slides onto its true path.
+        if (cannon) obj.userData.off = { x: at.x - pos.x, y: at.y - 1.1, z: at.z - pos.z, from: this.now };
+        const m = glow(shotColor(p.texture), cannon ? 2.6 : 1.9, 0.9);
         m.position.copy(at);
         this.scene.add(m);
         this.fx.push({ obj: m, start: this.now, end: this.now + 70, update: (t) => (m.material.opacity = 0.9 * (1 - t)) });
         this.sparks.burst({ n: 4, at, color: shotColor(p.texture), speed: 5, up: 2, size: 0.13, life: 200, gain: 2.5 }, this.now);
       }
-      obj.position.set(pos.x, 0, pos.z);
+      const off = obj.userData.off as { x: number; y: number; z: number; from: number } | null | undefined;
+      const k = off ? Math.max(0, 1 - (this.now - off.from) / 130) ** 2 : 0;
+      obj.position.set(pos.x + (off?.x ?? 0) * k, (off?.y ?? 0) * k, pos.z + (off?.z ?? 0) * k);
       obj.rotation.y = headingToYaw(p.rotation);
     }
     for (const p of s.pickups) {
@@ -391,7 +433,7 @@ export class View3D {
     }
     for (const [id, obj] of this.actors) {
       if (!seen.has(id)) {
-        this.actorGroup.remove(obj);
+        this.release(obj);
         this.actors.delete(id);
       }
     }
@@ -442,6 +484,7 @@ export class View3D {
       f.update(t);
       if (s.time >= f.end) {
         this.scene.remove(f.obj);
+        freeBones(f.obj);
         return false;
       }
       return true;
@@ -505,6 +548,7 @@ export class View3D {
       rig.root.add(contactShadow(rig, id));
       g.add(rig.root);
     }
+    g.add(buildBolt('seed'));
     for (const t of ['seed', 'kauri']) g.add(buildProjectile(t), buildProjectile(t, true));
     for (const k of ['honey', 'feather', 'crate'] as const) g.add(buildPickup(k));
     g.add(buildPortal(), textSprite('!', '#ffffff', 20));
@@ -550,11 +594,16 @@ export class View3D {
     return { x: ((v.x + 1) / 2) * rect.width, y: ((1 - v.y) / 2) * rect.height };
   }
 
+  private release(obj: THREE.Object3D): void {
+    this.actorGroup.remove(obj);
+    freeBones(obj);
+  }
+
   private ensure(id: number, model: string, build: () => THREE.Object3D, seen: Set<number>): THREE.Object3D {
     seen.add(id);
     let obj = this.actors.get(id);
     if (obj && obj.userData.model !== model) {
-      this.actorGroup.remove(obj); // a pooled object reused for something else (e.g. a bullet of another weapon)
+      this.release(obj); // a pooled object reused for something else (e.g. a bullet of another weapon)
       obj = undefined;
     }
     if (!obj) {
@@ -568,7 +617,7 @@ export class View3D {
 
   /** Places, poses and animates a character from its snapshot entry. */
   private syncCharacter(a: ActorView, id: CharacterId, pose: string, size: number, dtMs: number, seen: Set<number>): THREE.Object3D {
-    const obj = this.ensure(a.id, `char:${id}`, () => {
+    const obj = this.ensure(a.id, `char:${id}:${modelSet()}`, () => {
       const rig = buildCharacter(id);
       rig.root.userData.rig = rig;
       rig.root.userData.tintTarget = rig.body;
@@ -586,10 +635,13 @@ export class View3D {
     else if (m.speed > 0.5) obj.rotation.y = m.heading;
     // Crouches and lunges are subtle in 2D; doubled here so they read from the angled camera.
     const amp = (v: number) => 1 + (v - 1) * 2;
-    const sc = bodyScale(amp(a.scaleX), amp(a.scaleY));
+    const sc = rig.posed ? { length: 1, height: 1, width: 1 } : bodyScale(amp(a.scaleX), amp(a.scaleY));
     obj.scale.set(sc.length * size, sc.height * size, sc.width * size);
     obj.visible = a.visible && a.alpha > 0.5; // the kiwi blinks while it can't be hurt
-    rig.animate({ dtMs, time: this.now, speed: m.speed, pose });
+    const act = a.scaleX < 0.95 && a.scaleY > 1 ? 'crouch' : a.scaleX > 1.05 && a.scaleY < 1 ? 'lunge' : null;
+    rig.animate({ dtMs, time: this.now, speed: m.speed, pose, dir: m.heading - obj.rotation.y, yaw: obj.rotation.y, act });
+    if (a.tint === 0xffffff && obj.userData.tint !== a.tint) rig.flinch?.();
+    obj.userData.tint = a.tint;
     // Hit flash and frost tint, on the whole character (or just the body of a code-built one).
     const mats = rig.materials ?? [(obj.userData.tintTarget as THREE.Mesh).material as THREE.MeshStandardMaterial];
     for (const mat of mats) {

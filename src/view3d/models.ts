@@ -5,7 +5,7 @@ import type { ObstacleType } from '../view/types';
 import { PX_PER_UNIT } from './coords';
 import { geo, outlined, toon } from './materials';
 import { model } from './assets';
-import { glow } from './glow';
+import { glow, glowMap } from './glow';
 import { SHARED } from './pbr';
 import { dress } from './sculpted';
 
@@ -136,6 +136,49 @@ export function buildProjectile(texture: string, hostile = false): THREE.Object3
   trail.scale.set(long ? 2.6 : 1.8, 1, 0.42);
   for (const m of [core, halo, trail]) m.position.y = 1.1;
   g.add(core, halo, trail);
+  return g;
+}
+
+/** The shots the robotic arm turns into energy; the living ones (boomerang, beetles) stay what they are. */
+const BOLTS = new Set(['seed', 'kauri', 'frost', 'paua', 'hail']);
+export const isBolt = (texture: string): boolean => BOLTS.has(texture);
+
+/** Energy from the robotic arm: a white-hot core in a coloured hull, with a long streak behind it. */
+export function buildBolt(texture: string): THREE.Object3D {
+  const c = new THREE.Color(shotColor(texture));
+  const hsl = c.getHSL({ h: 0, s: 0, l: 0 });
+  c.setHSL(hsl.h, Math.max(0.85, hsl.s), Math.min(0.58, hsl.l)); // pure light: stronger than the seed it stands for
+  const size = texture === 'kauri' ? 0.72 : texture === 'hail' ? 0.8 : 1;
+  const g = new THREE.Group();
+  const add = (m: THREE.Object3D) => (m.position.setY(1.1), g.add(m), m);
+  const light = (color: THREE.Color, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
+  if (texture === 'paua') {
+    // A spinning disc that ricochets.
+    const ring = new THREE.Mesh(geo('boltRing', () => new THREE.TorusGeometry(0.36, 0.075, 8, 28).rotateX(Math.PI / 2)), light(c.clone().multiplyScalar(3)));
+    const disc = new THREE.Mesh(geo('boltDisc', () => new THREE.CircleGeometry(0.34, 28).rotateX(-Math.PI / 2)), light(c.clone().multiplyScalar(0.9), 0.6));
+    add(ring);
+    add(disc);
+  } else {
+    const capsule = () => new THREE.CapsuleGeometry(0.085, 0.95, 4, 10).rotateZ(Math.PI / 2);
+    const hull = new THREE.Mesh(geo('boltHull', capsule), light(c.clone().multiplyScalar(2.2), 0.75));
+    hull.scale.set(1.12, 2.1, 2.1);
+    add(hull).scale.multiplyScalar(size);
+    const core = new THREE.Mesh(geo('boltHull', capsule), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 3.2, 3.2).lerp(c.clone().multiplyScalar(3), 0.25) }));
+    add(core).scale.multiplyScalar(size);
+  }
+  const halo = glow(c.getHex(), 2.1 * size, 0.75);
+  add(halo);
+  const trail = new THREE.Mesh(
+    geo('shotTrail', () => new THREE.PlaneGeometry(1, 1).translate(-0.5, 0, 0).rotateX(-Math.PI / 2)),
+    new THREE.MeshBasicMaterial({ map: trailTexture(), color: c.clone().multiplyScalar(2.4), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  trail.scale.set(3.8 * size, 1, 0.62 * size);
+  add(trail);
+  // A pool of its light on the ground.
+  const pool = new THREE.Mesh(geo('boltPool', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ map: glowMap(), color: c, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+  pool.scale.set(3.2 * size, 1, 2.2 * size);
+  pool.position.y = 0.06;
+  g.add(pool);
   return g;
 }
 

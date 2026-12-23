@@ -1,7 +1,8 @@
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
 import { FRESH_RUN, type RunState } from '../systems/run';
 import { button } from '../ui/theme';
+import { isTouch } from '../view/stage';
 
 /** Starts again from an overlay on top of the frozen game: a new run, or the one given. */
 export function playAgain(s: Phaser.Scene, run: RunState | typeof FRESH_RUN = FRESH_RUN): void {
@@ -14,13 +15,23 @@ export function toMenu(s: Phaser.Scene): void {
   s.scene.start('Menu');
 }
 
+/** Layouts are fixed when a screen is built: build it again, with the same data, whenever the window changes. */
+export function relayout(s: Phaser.Scene, data?: object): void {
+  const again = () => s.scene.restart(data);
+  s.scale.on(Phaser.Scale.Events.RESIZE, again);
+  s.events.once(Phaser.Scenes.Events.SHUTDOWN, () => s.scale.off(Phaser.Scale.Events.RESIZE, again));
+}
+
+/** Height of the buttons on overlays: a finger needs more room than a mouse. */
+export const choiceHeight = (): number => (isTouch() ? 78 : 52);
+
 /** Two buttons side by side, centred. Returns nothing; both also answer to their key. */
 export function choices(s: Phaser.Scene, y: number, items: { label: string; key: string; code: string; run(): void }[], readyInMs = 0): void {
   // Ignore input for a moment, so a fire button still held doesn't press anything.
   // Real time (Date.now), not scene time, so it is the same at any frame rate.
   const readyAt = Date.now() + readyInMs;
   const gap = 16;
-  const w = Math.min(250, (s.scale.width - 32) / items.length - gap);
+  const w = Math.min(isTouch() ? 300 : 250, (s.scale.width - 32) / items.length - gap);
   const x0 = s.scale.width / 2 - (items.length * w + (items.length - 1) * gap) / 2;
   items.forEach((it, i) => {
     const run = () => {
@@ -28,7 +39,7 @@ export function choices(s: Phaser.Scene, y: number, items: { label: string; key:
       sfx.play('click');
       it.run();
     };
-    button(s, x0 + i * (w + gap), y, w, 52, it.label, it.key, run, i === 0);
+    button(s, x0 + i * (w + gap), y, w, choiceHeight(), it.label, it.key, run, i === 0);
     s.input.keyboard?.on(`keydown-${it.code}`, run);
   });
 }

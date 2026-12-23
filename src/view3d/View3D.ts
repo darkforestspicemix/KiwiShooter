@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { hurtAmount } from './fxTime';
 import type { ActorView, MapDescription, ViewEvent, WorldSnapshot } from '../view/types';
-import { PX_PER_UNIT, cameraPosition, DEFAULT_RIG, groundHit, headingToYaw, toScene, toWorld } from './coords';
+import { PX_PER_UNIT, cameraPosition, DEFAULT_RIG, groundHit, headingToYaw, PHONE_RIG, pushToGround, toScene, toWorld } from './coords';
 import { geo } from './materials';
 import { buildBolt, buildPickup, buildPortal, buildProjectile, isBolt, shotColor } from './models';
-import { buildCharacter, CHARACTERS, type CharacterId, type CharacterRig } from './characters';
+import { buildCharacter, type CharacterId, type CharacterRig } from './characters';
 import { bodyScale, motion } from './anim';
 import { buildScenery, sculptedObstacle, type Scenery } from './scenery';
 import { Air, environment, Lens, MOOD, type Mood } from './atmosphere';
@@ -13,6 +13,9 @@ import { SHARED } from './pbr';
 import { glow, glowMap, scorchTexture } from './glow';
 import { createRng } from '../systems/rng';
 import { pixelRatio, ResolutionScaler, type Quality } from '../view/quality';
+import { isTouch, onStage, stage } from '../view/stage';
+import { castOf, CHAPTERS } from '../config/chapters';
+import { loadCharacters, model } from './assets';
 
 const u = (px: number) => px / PX_PER_UNIT;
 
@@ -60,6 +63,10 @@ export class View3D {
   private scaler = new ResolutionScaler();
   /** Resizing clears the canvas, so it waits until just before the next frame is drawn. */
   private resizeDue = false;
+  private readonly touch = isTouch();
+  private readonly rig = this.touch ? PHONE_RIG : DEFAULT_RIG;
+  /** Who can turn up on this map. */
+  private cast: readonly CharacterId[] = [];
   private back: THREE.DirectionalLight;
   private flash: THREE.PointLight;
   /** Follows the kiwi, so its face reads even in deep shade. */
@@ -91,7 +98,7 @@ export class View3D {
     this.back = new THREE.DirectionalLight(0xffffff, 1);
     this.flash = new THREE.PointLight(0xffb050, 0, 22, 1.6);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(this.touch ? 1024 : 2048, this.touch ? 1024 : 2048);
     const s = this.sun.shadow.camera;
     s.left = -34;
     s.right = 34;
@@ -105,8 +112,7 @@ export class View3D {
     this.scene.add(this.hemi, this.sun, this.sun.target, this.back, this.back.target, this.flash, this.lantern, this.mapGroup, this.actorGroup, this.smoke.points, this.sparks.points);
     this.lens = new Lens(this.renderer, this.scene, this.camera);
 
-    const resize = () => this.resize();
-    window.addEventListener('resize', resize);
+    onStage(() => this.resize());
     this.resize();
     this.hide();
   }
@@ -127,13 +133,30 @@ export class View3D {
 
   /** Pixels per CSS pixel: sharp on High without drowning 4K screens. */
   private ratio(): number {
-    if (this.quality === 'low') return 0.75;
-    return pixelRatio(window.innerWidth, window.innerHeight, window.devicePixelRatio, 1.5) * this.scaler.scale;
+    const { cssWidth, cssHeight } = stage();
+    // A phone's screen is small and dense: at a computer's Low it would be a blur.
+    if (this.quality === 'low') return this.touch ? pixelRatio(cssWidth, cssHeight, window.devicePixelRatio, 1.25, 700_000) : 0.75;
+    const dense = this.touch ? pixelRatio(cssWidth, cssHeight, window.devicePixelRatio, 2, 1_200_000) : pixelRatio(cssWidth, cssHeight, window.devicePixelRatio, 1.5);
+    return dense * this.scaler.scale;
   }
 
   /** Call every frame with its real duration: lowers the resolution on High if the graphics card can't keep up. */
   adaptResolution(frameMs: number): void {
     if (this.quality === 'high' && this.scaler.push(frameMs)) this.resizeDue = true;
+  }
+
+  /** Gets the characters of a map ready. They must be here before the map is shown. */
+  prepare(cast: readonly CharacterId[]): Promise<void> {
+    return loadCharacters(cast);
+  }
+
+  has(cast: readonly CharacterId[]): boolean {
+    return cast.every((id) => model(id));
+  }
+
+  /** A push of the thumb, as a direction in the world. */
+  pushToWorld(v: { x: number; y: number }): { x: number; y: number } {
+    return pushToGround(v, this.rig);
   }
 
   show(): void {
@@ -145,8 +168,7 @@ export class View3D {
   }
 
   private resize(): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const { cssWidth: w, cssHeight: h } = stage();
     this.renderer.setPixelRatio(this.ratio());
     this.renderer.setSize(w, h, true);
     this.lens?.setSize(w, h, this.ratio());
@@ -176,6 +198,7 @@ export class View3D {
     this.now = this.lastFrame = this.shakeUntil = this.flashUntil = 0;
     this.hurtAt = -1e9;
 
+    this.cast = castOf(CHAPTERS.find((c) => c.biome === map.biome) ?? CHAPTERS[0]);
     const mood = (this.mood = MOOD[map.biome]);
     this.scene.background = new THREE.Color(mood.fog);
     this.scene.fog = new THREE.FogExp2(mood.fog, mood.fogDensity);
@@ -508,13 +531,13 @@ export class View3D {
     if (!this.focus) this.focus = new THREE.Vector3(k.x, 0, k.z);
     else this.focus.lerp(new THREE.Vector3(k.x, 0, k.z), 0.12);
     const target = { x: this.focus.x, y: 0, z: this.focus.z };
-    const cam = cameraPosition(target);
+    const cam = cameraPosition(target, this.rig);
     const shake = s.time < this.shakeUntil ? this.shakeAmp : 0;
     this.camera.position.set(cam.x + (Math.random() - 0.5) * shake, cam.y, cam.z + (Math.random() - 0.5) * shake);
     this.camera.lookAt(target.x, 0, target.z);
     // Sun and its shadow box follow the action.
     // Snapped to whole shadow pixels, or shadow edges would crawl as the camera moves.
-    const step = 68 / 2048;
+    const step = 68 / this.sun.shadow.mapSize.x;
     const sx = Math.round(target.x / step) * step;
     const sz = Math.round((target.z - 3) / step) * step;
     const [ax, ay, az] = this.mood.sunAt;
@@ -542,7 +565,7 @@ export class View3D {
     if (this.warm.has(key) || !this.focus) return;
     this.warm.add(key);
     const g = new THREE.Group();
-    for (const id of Object.keys(CHARACTERS) as CharacterId[]) {
+    for (const id of this.cast) {
       const rig = buildCharacter(id);
       rig.root.add(contactShadow(rig, id));
       g.add(rig.root);
@@ -578,8 +601,8 @@ export class View3D {
 
   /** World point (pixels) under a screen point (pixels), for aiming. */
   screenToWorld(sx: number, sy: number): { x: number; y: number } | null {
-    const rect = this.canvas.getBoundingClientRect();
-    const ndc = new THREE.Vector2((sx / rect.width) * 2 - 1, -(sy / rect.height) * 2 + 1);
+    const { width, height } = stage();
+    const ndc = new THREE.Vector2((sx / width) * 2 - 1, -(sy / height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
     const hit = groundHit(this.raycaster.ray.origin, this.raycaster.ray.direction);
     return hit ? toWorld(hit) : null;
@@ -589,8 +612,8 @@ export class View3D {
   worldToScreen(x: number, y: number): { x: number; y: number } {
     const p = toScene(x, y);
     const v = new THREE.Vector3(p.x, 0, p.z).project(this.camera);
-    const rect = this.canvas.getBoundingClientRect();
-    return { x: ((v.x + 1) / 2) * rect.width, y: ((1 - v.y) / 2) * rect.height };
+    const { width, height } = stage();
+    return { x: ((v.x + 1) / 2) * width, y: ((1 - v.y) / 2) * height };
   }
 
   private release(obj: THREE.Object3D): void {

@@ -20,11 +20,13 @@ import { Bullet } from '../weapons/Bullet';
 import type { Weapon } from '../weapons/Weapon';
 import { BulletWeapon } from '../weapons/BulletWeapon';
 import { MortarWeapon } from '../weapons/MortarWeapon';
-import { SlotBar } from '../ui/SlotBar';
+import { SlotBar, type Slot } from '../ui/SlotBar';
+import { TouchControls } from '../ui/TouchControls';
+import { isTouch } from '../view/stage';
 import { weaponIcon } from '../ui/theme';
 import { OffscreenArrows } from '../ui/OffscreenArrows';
 import { ChargeMeter } from '../systems/abilities';
-import { cycleSlot, withinRadius } from '../systems/aiming';
+import { assistAim, cycleSlot, lead, nearest, withinRadius } from '../systems/aiming';
 import { Hud } from '../ui/Hud';
 import { createRng } from '../systems/rng';
 import { aimAngle } from '../systems/movement';
@@ -42,7 +44,7 @@ import { actorView, enemyView, obstacleType, pickupViews, projectileViews } from
 import { idOf } from '../view/ids';
 import type { MapDescription, ViewEvent, WorldSnapshot } from '../view/types';
 import type { View3D } from '../view3d/View3D';
-import { loadView3D, view3dIfLoaded } from '../view3d/loader';
+import { loadView3D, view3dIfLoaded, view3dReadyFor } from '../view3d/loader';
 import { FpsMonitor, loadQuality, saveQuality } from '../view/quality';
 import { markMet } from '../systems/bestiary';
 import { loadViewMode, otherMode, saveViewMode, type ViewMode } from '../view/viewMode';
@@ -76,10 +78,17 @@ const FIRE_SOUND: Record<string, SfxName> = {
   Huhu: 'throw',
 };
 
+/** How far the kiwi looks for something to shoot when a tap leaves the aiming to it: about what a phone shows. */
+const AUTO_AIM_PX = 470;
+/** Where the aim point sits for weapons that shoot straight on. */
+const AIM_REACH_PX = 230;
+
 const DEATH_CRY: Partial<Record<EnemyKind, SfxName>> = {
   rat: 'die-rat', stoat: 'die-stoat', cat: 'die-cat', possum: 'die-possum', dog: 'die-dog', hedgehog: 'die-hedgehog',
 };
 const ROAR: Partial<Record<EnemyKind, SfxName>> = { boar: 'roar-boar', matriarch: 'roar-matriarch', bighog: 'roar-bighog' };
+/** The 2D view is drawn a little larger on touch screens. */
+const PHONE_ZOOM_2D = 1.35;
 /** Distance the kiwi covers per step. */
 const STEP_PX = 58;
 
@@ -87,7 +96,11 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   private kiwi!: Kiwi;
   private weapons!: Weapon[];
   private slot = 0;
-  private slotBar!: SlotBar;
+  /** Weapons and abilities: a bar at the foot of the screen, or on touch screens buttons by the thumb. */
+  private slotBar: SlotBar | null = null;
+  private touch: TouchControls | null = null;
+  /** The way the kiwi last looked, for touch, where nothing points while no thumb does. */
+  private facing = 0;
   private arrows!: OffscreenArrows;
   private boss: BossLike | null = null;
   private ice: Ellipse[] = [];
@@ -261,7 +274,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.callMeter = new ChargeMeter(KIWI_CALL.maxCharge);
     this.callMeter.add(this.run.callCharge);
     this.callWasFull = this.callMeter.isFull;
-    this.slotBar = new SlotBar(this, [
+    const weaponSlots: Slot[] = [
       ...this.weapons.map((_, i) => ({
         key: `${i + 1}`,
         label: () => t(this.weapons[i].stats.short),
@@ -278,15 +291,32 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         isActive: () => this.slot === this.power.index,
         color: 0xffb43a,
       },
-      {
-        key: 'SPACE',
-        label: () => (this.kiwi.dash.charges.max > 1 ? t('Dodge ×{n}', { n: this.kiwi.dash.charges.available(this.now) }) : t('Dodge')),
-        icon: () => 'icon-dodge',
-        progress: (now: number) => this.kiwi.dash.charges.progress(now),
-        gapBefore: 24,
-      },
-      { key: 'E', label: () => t('Kiwi Call'), icon: () => 'icon-call', progress: () => this.callMeter.fraction, readyColor: 0xffc04a },
-    ]);
+    ];
+    const dodge: Slot = {
+      key: 'SPACE',
+      label: () => (this.kiwi.dash.charges.max > 1 ? t('Dodge ×{n}', { n: this.kiwi.dash.charges.available(this.now) }) : t('Dodge')),
+      icon: () => 'icon-dodge',
+      progress: (now: number) => this.kiwi.dash.charges.progress(now),
+      gapBefore: 24,
+    };
+    const call: Slot = { key: 'E', label: () => t('Kiwi Call'), icon: () => 'icon-call', progress: () => this.callMeter.fraction, readyColor: 0xffc04a };
+    this.touch = null;
+    this.slotBar = null;
+    this.facing = 0;
+    if (isTouch()) {
+      this.touch = new TouchControls(this, {
+        weapons: weaponSlots,
+        dodge,
+        call,
+        activeWeapon: () => this.slot,
+        pickWeapon: (i) => (this.slot = i),
+        useDodge: () => this.dodge(),
+        useCall: () => this.useKiwiCall(),
+        pause: () => this.pauseGame(),
+        now: () => this.now,
+      });
+      this.cameras.main.setZoom(PHONE_ZOOM_2D);
+    } else this.slotBar = new SlotBar(this, [...weaponSlots, dodge, call]);
     this.arrows = new OffscreenArrows(this, STRAGGLER_ARROWS);
     this.pickupArrows = new OffscreenArrows(this, PICKUPS.maxOnMap, 'arrow-pickup');
     this.portalArrow = new OffscreenArrows(this, 1, 'arrow-portal');
@@ -324,20 +354,18 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.clock += delta;
     const time = this.clock;
 
-    const pointer = this.input.activePointer;
-    // Pointer world position must be recomputed each frame, since the camera moves.
-    // In 3D, aim where the mouse ray meets the ground; in 2D, through the 2D camera.
-    const aim3 = this.v3?.screenToWorld(pointer.x, pointer.y);
-    const aim = aim3 ? new Phaser.Math.Vector2(aim3.x, aim3.y) : (pointer.positionToCamera(this.cameras.main) as Phaser.Math.Vector2);
-    this.crosshair.setPosition(pointer, aim);
+    const { aim, fire } = this.touch ? this.aimByTouch(this.touch) : this.aimByMouse();
 
     const onIce = this.ice.some((e) => inEllipse(this.kiwi, e));
     const line = this.updateTide(time);
     this.kiwi.updateControl(aim.x, aim.y, time, onIce ? WINTER.iceGrip : null, delta, this.kiwi.y > line ? COAST.waterSpeedMul : 1);
 
-    if (pointer.leftButtonDown()) {
+    if (fire) {
       const muzzle = this.kiwi.muzzle();
-      if (this.weapon.tryFire(time, muzzle, aimAngle(muzzle, aim), aim)) sfx.play(FIRE_SOUND[this.weapon.stats.short] ?? 'fern', this.kiwi, this.weapon.stats.short === 'Hail' ? 0.55 : 1);
+      if (this.weapon.tryFire(time, muzzle, aimAngle(muzzle, aim), aim)) {
+        sfx.play(FIRE_SOUND[this.weapon.stats.short] ?? 'fern', this.kiwi, this.weapon.stats.short === 'Hail' ? 0.55 : 1);
+        this.touch?.fired();
+      }
     }
 
     for (const ev of this.waves.update(time)) this.onWaveEvent(ev);
@@ -352,7 +380,8 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     }
 
     this.hud.update(this.kiwi, this.weapon, this.waves, this.score, time);
-    this.slotBar.update(time);
+    this.slotBar?.update(time);
+    this.touch?.update();
     if (this.boss && !this.boss.active) this.boss = null;
     this.hud.updateBoss(this.boss);
     // Point at the last few enemies of a wave, so nobody hunts for a straggler.
@@ -389,6 +418,53 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.callWasFull = this.callMeter.isFull;
   }
 
+  private aimByMouse(): { aim: Phaser.Math.Vector2; fire: boolean } {
+    const pointer = this.input.activePointer;
+    // Pointer world position must be recomputed each frame, since the camera moves.
+    // In 3D, aim where the mouse ray meets the ground; in 2D, through the 2D camera.
+    const aim3 = this.v3?.screenToWorld(pointer.x, pointer.y);
+    const aim = aim3 ? new Phaser.Math.Vector2(aim3.x, aim3.y) : (pointer.positionToCamera(this.cameras.main) as Phaser.Math.Vector2);
+    this.crosshair.setPosition(pointer, aim);
+    return { aim, fire: pointer.leftButtonDown() };
+  }
+
+  /** Thumbs: the left one walks; the right one aims by hand (with a little help) or leaves it to the kiwi. */
+  private aimByTouch(touch: TouchControls): { aim: Phaser.Math.Vector2; fire: boolean } {
+    touch.read();
+    const ground = (v: { x: number; y: number }) => this.v3?.pushToWorld(v) ?? v;
+    const walk = ground(touch.walking);
+    this.kiwi.stick = walk;
+
+    const shot = touch.shot();
+    const stats = this.weapon.stats;
+    const mortar = stats.kind === 'mortar' ? stats : null;
+    const foes = (this.enemies.getChildren() as Enemy[]).filter((e) => e.active && !e.untargetable);
+    let reach = AIM_REACH_PX;
+    if (shot.how === 'aim') {
+      const dir = ground(shot.dir);
+      this.facing = Math.atan2(dir.y, dir.x);
+      // The mortar lands where you put it, so pulling further throws further. No help needed there.
+      if (mortar) reach = Phaser.Math.Linear(mortar.minRangePx, mortar.rangePx, shot.reach);
+      else this.facing = assistAim(this.kiwi, this.facing, foes, AUTO_AIM_PX);
+    } else if (shot.how === 'nearest') {
+      const foe = nearest(this.kiwi, foes, AUTO_AIM_PX);
+      if (foe) {
+        const distance = Math.hypot(foe.x - this.kiwi.x, foe.y - this.kiwi.y);
+        const speed = mortar ? (distance * 1000) / mortar.flightMs : 'bulletSpeed' in stats ? stats.bulletSpeed : 600;
+        const at = lead(this.kiwi, foe, foe.body?.velocity ?? { x: 0, y: 0 }, speed);
+        this.facing = aimAngle(this.kiwi, at);
+        reach = Math.max(60, Math.hypot(at.x - this.kiwi.x, at.y - this.kiwi.y));
+      }
+    } else if (walk.x || walk.y) this.facing = Math.atan2(walk.y, walk.x);
+
+    const aim = new Phaser.Math.Vector2(this.kiwi.x + Math.cos(this.facing) * reach, this.kiwi.y + Math.sin(this.facing) * reach);
+    const cam = this.cameras.main;
+    const at = this.v3?.worldToScreen(aim.x, aim.y) ?? { x: (aim.x - cam.worldView.x) * cam.zoom, y: (aim.y - cam.worldView.y) * cam.zoom };
+    this.crosshair.setPosition(at, aim);
+    this.crosshair.setVisible(shot.how !== 'none');
+    return { aim, fire: shot.how !== 'none' };
+  }
+
   /**
    * Switches between the 2D view (Phaser draws the world) and the 3D view (Three.js draws it from
    * snapshots and events; Phaser keeps the HUD and all game logic). The 3D code downloads the first
@@ -400,10 +476,10 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.viewMode = mode;
     if (save) saveViewMode(mode);
     if (mode === '2d') return mode;
-    const ready = view3dIfLoaded();
+    const ready = view3dReadyFor(this.chapter);
     if (ready) this.attachView3D(ready);
     else {
-      void loadView3D().then((v3) => {
+      void loadView3D(this.chapter).then((v3) => {
         if (token !== this.viewToken || !this.sys.isActive()) return; // switched away, or a new scene
         if (v3) this.attachView3D(v3);
         else {
@@ -461,6 +537,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   private chapterComplete(): void {
     if (this.over) return;
     if (isLastChapter(this.run.chapter)) return this.victory();
+    if (this.v3) void loadView3D(CHAPTERS[this.run.chapter + 1]); // whoever lives on the next map
     const cards = drawCards(this.run.upgrades, this.rng);
     if (cards.length === 0) return this.openPortal();
     const data: UpgradeSceneData = {
@@ -530,7 +607,11 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       health: this.kiwi.health.current,
       callCharge: this.callMeter.value,
     });
-    this.cams.fadeOut(CHAPTER_FLOW.travelFadeMs, () => this.scene.restart(carried));
+    this.cams.fadeOut(CHAPTER_FLOW.travelFadeMs, () => {
+      // A phone may still be fetching the next map's animals.
+      const ready = this.v3 ? loadView3D(CHAPTERS[carried.chapter]) : Promise.resolve();
+      void ready.then(() => this.scene.isActive() && this.scene.restart(carried));
+    });
   }
 
   private victory(): void {
@@ -654,11 +735,13 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 
   private bindAbilityKeys(): void {
     const kb = this.input.keyboard!;
-    kb.on('keydown-SPACE', () => {
-      if (!this.over && this.kiwi.tryDodge(this.now)) sfx.play('dash', this.kiwi);
-    });
+    kb.on('keydown-SPACE', () => this.dodge());
     kb.on('keydown-E', () => this.useKiwiCall());
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => p.rightButtonDown() && this.useKiwiCall());
+  }
+
+  private dodge(): void {
+    if (!this.over && this.kiwi.tryDodge(this.now)) sfx.play('dash', this.kiwi);
   }
 
   /** Pause, mute, and unlocking audio on the first input (browsers require a gesture). */
@@ -682,7 +765,13 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     // Pause when the window loses focus, so tabbing away never costs a run.
     const onBlur = () => this.pauseGame();
     this.game.events.on(Phaser.Core.Events.BLUR, onBlur);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.BLUR, onBlur));
+    // Leaving full screen (Android's back gesture) shrinks the picture under the thumbs: pause then too.
+    const onFull = () => document.fullscreenElement || this.pauseGame();
+    document.addEventListener('fullscreenchange', onFull);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.game.events.off(Phaser.Core.Events.BLUR, onBlur);
+      document.removeEventListener('fullscreenchange', onFull);
+    });
   }
 
   private pauseGame(): void {

@@ -5,6 +5,7 @@ import type { WaveManager } from '../systems/waves';
 import type { Enemy } from '../entities/Enemy';
 import { body, C, heading, INK } from './theme';
 import { num, t } from '../i18n';
+import { isTouch, stage } from '../view/stage';
 
 type Obj = Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text | Phaser.GameObjects.Graphics | Phaser.GameObjects.Image;
 
@@ -34,6 +35,8 @@ export class Hud {
   private trail = 1;
   private bossTrail = 1;
   private last = 0;
+  /** The kiwi's portrait, and where it sits when nothing pushes the panel in from the edge. */
+  private kiwi: { img: Phaser.GameObjects.Image; x: number; y: number } | null = null;
 
   constructor(private scene: Phaser.Scene) {
     const fixed = <T extends Obj>(o: T, depth = 100) => o.setScrollFactor(0).setDepth(depth) as T;
@@ -43,7 +46,8 @@ export class Hud {
       const p = fixed(scene.add.image(0, 0, 'portrait-kiwi'), 101);
       const size = Math.round(p.width * 0.34);
       const [cx, cy] = [Math.round(p.width * 0.31), Math.round(p.height * 0.08)];
-      p.setCrop(cx, cy, size, size).setOrigin(0, 0).setScale(60 / size).setPosition(20 - (cx * 60) / size, 20 - (cy * 60) / size);
+      p.setCrop(cx, cy, size, size).setOrigin(0, 0).setScale(60 / size);
+      this.kiwi = { img: p, x: 20 - (cx * 60) / size, y: 20 - (cy * 60) / size };
     }
     this.healthText = fixed(heading(scene, 94, 21, '', 19), 102);
     this.weaponText = fixed(heading(scene, 94, 58, '', 21, C.gold), 101);
@@ -56,7 +60,10 @@ export class Hud {
     this.subBanner = fixed(body(scene, 0, 0, '', 24, C.gold, { fontStyle: '700' }).setOrigin(0.5).setAlpha(0));
     this.face = fixed(scene.add.image(0, 0, '__DEFAULT').setAlpha(0), 101);
     this.frame = fixed(scene.add.rectangle(0, 0, 10, 10).setStrokeStyle(2, 0xc79a5b).setAlpha(0), 102);
-    this.hint = fixed(body(scene, 16, 0, t('WASD move  ·  mouse aim, hold to fire  ·  1 2 3 or wheel switch  ·  Space dodge  ·  E Kiwi Call  ·  V 2D/3D  ·  F fps'), 17, C.bone).setOrigin(0.5, 1));
+    const hint = isTouch()
+      ? t('Left thumb: walk  ·  Right thumb: drag to aim, tap to shoot the nearest')
+      : t('WASD move  ·  mouse aim, hold to fire  ·  1 2 3 or wheel switch  ·  Space dodge  ·  E Kiwi Call  ·  V 2D/3D  ·  F fps');
+    this.hint = fixed(body(scene, 16, 0, hint, isTouch() ? 21 : 17, C.bone, isTouch() ? { align: 'center', wordWrap: { width: 480 }, backgroundColor: 'rgba(11,20,19,0.6)', padding: { x: 14, y: 6 } } : {}).setOrigin(0.5, 1));
     this.bossBar = fixed(scene.add.graphics());
     this.fpsText = fixed(body(scene, 0, 74, '', 16, C.dim).setOrigin(1, 0));
     this.bossName = fixed(heading(scene, 0, 76, '', 24, C.bone, { letterSpacing: 2 }).setOrigin(0.5, 0));
@@ -71,22 +78,31 @@ export class Hud {
     const pct = Phaser.Math.Clamp(kiwi.health.fraction, 0, 1);
     this.trail = pct > this.trail ? pct : Math.max(pct, this.trail - dt * 0.0006);
 
+    // Phones: clear of the notch, and of the pause button in the corner.
+    const { safe } = stage();
+    const left = Math.max(0, safe.left - 14);
+    const down = safe.top;
+    const right = isTouch() ? Math.max(safe.right, 18) + 84 : 0;
+    this.kiwi?.img.setPosition(this.kiwi.x + left, this.kiwi.y + down);
+    this.healthText.setPosition(94 + left, 21 + down);
+    this.weaponText.setPosition(94 + left, 58 + down);
+
     const g = this.bar;
     g.clear();
     // Health panel: a dark plate that fades to the right.
-    g.fillGradientStyle(INK, INK, INK, INK, 0.85, 0, 0.85, 0).fillRect(14, 14, 380, 72);
-    g.lineStyle(1.5, 0xc79a5b, 0.7).strokeRect(19.5, 19.5, 61, 61);
-    bar(g, 94, 40, 250, 14, pct, this.trail, pct > 0.3 ? [0xb8d86a, 0x5f8f2c] : [0xff8a5c, 0xb02a18], 10);
-    if (pct <= 0.3 && pct > 0) g.lineStyle(2, 0xff5a34, 0.4 + 0.4 * Math.sin(now / 130)).strokeRect(92, 38, 254, 18);
+    g.fillGradientStyle(INK, INK, INK, INK, 0.85, 0, 0.85, 0).fillRect(14 + left, 14 + down, 380, 72);
+    g.lineStyle(1.5, 0xc79a5b, 0.7).strokeRect(19.5 + left, 19.5 + down, 61, 61);
+    bar(g, 94 + left, 40 + down, 250, 14, pct, this.trail, pct > 0.3 ? [0xb8d86a, 0x5f8f2c] : [0xff8a5c, 0xb02a18], 10);
+    if (pct <= 0.3 && pct > 0) g.lineStyle(2, 0xff5a34, 0.4 + 0.4 * Math.sin(now / 130)).strokeRect(92 + left, 38 + down, 254, 18);
     this.healthText.setText(`${Math.max(0, Math.ceil(kiwi.health.current))} / ${kiwi.health.max}`);
     this.weaponText.setText(t(weapon.stats.name).toUpperCase());
 
     // Soft dark behind the score and the wave, so they read over snow too.
-    g.fillGradientStyle(INK, INK, INK, INK, 0, 0.8, 0, 0.8).fillRect(width - 260, 12, 260, 62);
+    g.fillGradientStyle(INK, INK, INK, INK, 0, 0.8, 0, 0.8).fillRect(width - 260 - right, 12, 260, 62);
     g.fillGradientStyle(INK, INK, INK, INK, 0, 0.75, 0, 0.75).fillRect(width / 2 - 190, 8, 190, 62);
     g.fillGradientStyle(INK, INK, INK, INK, 0.75, 0, 0.75, 0).fillRect(width / 2, 8, 190, 62);
-    this.scoreLabel.setX(width - 20);
-    this.scoreText.setText(num(score)).setX(width - 20);
+    this.scoreLabel.setX(width - 20 - right);
+    this.scoreText.setText(num(score)).setX(width - 20 - right);
 
     let line = '';
     let sub = '';
@@ -100,7 +116,7 @@ export class Hud {
     this.waveText.setText(line).setX(width / 2);
     this.waveSub.setText(sub).setX(width / 2);
 
-    const by = Math.round(height * 0.27);
+    const by = Math.round(height * (isTouch() ? 0.235 : 0.27));
     // With a portrait, picture and words are centred together.
     const pic = this.face.visible ? FACE.w + 28 : 0;
     const words = Math.max(this.banner.displayWidth, this.subBanner.displayWidth);
@@ -116,7 +132,12 @@ export class Hud {
       this.bannerBack.fillGradientStyle(0xc79a5b, 0xc79a5b, 0xc79a5b, 0xc79a5b, 0, 0.9, 0, 0.9).fillRect(width / 2 - 360, y, 360, 1.5);
       this.bannerBack.fillGradientStyle(0xc79a5b, 0xc79a5b, 0xc79a5b, 0xc79a5b, 0.9, 0, 0.9, 0).fillRect(width / 2, y, 360, 1.5);
     }
-    this.hint.setScale(Math.min(1, (width - 24) / this.hint.width)).setPosition(width / 2, height - 104); // just above the slot bar
+    // Just above the slot bar; on touch screens between the thumbs.
+    if (isTouch()) {
+      const [from, to] = [Math.max(safe.left, 18) + 246, width - Math.max(safe.right, 18) - 350]; // stick to dodge button
+      this.hint.setWordWrapWidth(Math.min(480, to - from - 28)).setPosition((from + to) / 2, height - Math.max(safe.bottom, 12) - 8);
+    }
+    else this.hint.setScale(Math.min(1, (width - 24) / this.hint.width)).setPosition(width / 2, height - 104);
   }
 
   /** Frame-rate readout under the score (F toggles it); '' hides it. */

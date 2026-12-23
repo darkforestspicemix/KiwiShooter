@@ -18,6 +18,8 @@ export class Kiwi extends Phaser.Physics.Arcade.Sprite {
   private invulnerableUntil = 0;
   private moveDir: Vec2 = { x: 0, y: 0 };
   private nextGhostAt = 0;
+  /** Set by the touch controls: where to walk, length 0 to 1. The keys win if any is pressed. */
+  stick: Vec2 = { x: 0, y: 0 };
 
   constructor(
     scene: Phaser.Scene,
@@ -43,15 +45,17 @@ export class Kiwi extends Phaser.Physics.Arcade.Sprite {
    * `iceGrip` set: on ice, so velocity eases toward the keys instead of snapping (sliding).
    */
   updateControl(aimX: number, aimY: number, now: number, iceGrip: number | null = null, dtMs = 16, speedMul = 1): void {
-    const v = velocityFromKeys(
+    const full = KIWI.speed * speedMul;
+    let v = velocityFromKeys(
       {
         up: this.controls.up.isDown,
         down: this.controls.down.isDown,
         left: this.controls.left.isDown,
         right: this.controls.right.isDown,
       },
-      KIWI.speed * speedMul,
+      full,
     );
+    if (!v.x && !v.y) v = { x: this.stick.x * full, y: this.stick.y * full };
     this.moveDir = v;
 
     this.dash.travelled(this);

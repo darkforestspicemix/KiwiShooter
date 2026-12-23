@@ -59,3 +59,4 @@ Decisions:
 | G7 ✅ | Cinematic overhaul | Look set by the mood board: sculpted, furred and feathered models, real materials, misty light per map, bloom and film grade, key art and portraits, new menu, HUD, cards and gallery. 3D is now the default view |
 | G8 ✅ | One-piece characters | Every character rebuilt with a skeleton and a painted coat, the kiwi with a robotic energy arm; new portraits and menu picture |
 | L1 ✅ | Languages | English and Polish, switched in the menu (`src/i18n.ts`, texts in `src/i18n.pl.ts`; a test checks that nothing is missing) |
+| P1 ✅ | Phones and tablets | Touch controls (`src/ui/TouchControls.ts`, logic in `src/systems/touch.ts`), always landscape (`src/view/stage.ts`), layouts for small screens, opens as an app from the home screen; art with smaller textures, and each map's animals loaded only when needed |

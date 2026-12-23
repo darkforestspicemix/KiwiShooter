@@ -4,7 +4,7 @@ import { DIFFICULTIES, easierThan, type RetryFrom } from '../config/difficulty';
 import { saveDifficulty } from '../systems/difficulty';
 import { retryRun, type RunState, type WaveCheckpoint } from '../systems/run';
 import { CHAPTERS } from '../config/chapters';
-import { choices, playAgain, toMenu } from './overlay';
+import { choices, playAgain, relayout, toMenu } from './overlay';
 import { num, t } from '../i18n';
 
 export interface GameOverData {
@@ -66,6 +66,7 @@ export class GameOverScene extends Phaser.Scene {
       { label: t('MENU'), key: 'ESC', code: 'ESC', run: () => toMenu(this) },
     ], 400);
     this.cameras.main.fadeIn(350, 20, 6, 4);
+    relayout(this, data);
   }
 }
 

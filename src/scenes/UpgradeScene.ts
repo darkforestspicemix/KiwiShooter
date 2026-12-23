@@ -3,6 +3,8 @@ import { sfx } from '../audio/sfx';
 import { countOf, type UpgradeDef, type UpgradeId } from '../systems/upgrades';
 import { body, C, FONT, heading, hex, rule } from '../ui/theme';
 import { t } from '../i18n';
+import { isTouch } from '../view/stage';
+import { relayout } from './overlay';
 
 export interface UpgradeSceneData {
   cards: UpgradeDef[];
@@ -79,7 +81,8 @@ export class UpgradeScene extends Phaser.Scene {
       }
       const card3 = this.add.container(x, y + 30, parts).setSize(W, H).setScale(scale).setAlpha(0).setAngle((i - 1) * 1.2);
       const key = this.add.circle(x, y + (H / 2) * scale + 22, 17, 0x0b1413, 0.9).setStrokeStyle(1.5, 0xe0b36a);
-      const num = heading(this, x, key.y + 1, `${i + 1}`, 24, C.gold).setOrigin(0.5);
+      if (isTouch()) key.setVisible(false);
+      const num = heading(this, x, key.y + 1, isTouch() ? '' : `${i + 1}`, 24, C.gold).setOrigin(0.5);
       this.tweens.add({ targets: card3, y, alpha: 1, duration: 320, delay: 90 * i, ease: 'Cubic.Out' });
       card3.setInteractive({ useHandCursor: true });
       const hover = (on: boolean) => {
@@ -91,7 +94,8 @@ export class UpgradeScene extends Phaser.Scene {
       card3.on('pointerdown', () => pick(card.id));
       this.input.keyboard?.once(`keydown-${['ONE', 'TWO', 'THREE'][i]}`, () => pick(card.id));
     });
-    body(this, cx, top + H + 62, t('Click a card, or press its number'), 18, C.dim).setOrigin(0.5);
+    body(this, cx, top + H + (isTouch() ? 26 : 62), isTouch() ? t('Tap a card') : t('Click a card, or press its number'), 18, C.dim).setOrigin(0.5);
+    relayout(this, data);
   }
 }
 

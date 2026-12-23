@@ -3,7 +3,9 @@ import { ENEMIES, KIWI, type EnemyKind } from '../config/balance';
 import { GALLERY, type GalleryEntry } from '../config/gallery';
 import { sfx } from '../audio/sfx';
 import { firstAppearance, loadMet } from '../systems/bestiary';
-import { backdrop, body, button, C, FONT, heading, panel, rule } from '../ui/theme';
+import { backdrop, body, button, C, FONT, heading, panel, rule, sides } from '../ui/theme';
+import { isTouch, stage as onScreen } from '../view/stage';
+import { relayout } from './overlay';
 import type { ModelViewer, Rect } from '../view3d/ModelViewer';
 import { t } from '../i18n';
 
@@ -23,6 +25,8 @@ export class GalleryScene extends Phaser.Scene {
   private portrait!: Phaser.GameObjects.Image;
   private portraitEdge!: Phaser.GameObjects.Rectangle;
   private gaugeTexts: { label: Phaser.GameObjects.Text; value: Phaser.GameObjects.Text }[] = [];
+  /** Height of the buttons along the foot. */
+  private foot = 42;
   private col = { x: 0, w: 0, y: 0 };
   private walkToggle!: { setLabel(t: string): void };
 
@@ -39,31 +43,38 @@ export class GalleryScene extends Phaser.Scene {
     this.input.setDefaultCursor('default');
     backdrop(this, 0.84);
 
-    const m = Math.round(Math.min(48, width * 0.03));
+    const touch = isTouch();
+    const edge = sides(Math.round(Math.min(48, width * 0.03)));
+    const m = Math.round(edge.left);
     heading(this, m, 24, t('CHARACTERS'), 50, C.bone, { letterSpacing: 2 });
     heading(this, m + 2, 80, t('MET {met} OF {all}', { met: GALLERY.filter((g) => this.met.has(g.id)).length, all: GALLERY.length }), 20, C.gold, { letterSpacing: 2 });
     rule(this, m, 108, 220);
 
-    // List on the left.
+    // List on the left; on touch screens in two columns, so each name is big enough for a finger.
     const top = 126;
-    const listW = 220;
-    const rowH = Math.min(46, (height - top - 90) / GALLERY.length);
+    const listW = touch ? 330 : 220;
+    const cols = touch ? 2 : 1;
+    const colW = listW / cols;
+    const footH = touch ? 66 : 42;
+    const rowH = Math.min(46 * (touch ? 1.6 : 1), (height - top - footH - 48) / Math.ceil(GALLERY.length / cols));
     GALLERY.forEach((g, i) => {
-      const y = top + i * rowH;
+      const x = m + Math.floor(i / Math.ceil(GALLERY.length / cols)) * colW;
+      const y = top + (i % Math.ceil(GALLERY.length / cols)) * rowH;
       const known = this.met.has(g.id);
-      const mark = this.add.rectangle(m, y, listW, rowH - 5, 0xe0b36a, 0.16).setOrigin(0, 0).setStrokeStyle(1, 0xe0b36a, 0.8);
-      const name = heading(this, m + 14, y + rowH / 2 - 2, known ? t(g.name).toUpperCase() : '? ? ?', Math.round(rowH * 0.55), known ? ROLE_COLOR[g.role] : '#5f6d66').setOrigin(0, 0.5);
-      this.add.zone(m, y, listW, rowH - 5).setOrigin(0, 0).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.select(i));
+      const mark = this.add.rectangle(x, y, colW - (touch ? 6 : 0), rowH - 5, 0xe0b36a, 0.16).setOrigin(0, 0).setStrokeStyle(1, 0xe0b36a, 0.8);
+      const name = heading(this, x + 14, y + rowH / 2 - 2, known ? t(g.name).toUpperCase() : '? ? ?', Math.round(Math.min(25, rowH * 0.55)), known ? ROLE_COLOR[g.role] : '#5f6d66').setOrigin(0, 0.5);
+      name.setScale(Math.min(1, (colW - 34) / name.width));
+      this.add.zone(x, y, colW, rowH - 5).setOrigin(0, 0).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.select(i));
       this.rows.push({ name, mark });
     });
 
     // The stage in the middle, the text on the right.
     const textW = Math.round(Phaser.Math.Clamp(width * 0.27, 270, 420));
     const x0 = m + listW + 28;
-    const rect: Rect = { x: x0, y: 40, width: width - x0 - textW - m - 32, height: height - 40 - 86 };
+    const rect: Rect = { x: x0, y: 40, width: width - x0 - textW - edge.right - 32, height: height - 40 - footH - 44 };
     const g = this.add.graphics();
     panel(g, rect.x - 1, rect.y - 1, rect.width + 2, rect.height + 2, { alpha: 0.5 });
-    body(this, rect.x + rect.width / 2, rect.y + rect.height + 12, t('Drag to turn  ·  wheel to zoom'), 17, C.dim).setOrigin(0.5, 0);
+    body(this, rect.x + rect.width / 2, rect.y + rect.height + 12, touch ? t('Drag to turn  ·  pinch to zoom') : t('Drag to turn  ·  wheel to zoom'), 17, C.dim).setOrigin(0.5, 0);
 
     const x = rect.x + rect.width + 32;
     this.col = { x, w: textW, y: 0 };
@@ -79,9 +90,10 @@ export class GalleryScene extends Phaser.Scene {
     body(this, rect.x + 20, rect.y + 16, '2D', 14, C.dim).setDepth(3);
     this.sprite = this.add.image(rect.x + 56, rect.y + 58, 'kiwi');
 
-    const by = height - 62;
-    button(this, m, by, listW, 42, t('BACK'), 'ESC', () => this.scene.start('Menu'));
-    this.walkToggle = button(this, x, by, textW, 42, t('STAND STILL'), 'W', () => this.toggleWalk());
+    const by = height - footH - 20;
+    button(this, m, by, listW, footH, t('BACK'), 'ESC', () => this.scene.start('Menu'));
+    this.foot = footH;
+    this.walkToggle = button(this, x, by, textW, footH, t('STAND STILL'), 'W', () => this.toggleWalk());
 
     // The 3D stage: its own canvas over the panel, downloaded on first use. Without WebGL, the rendered portrait stays.
     let closed = false;
@@ -89,18 +101,19 @@ export class GalleryScene extends Phaser.Scene {
     const stage: Rect = { ...rect, y: rect.y };
     void import('../view3d/ModelViewer')
       .then(async (mod) => {
-        await mod.loadAssets();
+        await mod.loadAssets(undefined, ['kiwi']);
         if (closed) return;
-        this.viewer = new mod.ModelViewer(document.getElementById('game') ?? document.body, stage, { x: 14, y: 14, size: 84 });
+        // The viewer has a canvas of its own, placed in CSS pixels.
+        const k = 1 / onScreen().scale;
+        const css = { x: stage.x * k, y: stage.y * k, width: stage.width * k, height: stage.height * k };
+        this.viewer = new mod.ModelViewer(document.getElementById('game') ?? document.body, css, { x: 14 * k, y: 14 * k, size: 84 * k });
         loading.destroy();
         this.select(this.index, true);
       })
       .catch(() => loading.setText('3D PREVIEW UNAVAILABLE'));
-    const relayout = () => this.scene.restart();
-    this.scale.on('resize', relayout);
+    relayout(this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       closed = true;
-      this.scale.off('resize', relayout);
       this.viewer?.dispose();
       this.viewer = null;
     });
@@ -131,7 +144,7 @@ export class GalleryScene extends Phaser.Scene {
     this.sprite.setScale(Math.min(60 / this.sprite.width, 60 / this.sprite.height, 1.6));
     if (known) this.sprite.clearTint();
     else this.sprite.setTintFill(0x050805);
-    this.viewer?.show(g.id, !known);
+    void this.viewer?.show(g.id, !known);
     if (!quiet) sfx.play('click');
 
     const { x, w } = this.col;
@@ -164,14 +177,14 @@ export class GalleryScene extends Phaser.Scene {
     this.about.setY(y + 46).setText([t(g.description), '', t(g.attacks), '', t('Tip: {tip}', { tip: t(g.tip) })].join('\n'));
     // Small windows: shrink the text rather than run under the button.
     this.about.setFontSize(20);
-    for (let s = 19; s >= 14 && this.about.y + this.about.height > this.scale.height - 72; s--) this.about.setFontSize(s);
+    for (let s = 19; s >= 14 && this.about.y + this.about.height > this.scale.height - this.foot - 30; s--) this.about.setFontSize(s);
     this.placePortrait(`portrait-${g.id}`);
   }
 
   /** The rendered portrait, cropped to whatever space is left under the text. */
   private placePortrait(key: string): void {
     const top = this.about.y + this.about.height + 18;
-    const room = this.scale.height - 62 - 18 - top;
+    const room = this.scale.height - this.foot - 38 - top;
     if (room < 110 || !this.textures.exists(key)) return;
     const { x, w } = this.col;
     const p = this.portrait.setTexture(key);

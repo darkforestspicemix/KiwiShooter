@@ -48,3 +48,37 @@ export function steerToward(current: number, desired: number, maxTurn: number): 
   if (Math.abs(diff) <= maxTurn) return desired;
   return current + Math.sign(diff) * maxTurn;
 }
+
+/** The closest of `targets` within `range`, or null. */
+export function nearest<T extends Vec2>(from: Vec2, targets: T[], range: number): T | null {
+  let best: T | null = null;
+  let bestD = range;
+  for (const t of targets) {
+    const d = Math.hypot(t.x - from.x, t.y - from.y);
+    if (d > bestD) continue;
+    best = t;
+    bestD = d;
+  }
+  return best;
+}
+
+/** Where something moving at `velocity` will be once a shot at `shotSpeed` gets there (one step of guessing is plenty). */
+export function lead(from: Vec2, target: Vec2, velocity: Vec2, shotSpeed: number): Vec2 {
+  const time = Math.hypot(target.x - from.x, target.y - from.y) / Math.max(1, shotSpeed);
+  return { x: target.x + velocity.x * time, y: target.y + velocity.y * time };
+}
+
+/** Help for thumbs: bends an aim part of the way to the target closest to it, if one is nearly in line already. */
+export function assistAim(from: Vec2, angle: number, targets: Vec2[], range: number, coneRad = 0.2, strength = 0.65): number {
+  let off = coneRad;
+  let bend = 0;
+  for (const t of targets) {
+    if (Math.hypot(t.x - from.x, t.y - from.y) > range) continue;
+    const want = Math.atan2(t.y - from.y, t.x - from.x) - angle;
+    const diff = Math.atan2(Math.sin(want), Math.cos(want));
+    if (Math.abs(diff) >= off) continue;
+    off = Math.abs(diff);
+    bend = diff;
+  }
+  return angle + bend * strength;
+}

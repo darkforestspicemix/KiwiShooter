@@ -66,3 +66,8 @@ export function chapterFirstWave(chapter: number, bossEvery = WAVES.bossEvery): 
 export function isLastChapter(chapter: number, total = CHAPTERS.length): boolean {
   return chapter >= total - 1;
 }
+
+/** Everyone who can turn up on a map, the kiwi included. */
+export function castOf(chapter: ChapterDef): ('kiwi' | EnemyKind)[] {
+  return ['kiwi', ...new Set([...chapter.mix.map((m) => m.kind), chapter.boss])];
+}

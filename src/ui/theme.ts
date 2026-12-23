@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { isTouch, stage } from '../view/stage';
 
 /** The game's look on screen: type, colours, panels and buttons, shared by every scene. */
 
@@ -124,15 +125,21 @@ export function embers(s: Phaser.Scene, frequency = 90): Phaser.GameObjects.Part
 }
 
 export interface Button {
-  setLabel(text: string): void;
+  setLabel(text: string): unknown;
   container: Phaser.GameObjects.Container;
+}
+
+/** Room to leave at the sides of the screen: the notch on phones, or at least `min`. */
+export function sides(min: number): { left: number; right: number } {
+  const { safe } = stage();
+  return { left: Math.max(min, safe.left), right: Math.max(min, safe.right) };
 }
 
 /** A menu entry: wide, quiet until pointed at, then edged in gold. The primary one is filled. */
 export function button(s: Phaser.Scene, x: number, y: number, w: number, h: number, label: string, key: string, onClick: () => void, primary = false): Button {
   const g = s.add.graphics();
-  const t = heading(s, 20, h / 2 + 1, label, Math.round(h * 0.56), primary ? '#1c1007' : C.bone).setOrigin(0, 0.5);
-  const k = body(s, w - 16, h / 2, key, Math.round(h * 0.32), primary ? '#4a2c10' : C.gold, { fontStyle: '700' }).setOrigin(1, 0.5);
+  const t = heading(s, 20, h / 2 + 1, label, Math.round(Math.min(h * 0.56, 44)), primary ? '#1c1007' : C.bone).setOrigin(0, 0.5);
+  const k = body(s, w - 16, h / 2, isTouch() ? '' : key, Math.round(h * 0.32), primary ? '#4a2c10' : C.gold, { fontStyle: '700' }).setOrigin(1, 0.5);
   if (primary) for (const o of [t, k]) o.setShadow(0, 1, 'rgba(255,236,200,0.45)', 0, false, true);
   const draw = (hot: boolean) => {
     g.clear();
@@ -146,6 +153,9 @@ export function button(s: Phaser.Scene, x: number, y: number, w: number, h: numb
     }
   };
   draw(false);
+  // Long labels shrink rather than run off the button.
+  const fit = () => t.setScale(Math.min(1, (w - 36 - (k.width ? k.width + 12 : 0)) / Math.max(1, t.width)));
+  fit();
   const zone = s.add.zone(0, 0, w, h).setOrigin(0, 0).setInteractive({ useHandCursor: true });
   const container = s.add.container(x, y, [g, t, k, zone]);
   zone.on('pointerover', () => {
@@ -157,7 +167,7 @@ export function button(s: Phaser.Scene, x: number, y: number, w: number, h: numb
     s.tweens.add({ targets: t, x: 20, duration: 110 });
   });
   zone.on('pointerdown', onClick);
-  return { container, setLabel: (v) => void t.setText(v) };
+  return { container, setLabel: (v) => (t.setText(v), fit()) };
 }
 
 const ICON: Record<string, string> = {

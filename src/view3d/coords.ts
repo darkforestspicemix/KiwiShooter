@@ -36,6 +36,21 @@ export interface CameraRig {
 
 export const DEFAULT_RIG: CameraRig = { pitchDeg: 49, distance: 34.5, fovDeg: 38 };
 
+/** Closer in, for phones: the picture is a hand wide, and animals have to be made out on it. */
+export const PHONE_RIG: CameraRig = { ...DEFAULT_RIG, distance: 27 };
+
+/**
+ * A push of the thumb as a direction on the ground: the camera looks down at an angle, which squashes the ground
+ * from top to bottom on screen, so "up a bit" for the thumb is further on the map. Keeps the length of the push.
+ */
+export function pushToGround(v: { x: number; y: number }, rig: CameraRig = DEFAULT_RIG): { x: number; y: number } {
+  const y = v.y / Math.sin((rig.pitchDeg * Math.PI) / 180);
+  const d = Math.hypot(v.x, y);
+  if (d === 0) return { x: 0, y: 0 };
+  const k = Math.hypot(v.x, v.y) / d;
+  return { x: v.x * k, y: y * k };
+}
+
 /** Where the camera sits to look at `target` from the rig's angle, with the top of the screen pointing to -Z (up the map). */
 export function cameraPosition(target: V3, rig: CameraRig = DEFAULT_RIG): V3 {
   const pitch = (rig.pitchDeg * Math.PI) / 180;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createRng } from '../systems/rng';
-import { model } from './assets';
+import { loadCharacters, model } from './assets';
+import { isTouch, pageToStage, stage } from '../view/stage';
 import { Air, environment, Lens, MOOD, type Mood } from './atmosphere';
 import { buildCharacter, type CharacterId, type CharacterRig } from './characters';
 import { groundMaterial, SHARED } from './pbr';
@@ -53,9 +54,10 @@ export class ModelViewer {
   private fit = 6;
   private mid = 1;
   private dragging = false;
-  private lastX = 0;
-  private lastY = 0;
   private raf = 0;
+  /** Fingers on the stage, for pinching. */
+  private fingers = new Map<number, { x: number; y: number }>();
+  private wanted: CharacterId | null = null;
   private last = performance.now();
   /** Show the walk cycle (true) or standing still. */
   walking = true;
@@ -75,7 +77,7 @@ export class ModelViewer {
     }
     parent.appendChild(this.canvas);
     this.key.castShadow = true;
-    this.key.shadow.mapSize.set(2048, 2048);
+    this.key.shadow.mapSize.set(isTouch() ? 1024 : 2048, isTouch() ? 1024 : 2048);
     this.key.shadow.bias = -0.0005;
     this.key.shadow.normalBias = 0.03;
     Object.assign(this.key.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7 });
@@ -86,6 +88,7 @@ export class ModelViewer {
     this.canvas.addEventListener('pointerdown', this.onDown);
     window.addEventListener('pointermove', this.onMove);
     window.addEventListener('pointerup', this.onUp);
+    window.addEventListener('pointercancel', this.onUp);
     this.canvas.addEventListener('wheel', this.onWheel, { passive: false });
     this.loop();
   }
@@ -99,7 +102,10 @@ export class ModelViewer {
   }
 
   /** Shows a character; `silhouette` hides everything but its outline shape (not met yet). */
-  show(id: CharacterId, silhouette: boolean): void {
+  async show(id: CharacterId, silhouette: boolean): Promise<void> {
+    this.wanted = id;
+    await loadCharacters([id]); // phones fetch them one by one
+    if (this.wanted !== id || !this.canvas.isConnected) return; // moved on meanwhile
     this.dress(HOME[id] ?? 'bush');
     this.holder.clear();
     this.rig = buildCharacter(id);
@@ -182,6 +188,7 @@ export class ModelViewer {
     cancelAnimationFrame(this.raf);
     window.removeEventListener('pointermove', this.onMove);
     window.removeEventListener('pointerup', this.onUp);
+    window.removeEventListener('pointercancel', this.onUp);
     this.air?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
@@ -214,26 +221,38 @@ export class ModelViewer {
 
   private onDown = (e: PointerEvent): void => {
     this.dragging = true;
-    this.lastX = e.clientX;
-    this.lastY = e.clientY;
+    this.fingers.set(e.pointerId, pageToStage(stage(), e.clientX, e.clientY));
     this.canvas.style.cursor = 'grabbing';
   };
 
   private onMove = (e: PointerEvent): void => {
-    if (!this.dragging) return;
-    this.yaw -= (e.clientX - this.lastX) * 0.01;
-    this.pitch = Math.max(0.03, Math.min(1.2, this.pitch + (e.clientY - this.lastY) * 0.006));
-    this.lastX = e.clientX;
-    this.lastY = e.clientY;
+    const was = this.fingers.get(e.pointerId);
+    if (!was) return;
+    const s = stage();
+    const at = pageToStage(s, e.clientX, e.clientY);
+    const other = [...this.fingers].find(([id]) => id !== e.pointerId)?.[1];
+    if (other) {
+      const apart = (p: { x: number; y: number }) => Math.max(10, Math.hypot(p.x - other.x, p.y - other.y));
+      this.zoomBy(apart(was) / apart(at));
+    } else {
+      this.yaw -= ((at.x - was.x) / s.scale) * 0.01;
+      this.pitch = Math.max(0.03, Math.min(1.2, this.pitch + ((at.y - was.y) / s.scale) * 0.006));
+    }
+    this.fingers.set(e.pointerId, at);
   };
 
-  private onUp = (): void => {
-    this.dragging = false;
+  private onUp = (e: PointerEvent): void => {
+    this.fingers.delete(e.pointerId);
+    this.dragging = this.fingers.size > 0;
     this.canvas.style.cursor = 'grab';
   };
 
   private onWheel = (e: WheelEvent): void => {
     e.preventDefault();
-    this.zoom = Math.max(0.45, Math.min(1.6, this.zoom * (1 + Math.sign(e.deltaY) * 0.1)));
+    this.zoomBy(1 + Math.sign(e.deltaY) * 0.1);
   };
+
+  private zoomBy(k: number): void {
+    this.zoom = Math.max(0.45, Math.min(1.6, this.zoom * k));
+  }
 }

@@ -77,6 +77,7 @@ export const PL: Record<string, string> = {
   'BOSS DEFEATED': 'BOSS POKONANY',
   'CHOOSE AN UPGRADE': 'WYBIERZ ULEPSZENIE',
   'Click a card, or press its number': 'Kliknij kartę albo naciśnij jej numer',
+  'Tap a card': 'Dotknij karty',
   'Main weapon': 'Główna broń',
   Kiwi: 'Kiwi',
   ...upgrade('mainDamage', 'Ostrzejsze Ziarna', '+#% obrażeń'),
@@ -94,6 +95,7 @@ export const PL: Record<string, string> = {
   CHARACTERS: 'POSTACIE',
   'MET {met} OF {all}': 'SPOTKANE: {met} Z {all}',
   'Drag to turn  ·  wheel to zoom': 'Przeciągnij, by obrócić  ·  kółko przybliża',
+  'Drag to turn  ·  pinch to zoom': 'Przeciągnij, by obrócić  ·  dwa palce przybliżają',
   BACK: 'WRÓĆ',
   'STAND STILL': 'STÓJ',
   WALK: 'IDŹ',
@@ -187,6 +189,7 @@ export const PL: Record<string, string> = {
   Huhu: 'Huhu',
 
   // During play
+  'Left thumb: walk  ·  Right thumb: drag to aim, tap to shoot the nearest': 'Lewy kciuk: ruch  ·  Prawy: przeciągnij, by celować, stuknij, by trafić najbliższego',
   'WASD move  ·  mouse aim, hold to fire  ·  1 2 3 or wheel switch  ·  Space dodge  ·  E Kiwi Call  ·  V 2D/3D  ·  F fps':
     'WASD ruch  ·  mysz: celuj, przytrzymaj, by strzelać  ·  1 2 3 lub kółko: broń  ·  Spacja unik  ·  E Zew kiwi  ·  V 2D/3D  ·  F klatki',
   Dodge: 'Unik',

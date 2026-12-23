@@ -31,7 +31,7 @@ export function solidMaterial(src: THREE.MeshStandardMaterial, rim = 1): THREE.M
 
 const LEAFY: Partial<Record<CardKind, number>> = { frond: 0.10, leaves: 0.07, needles: 0.035 };
 
-/** Feathers, fur and leaves: cut-out cards, softly lit from both sides. Leaves also sway and let light through. */
+/** Feathers and leaves: cut-out cards, softly lit from both sides. Leaves also sway and let light through. */
 export function cardMaterial(kind: CardKind, rim = 1): THREE.MeshStandardMaterial {
   const sway = LEAFY[kind] ?? 0;
   const gain = sway ? 1.55 : kind === 'emblem' ? 0.55 : 1.75;

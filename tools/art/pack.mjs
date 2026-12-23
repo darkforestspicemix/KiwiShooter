@@ -25,7 +25,7 @@ for (const f of readdirSync(src).filter((n) => modelsToo && n.endsWith('.glb')))
   await io.write(join(out, f), doc);
   done(f);
 }
-const cards = { feather: 'feather_tex', fur: 'fur_tex', frond: 'frond_tex', leaves: 'leaves_tex', needles: 'needles_tex', emblem: 'fern' };
+const cards = { feather: 'feather_tex', frond: 'frond_tex', leaves: 'leaves_tex', needles: 'needles_tex', emblem: 'fern' };
 for (const [name, file] of Object.entries(cards)) {
   if (!existsSync(join(cache, `${file}.png`))) { console.log('missing', file); continue; }
   const im = sharp(join(cache, `${file}.png`));

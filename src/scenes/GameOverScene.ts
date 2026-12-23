@@ -5,6 +5,7 @@ import { saveDifficulty } from '../systems/difficulty';
 import { retryRun, type RunState, type WaveCheckpoint } from '../systems/run';
 import { CHAPTERS } from '../config/chapters';
 import { choices, playAgain, toMenu } from './overlay';
+import { num, t } from '../i18n';
 
 export interface GameOverData {
   score: number;
@@ -30,30 +31,30 @@ export class GameOverScene extends Phaser.Scene {
     this.input.setDefaultCursor('default');
     const d = DIFFICULTIES[data.run.difficulty];
     const from: Record<RetryFrom, string> = {
-      wave: `try again from wave ${data.checkpoint.wave}.`,
-      map: `try again from the start of ${CHAPTERS[data.run.chapter].name}.`,
-      start: 'try again from the very beginning.',
+      wave: t('try again from wave {wave}.', { wave: data.checkpoint.wave }),
+      map: t('try again from the start of {map}.', { map: t(CHAPTERS[data.run.chapter].name) }),
+      start: t('try again from the very beginning.'),
     };
     const shade = this.add.graphics();
     shade.fillGradientStyle(0x1a0705, 0x1a0705, 0x050c0c, 0x050c0c, 0.72, 0.72, 0.94, 0.94).fillRect(0, 0, width, height);
 
-    heading(this, cx, cy - 178, 'THE BUSH FALLS SILENT', 24, C.ember, { letterSpacing: 5 }).setOrigin(0.5);
-    heading(this, cx, cy - 122, 'THE KIWI HAS FALLEN', 84, C.bone, { letterSpacing: 3 }).setOrigin(0.5);
+    heading(this, cx, cy - 178, t('THE BUSH FALLS SILENT'), 24, C.ember, { letterSpacing: 5 }).setOrigin(0.5);
+    heading(this, cx, cy - 122, t('THE KIWI HAS FALLEN'), 84, C.bone, { letterSpacing: 3 }).setOrigin(0.5);
     rule(this, cx, cy - 72, 620, 'centre');
     stats(this, cx, cy - 46, [
-      ['SCORE', data.score.toLocaleString('en')],
-      [data.newBest ? 'NEW BEST' : 'BEST', data.best.toLocaleString('en')],
-      ['WAVE', `${data.wave}`],
-      ['PREDATORS STOPPED', `${data.kills}`],
+      [t('SCORE'), num(data.score)],
+      [t(data.newBest ? 'NEW BEST' : 'BEST'), num(data.best)],
+      [t('WAVE'), `${data.wave}`],
+      [t('PREDATORS STOPPED'), `${data.kills}`],
     ]);
     rule(this, cx, cy + 52, 620, 'centre');
-    body(this, cx, cy + 78, `${d.label}: ${from[d.retry]}`, 20, C.dim).setOrigin(0.5);
+    body(this, cx, cy + 78, `${t(d.label)}: ${from[d.retry]}`, 20, C.dim).setOrigin(0.5);
     const easier = easierThan(d.id);
     choices(this, cy + 112, [
-      { label: 'TRY AGAIN', key: 'R', code: 'R', run: () => playAgain(this, retryRun(data.run, data.checkpoint)) },
+      { label: t('TRY AGAIN'), key: 'R', code: 'R', run: () => playAgain(this, retryRun(data.run, data.checkpoint)) },
       ...(easier
         ? [{
-            label: `SWITCH TO ${DIFFICULTIES[easier].label}`,
+            label: t('SWITCH TO {level}', { level: t(DIFFICULTIES[easier].label) }),
             key: 'E',
             code: 'E',
             run: () => {
@@ -62,7 +63,7 @@ export class GameOverScene extends Phaser.Scene {
             },
           }]
         : []),
-      { label: 'MENU', key: 'ESC', code: 'ESC', run: () => toMenu(this) },
+      { label: t('MENU'), key: 'ESC', code: 'ESC', run: () => toMenu(this) },
     ], 400);
     this.cameras.main.fadeIn(350, 20, 6, 4);
   }

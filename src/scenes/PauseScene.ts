@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
 import { C, heading, panel } from '../ui/theme';
 import { choices, toMenu } from './overlay';
+import { t } from '../i18n';
 
 /** Overlay on top of the frozen Game scene. The game's own clock stops, so no timer runs on while paused. */
 export class PauseScene extends Phaser.Scene {
@@ -17,18 +18,18 @@ export class PauseScene extends Phaser.Scene {
     const g = this.add.graphics();
     const w = Math.min(800, width - 8);
     panel(g, width / 2 - w / 2, height / 2 - 100, w, 200, { alpha: 0.95 });
-    heading(this, width / 2, height / 2 - 42, 'PAUSED', 68, C.bone, { letterSpacing: 6 }).setOrigin(0.5);
+    heading(this, width / 2, height / 2 - 42, t('PAUSED'), 68, C.bone, { letterSpacing: 6 }).setOrigin(0.5);
 
     const resume = () => {
       this.scene.stop();
       this.scene.resume('Game');
       this.scene.get('Game').input.setDefaultCursor('none');
     };
-    const sound = () => `SOUND ${sfx.muted ? 'OFF' : 'ON'}`;
+    const sound = () => t('SOUND {state}', { state: t(sfx.muted ? 'OFF' : 'ON') });
     choices(this, height / 2 + 20, [
-      { label: 'RESUME', key: 'ESC', code: 'ESC', run: resume },
+      { label: t('RESUME'), key: 'ESC', code: 'ESC', run: resume },
       { label: sound(), key: 'M', code: 'M', run: () => (sfx.toggleMute(), this.scene.restart()) },
-      { label: 'QUIT TO MENU', key: 'Q', code: 'Q', run: () => toMenu(this) },
+      { label: t('QUIT TO MENU'), key: 'Q', code: 'Q', run: () => toMenu(this) },
     ]);
     this.input.keyboard?.once('keydown-P', resume);
   }

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { body, C, heading, INK } from './theme';
+import { t } from '../i18n';
 
 export interface Slot {
   /** The key that uses it. */
@@ -39,7 +40,7 @@ export class SlotBar {
     this.parts = slots.map((s) => ({
       icon: fix(scene.add.image(0, 0, '__DEFAULT'), 101),
       label: fix(heading(scene, 0, 0, '', 16).setOrigin(0.5, 1), 103),
-      key: fix(body(scene, 0, 0, s.key, 14, C.gold, { fontStyle: '700' }), 103),
+      key: fix(body(scene, 0, 0, t(s.key), 14, C.gold, { fontStyle: '700' }), 103),
     }));
   }
 

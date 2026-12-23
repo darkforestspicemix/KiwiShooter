@@ -125,13 +125,14 @@ def finish(name, items, rig, painter, size):
             for val in np.unique(q[q > 0]):
                 g.add(np.nonzero(q == val)[0].tolist(), float(val), 'REPLACE')
     # Baking goes object by object, so the many small parts become one first (eyes stay: their pattern is in their own space).
-    small = [o for o, _ in items if not o.get('paint') and not o.name.startswith('eye') and not o.data.materials[0].name.startswith('glow')]
+    small = [o for o, _ in items if not o.get('paint') and not o.get('mesh') and not o.name.startswith('eye') and not o.data.materials[0].name.startswith('glow')]
     items = [(o, w) for o, w in items if o not in small[1:]]
     X.select(small)
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     join(small, 'hard')
     glow = [o for o, _ in items if o.data.materials[0].name.startswith('glow')]
-    objs = [o for o, _ in items if o not in glow]
+    copies = [o for o, _ in items if o.get('copies')]  # share the texture of the object they name
+    objs = [o for o, _ in items if o not in glow and o not in copies]
     bpy.context.view_layer.update()
 
     def paint(col, nrm, orm):
@@ -141,6 +142,8 @@ def finish(name, items, rig, painter, size):
             tx = raster(o, size, ('lock', 'side'))
             c, n, rough = painter(o, tx)
             j, i = np.divmod(tx['ix'], size)
+            if o['paint'] == 'spine':  # drawn once, used by hundreds: no shadows of its own
+                orm[j, i, 0] = 1
             ao = orm[j, i, :1]
             col[j, i] = lin2s(c * ao)
             nrm[j, i] = (0.5, 0.5, 1.0) if n is None else n
@@ -157,7 +160,15 @@ def finish(name, items, rig, painter, size):
     done = []
     print('  layout+bake', name, sum(X.tris(o) for o in objs), 'triangles', flush=True)
     mat = X.bake(objs, name, size, 10, unwrap, paint)
-    objs += glow
+    for o in copies:
+        src = next(s for s in objs if s.name == o['copies'])
+        one, all_ = (np.empty(len(q.data.loops) * 2, np.float32) for q in (src, o))
+        src.data.uv_layers[0].data.foreach_get('uv', one)
+        o.data.uv_layers[0].data.foreach_set('uv', np.resize(one, len(all_)))
+        o.data.uv_layers[0].name = src.data.uv_layers[0].name
+        o.data.materials.clear()
+        o.data.materials.append(mat)
+    objs += glow + copies
     print(f'  baked {time.time() - t0:.0f}s', flush=True)
     arm = bpy.data.armatures.new('rig')
     ao = link(bpy.data.objects.new('rig', arm))
@@ -179,14 +190,18 @@ def finish(name, items, rig, painter, size):
                 o.data.attributes.remove(o.data.attributes[a])
     X.select(objs)
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    o = join(objs, 'skin')
-    o.parent = ao
-    md = o.modifiers.new('rig', 'ARMATURE')
-    md.object = ao
-    X.select([o, ao])
+    apart = {}
+    for q in objs:
+        apart.setdefault(q.get('mesh', 'skin'), []).append(q)
+    skins = [join(v, k) for k, v in apart.items()]  # the curled-up ball is a mesh of its own
+    for o in skins:
+        o.parent = ao
+        md = o.modifiers.new('rig', 'ARMATURE')
+        md.object = ao
+    X.select([*skins, ao])
     path = os.path.join(X.OUT, name + '.glb')
     bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format='GLB', export_yup=True, export_image_format='AUTO', export_tangents=False, export_animations=False, export_skins=True, export_def_bones=False, export_vertex_color='NONE')
-    print('exported', name, X.tris(o), 'triangles', len(o.data.vertices), 'points', f'{os.path.getsize(path) / 1e6:.2f} MB {time.time() - t0:.0f}s', flush=True)
+    print('exported', name, [X.tris(o) for o in skins], 'triangles', sum(len(o.data.vertices) for o in skins), 'points', f'{os.path.getsize(path) / 1e6:.2f} MB {time.time() - t0:.0f}s', flush=True)
 
 
 def thin(obj, budget):
@@ -366,7 +381,7 @@ def kiwi(size=2048):
             w = w * (1 - f) + rig.rigid(len(w), 'crest') * f
         items.append((o, w))
     for y, s in ((1, 'L'), (-1, 'R')):
-        l = lid((0.735, 0.262 * y, 2.305), 0.112 * 1.07, 0.72, 34, -0.42, y)
+        l = lid((0.735, 0.262 * y, 2.305), 0.112 * 1.07, 0.72, 26, 0.42, y)
         l.data.materials.append(skinmat)
         l['paint'], l['detail'] = 'lid', 0.8
         items.append((l, rig.rigid(len(l.data.vertices), 'lid' + s)))
@@ -389,7 +404,8 @@ def kiwi(size=2048):
             if o.modifiers:
                 kit._apply(o)
             hard.append((node, nm, o))
-    X.decimate([o for _, _, o in hard], 8000)
+    X.decimate([o for _, nm, o in hard if nm == 'fist'], 1600)  # or the fingers melt together
+    X.decimate([o for _, nm, o in hard if nm != 'fist'], 7400)
     metal = robot.arm()
     X.decimate([o for v in metal.values() for o in v], 6000)
     for bone, objs in metal.items():
@@ -437,7 +453,7 @@ def kiwi(size=2048):
         if nm == 'eye':
             o['detail'] = 1.5
         items.append((o, w))
-    finish('kiwi2', items, rig, painter, size)
+    finish('kiwi', items, rig, painter, size)
 
 
 # ---------------------------------------------------------------- four legs
@@ -463,6 +479,8 @@ def four_legs(name, p, size, seed=3):
             for k in chain:
                 bones[k + s] = (par, J[k] * m)
                 par = k + s
+    bones.update(p.get('bones', {}))
+    toes, claws = p.get('toes', (-0.6, -0.2, 0.2, 0.6)), p.get('claws', 0.12)
 
     # --- one sculpt for the whole animal ---
     b = Sculpt()
@@ -489,8 +507,8 @@ def four_legs(name, p, size, seed=3):
             c, w = q(k), p['paw']
             c = A(c[0], c[1], w * 0.62)
             b.ell(c + A(w * 0.40, 0, 0), (w * 1.10, w * 0.92, w * 0.66), k=0.05)
-            for t in (-0.6, -0.2, 0.2, 0.6):
-                b.ell(c + A(w * (1.22 - 0.30 * abs(t)), w * t, -w * 0.10), (w * 0.42, w * 0.27, w * 0.42), k=0.018)
+            for t in toes:
+                b.ell(c + A(w * (1.22 - 0.30 * abs(t)), w * t, -w * 0.10), (w * 0.42, w * 1.08 / len(toes), w * 0.42), k=0.018)
     if p.get('tailr'):
         b.path(tailp, p['tailr'], 0.07)
     body = b.mesh('coat', p.get('res', 0.021), skinmat)
@@ -506,6 +524,8 @@ def four_legs(name, p, size, seed=3):
         legw.update({'upper' + s: [(q('upper') + A(0, 0, -0.10), q('lower'), lr * 1.15)], 'lower' + s: [(q('lower'), q('paw'), lr * 0.85)], 'paw' + s: [(q('paw') * A(1, 1, 0.6), q('paw') * A(1, 1, 0.6) + A(p['paw'] * 1.2, 0, 0), p['paw'] * 0.75)],
                      'thigh' + s: [(q('thigh') + A(0, 0, -0.10), q('shin'), lr * 1.35)], 'shin' + s: [(q('shin'), q('hock'), lr * 0.85)], 'hock' + s: [(q('hock'), q('toes'), lr * 0.7)], 'toes' + s: [(q('toes') * A(1, 1, 0.6), q('toes') * A(1, 1, 0.6) + A(p['paw'] * 1.2, 0, 0), p['paw'] * 0.75)]})
     reach.update(legw)
+    if p.get('jawline'):
+        reach['jaw'] = [p['jawline']]
     for i in range(4):
         reach[f'tail{i + 1}'] = [(tailp[i] + (A(-0.10, 0, 0.0) if i == 0 else 0), tailp[i + 1], p['tailr'][i])]
     rig = Rig(bones, reach, 0.045)
@@ -524,7 +544,7 @@ def four_legs(name, p, size, seed=3):
     def length(P):
         h, t, l = headness(P), tailness(P), legness(P)
         L = F * (1 - h) + F * (0.36 + 0.50 * smooth(np.minimum(eye_d(P), nose_d(P)), er * 1.1, hr * 1.2)) * h
-        return L * (1 - 0.30 * l) * (1 - 0.15 * t)
+        return L * (1 - 0.30 * l) * (1 - t + p.get('taillen', 0.85) * t)
 
     def flow(P, N):
         h = headness(P)[:, None]
@@ -574,14 +594,17 @@ def four_legs(name, p, size, seed=3):
             return col, n, 0.94 - 0.55 * wet
         if o['paint'] == 'ear':
             inner = smooth(tx['extra'][1][:, 0], 0.4, 0.6)[:, None]
-            back = p['colour'](P * 0 + J['ear'], np.zeros(len(P)), N, np.ones(len(P)), np.zeros(len(P)), np.zeros(len(P))) * (0.75 + 0.35 * fbm(P, 14, 2, 3))[:, None]
+            back = (np.tile(A(*p['earcol']), (len(P), 1)) if 'earcol' in p else p['colour'](P * 0 + J['ear'], np.zeros(len(P)), N, np.ones(len(P)), np.zeros(len(P)), np.zeros(len(P)))) * (0.75 + 0.35 * fbm(P, 14, 2, 3))[:, None]
             tip = smooth(P[:, 2], J['ear'][2] + p['ear'][1] * 0.62, J['ear'][2] + p['ear'][1] * 1.0)[:, None]
             pink = A(*p['pink']) * (0.55 + 0.6 * smooth(P[:, 2], J['ear'][2], J['ear'][2] + p['ear'][1] * 0.8))[:, None]
+            tip = tip * (p.get('earkind', 'point') == 'point')
             return (back * (1 - 0.65 * tip)) * (1 - inner) + pink * inner, None, 0.75
         if o['paint'] == 'lid':
             return np.tile(A(*p['lidcol']), (len(P), 1)) * (0.8 + 0.3 * fbm(P, 30, 2, 3))[:, None], None, 0.6
-        roots, tones = extra[o.name]
         a, i, c = tx['extra'][0].T
+        if o['paint'] == 'spine':
+            return spinecol(a, i, c, p.get('spinetint', (1, 1, 1))), None, 0.55
+        roots, tones = extra[o.name]
         i = np.clip(np.round(i).astype(int), 0, len(roots) - 1)
         return fur(roots[i], 0.25 + 0.65 * a, c * 0.8, tones[i], tones[i], N), None, 0.94
 
@@ -595,7 +618,7 @@ def four_legs(name, p, size, seed=3):
         items.append((o, rig.weights(roots)[get_attr(o.data, 'lock')[:, 1].astype(int)]))
     for s, m in sides:
         y = m[1]
-        items.append((ear(J['ear'] * m, p['ear'], y, skinmat), 'ear' + s))
+        items.append((ear(J['ear'] * m, p['ear'], y, skinmat, p.get('earkind', 'point')), 'ear' + s))
         l = lid(J['eye'] * m, er * 1.10, p['eyaw'], p.get('lidup', 38), p.get('slant', -0.38), y)
         l.data.materials.append(skinmat)
         l['paint'] = 'lid'
@@ -605,27 +628,39 @@ def four_legs(name, p, size, seed=3):
         items.append((e, 'head'))
         for k in ('paw', 'toes'):
             c, wd = J[k] * m, p['paw']
-            for t in (-0.6, -0.2, 0.2, 0.6):
+            for t in toes if claws else ():
                 q = A(c[0] + wd * (1.50 - 0.30 * abs(t)), c[1] + wd * t, wd * 0.55)
-                items.append((tube('claw', [q, q + A(wd * 0.28, 0, 0.0), q + A(wd * 0.48, 0, -wd * 0.24)], wd * 0.12, M.horn((0.80, 0.74, 0.62), (0.30, 0.24, 0.18), 0, -9, -8), 6, taper=[1, 0.75, 0.1]), k + s))
+                items.append((tube('claw', [q, q + A(wd * 0.28, 0, 0.0), q + A(wd * 0.48, 0, -wd * 0.24)], wd * claws, M.horn((0.80, 0.74, 0.62), (0.30, 0.24, 0.18), 0, -9, -8), 6, taper=[1, 0.75, 0.1]), k + s))
     items += p['mouth'](hc, hr, J, rng)
+    if p.get('extra'):
+        items += p['extra'](body, rig, rng)
     items = [(o, rig.rigid(len(get_mesh(o)[0]), w_) if isinstance(w_, str) else w_) for o, w_ in items]
     finish(name, items, rig, painter, size)
 
 
-def ear(root, dims, y, mat):
-    """A cupped, pointed ear: outside furred, inside bare. The 'side' attribute tells them apart."""
+def ear(root, dims, y, mat, kind='point'):
+    """A cupped ear, pointed, round or folded over: outside furred, inside bare. The 'side' attribute tells them apart."""
     w, h, out, back = dims
-    nu, nv = 10, 8
+    nu, nv = (10, 16) if kind == 'flop' else (10, 8)
     V, S = [], []
+    ts = np.linspace(0, 1, 121)  # a folded ear follows an arc: up, over and down in front
+    bend = 2.75 * smooth(ts, 0.22, 0.62)
+    fx, fz = (np.concatenate([[0], np.cumsum(f(bend))[:-1]]) * h / 120 for f in (np.sin, np.cos))
     for side in (0, 1):
         for i in range(nv + 1):
             t = i / nv
             wd = w * (1 - t ** 1.7) ** 0.75 * (0.86 + 0.30 * math.sin(math.pi * min(1, t * 1.5)))
+            if kind == 'round':
+                wd = w * math.sin(math.pi * (0.20 + 0.79 * t)) ** 0.60
             for j in range(nu + 1):
                 a = (j / nu - 0.5) * 2
                 x = -0.42 * w * (1 - a * a) * (1 - t * 0.55) * (1 if side == 0 else 0.72) - back * t * t
-                V.append((x, a * wd * 0.5, t * h - (0.10 * h * a * a) * (1 - t)))
+                z = t * h - (0.10 * h * a * a) * (1 - t)
+                if kind == 'flop':
+                    q = int(round(t * 120))
+                    cup = -0.30 * w * (1 - a * a) * (1 - t) ** 1.5 - 0.022 * side * math.sin(math.pi * min(1, t + 0.15))
+                    x, z = fx[q] + cup * math.cos(bend[q]), fz[q] - cup * math.sin(bend[q]) - 0.06 * h * a * a * (1 - t)
+                V.append((x, a * wd * 0.5, z))
                 S.append((side, 0, 0))
     n = (nu + 1) * (nv + 1)
     F = []
@@ -639,6 +674,44 @@ def ear(root, dims, y, mat):
     set_attr(o, 'side', np.array(S))
     o['paint'], o['detail'] = 'ear', 1.2
     return o
+
+
+def spines(P, N, D, L, r, rng, lift=0.95, k=3, kinds=12, waist=True):
+    """Solid spines. A dozen are painted, the rest share their texture. Returns [the dozen, the rest]."""
+    D = unit(D - (D * N).sum(1, keepdims=True) * N)
+    d = unit(N * np.sin(lift) + D * np.cos(lift) + rng.normal(0, 0.14, P.shape))
+    u1 = unit(np.cross(d, A(0.3, 0.5, 0.81)))
+    u2 = np.cross(d, u1)
+    prof = ((0.0, 0.85), (0.5, 1.12), (1.0, 0.04)) if waist else ((0.0, 1.0), (1.0, 0.04))  # plain cones for the many small ones
+    out = []
+    for a, b in ((0, kinds), (kinds, len(P))):
+        m = b - a
+        V, K, UV = [], [], []
+        for t, w in prof:
+            for j in range(k + 1):
+                an = 2 * np.pi * j / k
+                V.append(P[a:b] + d[a:b] * (L[a:b] * t)[:, None] + (u1[a:b] * np.cos(an) + u2[a:b] * np.sin(an)) * r * w)
+                K.append(np.stack([np.full(m, t), np.arange(m) % kinds, np.full(m, np.cos(an))], 1))
+                UV.append(np.stack([(np.arange(m) % kinds) * 0.5 + (j / k) * 0.16, np.full(m, t * 0.40)], 1))
+        V, K, UV = (np.stack(q, 1).reshape(m * len(prof) * (k + 1), -1) for q in (V, K, UV))
+        f = np.array([[i * (k + 1) + j, i * (k + 1) + j + 1, (i + 1) * (k + 1) + j + 1, (i + 1) * (k + 1) + j] for i in range(len(prof) - 1) for j in range(k)])
+        F = (f[None] + (np.arange(m) * len(prof) * (k + 1))[:, None, None]).reshape(-1, 4)
+        o = mesh_obj('spines', V, F, M.vcol(0.8, 0.0, 40.0, 'skin'))
+        o['paint'] = 'spine'
+        o.data.uv_layers.new(name='UVMap').data.foreach_set('uv', UV[F.ravel()].astype(np.float32).ravel())
+        set_attr(o, 'lock', K)
+        out.append(o)
+    out[1]['copies'] = out[0].name
+    return out
+
+
+def spinecol(a, i, c, tint):
+    """Dark at the root, a pale band, a worn tip; every kind a little different."""
+    v = np.sin(np.round(i) * 2.4)
+    stops = A(0, 0.22, 0.50, 0.72, 0.90, 1.0)
+    cols = np.stack([A(0.022, 0.014, 0.010), A(0.060, 0.036, 0.022), A(0.19, 0.115, 0.066), A(0.62, 0.47, 0.30), A(0.74, 0.61, 0.43), A(0.34, 0.22, 0.13)])
+    q = np.clip(a + 0.07 * v, 0, 1)
+    return np.stack([np.interp(q, stops, cols[:, k]) for k in range(3)], 1) * (0.86 + 0.16 * v)[:, None] * (0.9 + 0.1 * c)[:, None] * A(*tint)
 
 
 def cat(size=1024):
@@ -706,7 +779,7 @@ def cat(size=1024):
             (lambda P, N: (P[:, 0] > 0.0) * (P[:, 0] < 0.72) * (N[:, 2] > 0.90) * (np.abs(P[:, 1]) < 0.07), 12, 0.055, 0.17, 0.10, A(-1, 0, 0.1), 0.34, 0.22),
             (lambda P, N: (np.abs(P[:, 1]) > 0.18) * (P[:, 0] < -0.58) * (P[:, 0] > -0.98) * (P[:, 2] > 0.42) * (P[:, 2] < 0.72) * (N[:, 0] < -0.2), 12, 0.08, 0.20, 0.12, A(-0.7, 0, -1), 0.18, 0.12),
         ]
-    four_legs('cat2', dict(budget=9000,
+    four_legs('cat', dict(budget=9000,
         torso=[((0.46, 0, 0.94), (0.42, 0.36, 0.40)), ((0.02, 0, 0.92), (0.50, 0.30, 0.31)), ((-0.55, 0, 0.91), (0.40, 0.33, 0.35))], girth=0.32, ridge=1.02,
         head=tuple(hc), hr=hr, neck=(0.23, 0.25), er=0.106, eyaw=0.40, face=face, marks=marks, mouth=mouth, tufts=tufts, colour=colour,
         eye=lambda: M.cateye(), nose=tuple(hc + A(hr * 1.24, 0, -hr * 0.03)), nosesize=0.05, ear=(0.33, 0.36, 0.40, 0.05), pink=(0.52, 0.22, 0.17), lidcol=(0.16, 0.070, 0.026), slant=0.55, lidup=20,
@@ -717,7 +790,7 @@ def cat(size=1024):
     ), size)
 
 
-if __name__ == '__main__':
+def main(table):
     for n in sys.argv[1:]:
         name, _, sz = n.partition(':')
         reset()
@@ -725,5 +798,9 @@ if __name__ == '__main__':
         bpy.context.scene.render.threads_mode = 'FIXED'
         bpy.context.scene.render.threads = int(os.environ.get('ART_THREADS', '4'))
         t = time.time()
-        globals()[name](int(sz or 2048))
+        table[name](int(sz or 2048))
         print(name, f'{time.time() - t:.0f}s')
+
+
+if __name__ == '__main__':
+    main(globals())

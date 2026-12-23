@@ -10,6 +10,7 @@ import { loadQuality, saveQuality } from '../view/quality';
 import { loadMet } from '../systems/bestiary';
 import { GALLERY } from '../config/gallery';
 import { backdrop, body, button, C, embers, FONT, gild, heading, keyHint, rule } from '../ui/theme';
+import { language, LANGUAGES, num, otherLanguage, setLanguage, t } from '../i18n';
 
 const CONTROLS: [string, string][] = [
   ['WASD', 'move'],
@@ -47,9 +48,9 @@ export class MenuScene extends Phaser.Scene {
     // Everything scales with the window's height, within reason.
     const k = Phaser.Math.Clamp(Math.min(height / 900, width / 1400), 0.62, 1.25);
     const left = Math.round(64 * k);
-    let y = Math.round(height * 0.09);
+    let y = Math.round(height * 0.055);
 
-    heading(this, left + 4, y, 'SMALL BIRD. BIG FIGHT.', 30 * k, C.bone, { letterSpacing: 2 });
+    heading(this, left + 4, y, t('SMALL BIRD. BIG FIGHT.'), 30 * k, C.bone, { letterSpacing: 2 });
     y += 40 * k;
     const title = gild(this.add.text(left - 4, y, 'KIWI', { fontFamily: FONT.title, fontSize: `${Math.round(138 * k)}px`, padding: { x: 8, y: 6 } }));
     y += title.height - 26 * k;
@@ -57,7 +58,7 @@ export class MenuScene extends Phaser.Scene {
     y += 62 * k;
     rule(this, left + 4, y, 360 * k);
     y += 14 * k;
-    body(this, left + 4, y, 'Defend the bush from introduced predators.', 21 * k, C.dim);
+    body(this, left + 4, y, t('Defend the bush from introduced predators.'), 21 * k, C.dim);
     y += 50 * k;
 
     const w = Math.round(350 * k);
@@ -75,33 +76,33 @@ export class MenuScene extends Phaser.Scene {
       begun = true;
       if (loadViewMode() === '2d' || view3dSettled()) return void this.scene.start('Game', FRESH_RUN);
       // Wait for the 3D art, so the game doesn't open in 2D and switch mid-fight. If it fails, 2D it is.
-      const show = () => play.setLabel(`ENTERING THE BUSH  ${Math.round(view3dProgress() * 100)}%`);
+      const show = () => play.setLabel(t('ENTERING THE BUSH  {n}%', { n: Math.round(view3dProgress() * 100) }));
       show();
       this.time.addEvent({ delay: 100, loop: true, callback: show });
       void loadView3D().then(() => this.scene.isActive() && this.scene.start('Game', FRESH_RUN));
     });
-    const play = button(this, left, y, w, Math.round(62 * k), 'PLAY', 'ENTER', begin, true);
+    const play = button(this, left, y, w, Math.round(62 * k), t('PLAY'), 'ENTER', begin, true);
     y += Math.round(62 * k) + gap;
 
     // Difficulty: what it means is spelled out under the button.
-    const levelText = () => `DIFFICULTY   ${DIFFICULTIES[loadDifficulty()].label}`;
+    const levelText = () => t('DIFFICULTY   {level}', { level: t(DIFFICULTIES[loadDifficulty()].label) });
     const nextLevel = click(() => {
       saveDifficulty(nextDifficulty(loadDifficulty()));
       level.setLabel(levelText());
-      blurb.setText(DIFFICULTIES[loadDifficulty()].blurb);
+      blurb.setText(t(DIFFICULTIES[loadDifficulty()].blurb));
       showBest();
     });
     const level = button(this, left, y, w, h, levelText(), 'D', nextLevel);
-    const blurb = body(this, left + 4, y + h + 5 * k, DIFFICULTIES[loadDifficulty()].blurb, 17 * k, C.bone);
+    const blurb = body(this, left + 4, y + h + 5 * k, t(DIFFICULTIES[loadDifficulty()].blurb), 17 * k, C.bone);
     y += h + gap + 24 * k;
 
     const met = loadMet();
     const openGallery = click(() => this.scene.start('Gallery'));
-    button(this, left, y, w, h, `CHARACTERS   ${GALLERY.filter((g) => met.has(g.id)).length} / ${GALLERY.length}`, 'G', openGallery);
+    button(this, left, y, w, h, t('CHARACTERS   {met} / {all}', { met: GALLERY.filter((g) => met.has(g.id)).length, all: GALLERY.length }), 'G', openGallery);
     y += h + gap;
 
     // View: 3D / 2D, remembered.
-    const viewText = () => `VIEW   ${loadViewMode() === '3d' ? '3D' : 'CLASSIC 2D'}`;
+    const viewText = () => t('VIEW   {view}', { view: loadViewMode() === '3d' ? '3D' : t('CLASSIC 2D') });
     const toggleView = click(() => {
       saveViewMode(otherMode(loadViewMode()));
       view.setLabel(viewText());
@@ -110,7 +111,7 @@ export class MenuScene extends Phaser.Scene {
     const view = button(this, left, y, w, h, viewText(), 'V', toggleView);
     y += h + gap;
 
-    const qualityText = () => `3D QUALITY   ${loadQuality() === 'high' ? 'HIGH' : 'LOW'}`;
+    const qualityText = () => t('3D QUALITY   {quality}', { quality: t(loadQuality() === 'high' ? 'HIGH' : 'LOW') });
     const toggleQuality = click(() => {
       saveQuality(loadQuality() === 'high' ? 'low' : 'high');
       quality.setLabel(qualityText());
@@ -118,7 +119,7 @@ export class MenuScene extends Phaser.Scene {
     const quality = button(this, left, y, w, h, qualityText(), 'Q', toggleQuality);
     y += h + gap;
 
-    const soundText = () => `SOUND   ${sfx.muted ? 'OFF' : 'ON'}`;
+    const soundText = () => t('SOUND   {state}', { state: t(sfx.muted ? 'OFF' : 'ON') });
     const toggleSound = () => {
       sfx.unlock();
       sfx.toggleMute();
@@ -126,18 +127,27 @@ export class MenuScene extends Phaser.Scene {
     };
     const sound = button(this, left, y, w, h, soundText(), 'M', toggleSound);
 
+    y += h + gap;
+
+    // The whole menu is written again in the new language.
+    const switchLanguage = click(() => {
+      setLanguage(otherLanguage(language()));
+      this.scene.restart();
+    });
+    button(this, left, y, w, h, t('LANGUAGE   {language}', { language: LANGUAGES[language()] }), 'L', switchLanguage);
+
     // One best score per difficulty.
     const bestLabel = heading(this, width - left, height * 0.085, '', 20 * k, C.dim, { letterSpacing: 2 }).setOrigin(1, 0);
     const bestValue = heading(this, width - left, height * 0.085 + 20 * k, '', 46 * k, C.gold).setOrigin(1, 0);
     const showBest = () => {
       const best = readBest(loadDifficulty());
-      bestLabel.setText(best > 0 ? `BEST SCORE  ·  ${DIFFICULTIES[loadDifficulty()].label}` : '');
-      bestValue.setText(best > 0 ? best.toLocaleString('en') : '');
+      bestLabel.setText(best > 0 ? t('BEST SCORE  ·  {level}', { level: t(DIFFICULTIES[loadDifficulty()].label) }) : '');
+      bestValue.setText(best > 0 ? num(best) : '');
     };
     showBest();
 
     let x = left;
-    for (const [key, what] of CONTROLS) x += keyHint(this, x, height - 34, key, what, Math.max(13, Math.round(15 * k))) + 20 * k;
+    for (const [key, what] of CONTROLS) x += keyHint(this, x, height - 34, t(key), t(what), Math.max(13, Math.round(15 * k))) + 20 * k;
 
     const kb = this.input.keyboard;
     kb?.on('keydown-ENTER', begin);
@@ -146,6 +156,7 @@ export class MenuScene extends Phaser.Scene {
     kb?.on('keydown-V', toggleView);
     kb?.on('keydown-Q', toggleQuality);
     kb?.on('keydown-M', toggleSound);
+    kb?.on('keydown-L', switchLanguage);
     this.cameras.main.fadeIn(500, 5, 12, 12);
 
     // Fetch the 3D view while the player reads the menu, so the first game starts in it.

@@ -6,8 +6,6 @@ import sys
 import numpy as np
 
 from kit import *
-import critters
-import kiwi
 import mats as M
 import nature as T
 from PIL import Image
@@ -18,15 +16,28 @@ OUT = os.environ.get('ART_OUT', CACHE)
 C = lambda *v: np.array(v, float)
 
 
-def pose(parts, pivots, rot):
-    """rot: {node: (rx, ry, rz)} about each part's pivot."""
+def character(kind, loc=(0, 0, 0), rz=0.0, s=1.0, rot=None):
+    """The game's own model (from its unpacked .glb), posed by its bones. rot: {bone: (rx, ry, rz)} in the model's axes."""
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=os.path.join(OUT, kind + '.glb'))
+    new = [o for o in bpy.data.objects if o not in before]
+    rig = next(o for o in new if o.type == 'ARMATURE')
+    for o in new:  # the curled-up hedgehog, and the importer's stand-ins for bones
+        if o.type == 'MESH' and (o.name.startswith('curled') or not o.find_armature()):
+            o.hide_render = True
+    for m in {m for o in new if o.type == 'MESH' for m in o.data.materials}:
+        if m.name.startswith('glow'):  # the energy arm, charged as in the game
+            b = m.node_tree.nodes['Principled BSDF']
+            b.inputs['Emission Color'].default_value, b.inputs['Emission Strength'].default_value = (0.06, 0.72, 1.0, 1), 7.0
     bpy.context.view_layer.update()
-    for node, e in rot.items():
-        pv = Matrix.Translation(Vector(pivots[node]))
-        m = pv @ Matrix.Rotation(e[2], 4, 'Z') @ Matrix.Rotation(e[1], 4, 'Y') @ Matrix.Rotation(e[0], 4, 'X') @ pv.inverted()
-        for o in parts[node]:
-            o.matrix_world = m @ o.matrix_world
-    bpy.context.view_layer.update()
+    for name, e in (rot or {}).items():
+        b = rig.pose.bones[name]
+        m = b.matrix.copy()
+        at = Matrix.Translation(m.translation)
+        b.matrix = at @ Matrix.Rotation(e[2], 4, 'Z') @ Matrix.Rotation(e[1], 4, 'Y') @ Matrix.Rotation(e[0], 4, 'X') @ at.inverted() @ m
+        bpy.context.view_layer.update()
+    place([rig], loc, rz, s)
+    return [o for o in new if o.type == 'MESH' and not o.hide_render]
 
 
 def place(objs, loc, rz=0.0, s=1.0, tilt=(0, 0)):
@@ -42,24 +53,9 @@ def dup(objs, loc, rz=0.0, s=1.0, tilt=(0, 0)):
     return out
 
 
-def flat(parts, skip=()):
-    return [o for k, v in parts.items() if k not in skip for o in v]
-
-
 def hide(objs):
     for o in objs:
         o.hide_render = True
-
-
-def critter(kind, loc, rz, s, rot=None, detail=0.7):
-    p, pv = critters.ALL[kind](detail)
-    if 'ball' in p:
-        hide(p['ball'])
-    if rot:
-        pose(p, pv, rot)
-    o = flat(p, ('ball',))
-    place(o, loc, rz, s)
-    return o
 
 
 def shoot(name, w, h, samples, fog, mist, grade, flip=False, shafts=0.0, seed=1, embers=0, ember_box=None):
@@ -157,13 +153,6 @@ def forest(rng, spots, near):
     hide([o for t in trees + pongas + ferns for o in t])
 
 
-def hero(rot=None):
-    p = kiwi.build(1.0)
-    if rot:
-        pose(p, kiwi.PIVOTS, rot)
-    return flat(p)
-
-
 def key(scale=1.0, samples=48):
     """Menu art. Built facing right and mirrored at the end, so the kiwi looks toward the menu on the left."""
     rng = np.random.default_rng(11)
@@ -175,19 +164,18 @@ def key(scale=1.0, samples=48):
     slab.location = (0.15, -0.05, -0.62)
     slab2 = T.boulder(5, 1.2, 0.5, M.rock(0.6, 0.7), res=0.025)
     slab2.location = (1.7, 1.5, -0.35)
-    k = hero({'head': (0.0, 0.06, 0.34), 'armR': (0, -0.10, 0.12), 'armL': (0.0, -0.42, 0.12), 'body': (0, 0, 0)})
-    place(k, (0, 0, 0.12), -0.12)
+    character('kiwi', (0, 0, 0.12), -0.12, 1.0, {'head': (0, 0.06, 0.34)})
     # Watchers: a mossy bank and a fallen trunk behind the kiwi's back (right side after mirroring).
     for i, (x, y, z, r) in enumerate(((-2.7, -1.3, 0.15, 1.15), (-3.3, 0.1, 0.55, 1.2), (-2.1, -2.7, -0.30, 1.0), (-4.2, -2.4, 0.3, 1.6))):
         b = T.boulder(30 + i, r, 0.62, M.rock(0.4, 0.95), res=0.03)
         b.location = (x, y, z)
     face = -0.55
-    critter('possum', (-3.25, 0.15, 1.14), face + 0.15, 0.62, {'head': (0, 0.05, -0.15)})
-    critter('rat', (-2.75, -1.25, 0.74), face, 0.50)
-    critter('cat', (-1.80, -1.98, 0.17), face + 0.25, 0.50, {'head': (0, 0.10, -0.25)})
-    critter('rat', (-2.2, -0.35, 0.55), face - 0.2, 0.42)
-    critter('boar', (-7.2, 1.6, 0.1), -0.35, 1.45, None, 0.5)
-    critter('stoat', (-3.55, -0.75, 1.10), face, 0.44)
+    character('possum', (-3.25, 0.15, 1.14), face + 0.15, 0.62, {'head': (0, 0.05, -0.15)})
+    character('rat', (-2.75, -1.25, 0.74), face, 0.50)
+    character('cat', (-1.80, -1.98, 0.17), face + 0.25, 0.50, {'head': (0, 0.10, -0.25)})
+    character('rat', (-2.2, -0.35, 0.55), face - 0.2, 0.42)
+    character('boar', (-6.6, 2.0, 0.75), -0.62, 1.5, {'head': (0, 0.10, 0.10)})
+    character('stoat', (-3.55, -0.75, 1.10), face, 0.44)
     lg = T.log(4, 5.0, 0.36)
     place([lg], (2.8, 1.9, 0.12), 2.2, 1.0, (0, 0.10))
     spots = [(-6.5, 5.0, 't', 1.0), (-9.5, -1.0, 't', 1.15), (-3.2, 6.6, 't', 0.95), (1.6, 7.8, 't', 1.1), (-13, 3.5, 't', 1.3), (-8, 9, 't', 1.2), (5.0, 9.5, 't', 1.2), (-15, -4, 't', 1.3),
@@ -208,7 +196,7 @@ def finish_key(scale, samples):
 
 
 PORTRAIT = {  # camera target height, distance, pose, scale, yaw
-    'kiwi': (1.62, 6.7, None, 1.0, -0.35), 'rat': (0.72, 5.2, {'head': (0, -0.10, -0.25)}, 1.0, -0.25), 'cat': (1.05, 5.4, {'head': (0, 0.08, -0.30)}, 1.0, -0.25), 'possum': (0.86, 5.2, {'head': (0, -0.05, -0.30)}, 1.0, -0.25),
+    'kiwi': (1.62, 6.7, {'head': (0, 0.05, -0.12)}, 1.0, -0.35), 'rat': (0.72, 5.2, {'head': (0, -0.10, -0.25)}, 1.0, -0.25), 'cat': (1.05, 5.4, {'head': (0, 0.08, -0.30)}, 1.0, -0.25), 'possum': (0.86, 5.2, {'head': (0, -0.05, -0.30)}, 1.0, -0.25),
     'dog': (1.12, 5.9, {'head': (0, 0.05, -0.30)}, 1.0, -0.25), 'stoat': (0.80, 4.9, {'head': (0, -0.05, -0.30)}, 1.0, -0.30), 'matriarch': (0.86, 4.7, {'head': (0, 0.05, -0.25)}, 1.05, -0.30), 'hedgehog': (0.62, 4.6, {'head': (0, -0.10, -0.15)}, 1.0, -0.35),
     'bighog': (0.70, 4.5, {'head': (0, -0.05, -0.15)}, 1.05, -0.35), 'boar': (1.02, 6.2, {'head': (0, 0.05, -0.28)}, 1.0, -0.30),
 }
@@ -227,11 +215,7 @@ def portrait(kind, scale=1.0, samples=32):
     ground(rng, amp=0.4, mat=stage)
     slab = T.boulder(21, 2.0, 0.34, stage, res=0.03, sharp=0.9)
     slab.location = (0.1, 0, -0.52)
-    if kind == 'kiwi':
-        o = hero({'head': (0, 0.05, -0.12), 'armR': (0, -0.10, 0.12), 'armL': (0, -0.40, 0.10)})
-        place(o, (0, 0, 0.08), yaw)
-    else:
-        critter(kind, (0, 0, 0.10), yaw, sc, rot, 1.0)
+    character(kind, (0, 0, 0.09), yaw, sc, rot)
     if biome == 'bush':
         forest(rng, [(-6, 3, 't', 1.0), (-8, -1.5, 't', 1.1), (-5, 6, 'p', 1.0), (-9, 4, 't', 1.2), (-4.5, -3.5, 'p', 1.0)], [(-1.8, 1.7, 0, 1.0), (-2.4, 0.3, 0, 1.1), (-2.0, -1.4, 0, 1.0), (-3.2, 2.6, 0, 1.4), (0.2, 2.2, -0.1, 0.8)])
     elif biome == 'winter':
@@ -328,20 +312,16 @@ def icon(name, px=192, samples=40):
     elif name == 'call':
         g = M.N('sound')
         g.to((1.0, 0.55, 0.12, 1), 'Base Color').to((1.0, 0.45, 0.08, 1), 'Emission Color').to(1.6, 'Emission Strength')
-        p = kiwi.build(0.6)
-        hide(flat(p, ('head',)))
-        place(p['head'], (0, 0.86, -1.72), -math.pi / 2, 0.75)
+        character('kiwi', (0, 0.86, -1.72), -math.pi / 2, 0.75, {'jaw': (0, 0.30, 0)})
         for r in (0.50, 0.70, 0.90):
             tube('wave', [C(0.2, -0.28 - r * math.cos(t), -0.05 + r * math.sin(t)) for t in np.linspace(-0.75, 0.75, 9)], 0.045, g.m, 8, up=(1, 0, 0), taper=[0.3, 1, 0.3])
     elif name == 'trophy':
         gold = M.N('gold')
         gold.to((1.0, 0.62, 0.20, 1), 'Base Color').to(1.0, 'Metallic').to(0.24, 'Roughness').to(gold.bump(gold.noise(60, 3), 0.12, 0.01), 'Normal')
         stand = M.wood((0.10, 0.045, 0.02))
-        o = hero({'head': (0, 0.10, 0), 'armR': (0, -0.10, 0.12), 'armL': (0, -0.40, 0.10)})
-        for m in [x for x in bpy.data.objects if x.type == 'MESH' and not x.hide_render]:
-            m.data.materials.clear()
-            m.data.materials.append(gold.m)
-        place(o, (0, 0, -0.66), -0.95, 0.50)
+        for m in character('kiwi', (0, 0, -0.66), -0.95, 0.50, {'head': (0, 0.10, 0)}):
+            for i in range(len(m.data.materials)):
+                m.data.materials[i] = gold.m
         lathe('base', (0, 0, -1.22), (0, 0, 1), [(0, 0.66), (0.10, 0.70), (0.16, 0.60), (0.40, 0.54), (0.46, 0.60), (0.56, 0.58), (0.56, 0)], stand, 48)
         lathe('band', (0, 0, -0.98), (0, 0, 1), [(0, 0.565), (0.0, 0.60), (0.09, 0.59), (0.09, 0.55)], gold.m, 48)
     world((0.30, 0.36, 0.38), 0.8)

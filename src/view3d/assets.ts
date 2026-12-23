@@ -9,10 +9,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 
 export const CHARACTER_MODELS = ['kiwi', 'rat', 'cat', 'possum', 'dog', 'stoat', 'matriarch', 'hedgehog', 'bighog', 'boar'] as const;
 export const SCENERY_MODELS = ['tree1', 'tree2', 'bigtree', 'ponga', 'pine', 'fern', 'rock1', 'rock2', 'rock3', 'snowrock', 'drift', 'seastack', 'log', 'driftlog', 'crate', 'honey', 'plume', 'portal'] as const;
-/** One-piece characters with a skeleton (tools/art/rigged.py), on trial next to the ones above. */
-export const RIGGED_MODELS = ['kiwi2', 'cat2'] as const;
-/** Soft cut-out textures shared by all feathers, fur and leaves. */
-export const CARD_KINDS = ['feather', 'fur', 'frond', 'leaves', 'needles', 'emblem'] as const;
+/** Soft cut-out textures shared by all feathers and leaves. */
+export const CARD_KINDS = ['feather', 'frond', 'leaves', 'needles', 'emblem'] as const;
 export type CardKind = (typeof CARD_KINDS)[number];
 
 const models = new Map<string, THREE.Object3D>();
@@ -52,7 +50,7 @@ async function run(): Promise<void> {
       .then(() => listener?.(++done / total));
   };
   await Promise.all([
-    ...[...CHARACTER_MODELS, ...RIGGED_MODELS, ...SCENERY_MODELS].map((n) =>
+    ...[...CHARACTER_MODELS, ...SCENERY_MODELS].map((n) =>
       soft(n, gltf.loadAsync(artUrl(`${n}.glb`)), (g) => {
         models.set(n, g.scene);
       }),

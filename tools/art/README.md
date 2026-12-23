@@ -10,10 +10,11 @@ Python 3.13 with `pip install bpy pillow scipy scikit-image OpenEXR`. For packin
 
 ```bash
 export ART_OUT=/tmp/art            # results; intermediate textures go to $ART_CACHE (default /tmp/kiwi-art)
-python export.py kiwi rat tree1    # game models (.glb): any names from CHARS and SCEN in export.py
-python rigged.py kiwi:2048 cat:2048  # new one-piece characters with a skeleton: kiwi2.glb, cat2.glb
+python rigged.py kiwi:2048         # the kiwi (name:texture size)
+python beasts.py rat:1536 boar:2048  # the predators: any names from that file; 512 is enough for a draft
+python export.py tree1 portal      # scenery: any names from SCEN in export.py
 python tiles.py bush winter coast   # ground textures
-python scenes.py key 1 40          # menu picture (scale, samples)
+python scenes.py key 1 40          # menu picture (scale, samples); uses the characters' .glb files in $ART_OUT
 python scenes.py portraits 1 24    # gallery and boss portraits (add names to make only those)
 python scenes.py icons 1 24        # weapon and ability icons
 node pack.mjs $ART_OUT /tmp/kiwi-art ../../public/art    # compress for the web
@@ -23,12 +24,11 @@ node pack.mjs $ART_OUT /tmp/kiwi-art ../../public/art    # compress for the web
 
 - `kit.py`: sculpting with distance fields, feather and fur cards, ropes, straps, lights, camera
 - `mats.py`: materials and card textures
-- `rigged.py`: the new characters: one smooth body, a skeleton and one painted texture. `four_legs()` makes any animal on four paws from its measurements
+- `rigged.py`: the characters: one smooth body, a skeleton and one painted texture. It holds the kiwi, the cat and `four_legs()`, which makes any animal on four paws from its measurements
+- `beasts.py`: the measurements, colours and gear of the other predators
 - `coat.py`: feathers and fur painted straight into the texture (colour and relief), plus a few solid tufts for the outline
 - `robot.py`: the kiwi's robotic arm
-- `kiwi.py`, `critters.py`, `nature.py`: the characters and the scenery
-- `export.py`: bakes colour, occlusion, normals and metalness into textures, one node per moving part
+- `kiwi.py`, `nature.py`: the kiwi's clothes and proportions, and the scenery
+- `export.py`: bakes colour, occlusion, normals and metalness into textures
 
-Models face +X with their feet at height 0. Moving parts are nodes the game looks up by name: `body head armL armR legL legR` for the kiwi, `body head legFL legFR legBL legBR tail` for the animals, and `ball` for curled-up hedgehogs.
-
-The one-piece characters have bones instead of nodes. Bones rest unrotated on the model's axes, and `src/view3d/rigged.ts` finds them by name (the same names for every four-legged animal). The `glow` material is lit by the game in the weapon's colour.
+Models face +X with their feet at height 0. Characters have a skeleton: bones rest unrotated on the model's axes, and `src/view3d/rigged.ts` finds them by name (the same names for every four-legged animal). Hedgehogs also have a `ball` bone with a mesh of its own, `curled`, shown when they roll up. The `glow` material is lit by the game in the weapon's colour.

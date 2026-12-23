@@ -26,7 +26,7 @@ export const hex = (css: string): number => Phaser.Display.Color.HexStringToColo
 /** Text must not be drawn before its font has arrived. Gives up after a moment, falling back to system fonts. */
 export async function fontsReady(timeoutMs = 2500): Promise<void> {
   const need = ["40px 'Alfa Slab One'", "24px 'Bebas Neue'", "500 18px 'Barlow Condensed'", "700 18px 'Barlow Condensed'"];
-  await Promise.race([Promise.allSettled(need.map((f) => document.fonts.load(f, 'KIWI wāū 0123'))), new Promise((r) => setTimeout(r, timeoutMs))]);
+  await Promise.race([Promise.allSettled(need.map((f) => document.fonts.load(f, 'KIWI wāūłś 0123'))), new Promise((r) => setTimeout(r, timeoutMs))]);
 }
 
 type Style = Phaser.Types.GameObjects.Text.TextStyle;

@@ -1,7 +1,7 @@
-"""Bakes the sculpts down to light game models (.glb): python export.py <name> ...
+"""Bakes the scenery down to light game models (.glb): python export.py <name> ...
 
 Opaque parts share one baked texture set per model (colour with occlusion, normal, metal/roughness).
-Feathers, fur and leaves stay as cards: vertex colours here, their few shared textures are added by the game.
+Feathers and leaves stay as cards: vertex colours here, their few shared textures are added by the game.
 """
 import os
 import sys
@@ -12,13 +12,11 @@ from PIL import Image
 
 import kit
 from kit import *
-import critters
-import kiwi
 import mats as M
 import nature as T
 
 OUT = os.environ.get('ART_OUT', CACHE)
-CARD = {'feather': 'feather', 'fur': 'fur', 'leaf_frond': 'frond', 'leaf_leaves': 'leaves', 'leaf_needles': 'needles', 'emblem': 'emblem'}
+CARD = {'feather': 'feather', 'leaf_frond': 'frond', 'leaf_leaves': 'leaves', 'leaf_needles': 'needles', 'emblem': 'emblem'}
 
 
 def is_card(o):
@@ -129,7 +127,7 @@ def bake(objs, name, size, samples=12, unwrap=None, paint=None):
     nrm = run('NORMAL', 'nrm')
     rgh = run('ROUGHNESS', 'rgh')
     met = run('ROUGHNESS', 'met', False, lambda nt, b: [swap(nt, b, 'Roughness', src='Metallic')])
-    small = min(size, 1024)
+    small = size if size <= 1024 else size // 2
     ao = run('AO', 'ao', n=samples, objs=objs, size=small)
     if small < size:
         ao = np.repeat(np.repeat(ao, size // small, 0), size // small, 1)
@@ -249,18 +247,6 @@ def export(name, nodes, pivots=None, size=1024, budget=9000):
     print('exported', name, count, f'{os.path.getsize(path) / 1e6:.2f} MB', f'{time.time() - t0:.0f}s')
 
 
-def character(name):
-    kit.CARD_SEG = 2
-    if name == 'kiwi':
-        p = kiwi.build(0.16, 0.05)
-        export(name, p, kiwi.PIVOTS, 1024, 15000)
-    else:
-        big = name in ('boar', 'matriarch', 'bighog')
-        p, pv = critters.ALL[name](0.10 if big else 0.065)
-        p = {k: v for k, v in p.items() if v}
-        export(name, p, pv, 1024 if big else 512, 8000 if big else 4500)
-
-
 def scenery(name):
     r = np.random.default_rng(sum(map(ord, name)))
     one = lambda o, **kw: export(name, {name: o if isinstance(o, list) else [o]}, **kw)
@@ -300,7 +286,6 @@ def scenery(name):
         one(T.portal(r), size=1024, budget=6000)
 
 
-CHARS = ['kiwi', *critters.ALL]
 SCEN = ['tree1', 'tree2', 'bigtree', 'ponga', 'pine', 'fern', 'rock1', 'rock2', 'rock3', 'snowrock', 'drift', 'seastack', 'log', 'driftlog', 'crate', 'honey', 'plume', 'portal']
 
 if __name__ == '__main__':
@@ -309,4 +294,4 @@ if __name__ == '__main__':
         M._cache.clear()
         bpy.context.scene.render.threads_mode = 'FIXED'
         bpy.context.scene.render.threads = int(os.environ.get('ART_THREADS', '2'))
-        (character if n in CHARS else scenery)(n)
+        scenery(n)

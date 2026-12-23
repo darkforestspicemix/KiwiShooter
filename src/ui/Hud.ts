@@ -4,6 +4,7 @@ import type { Weapon } from '../weapons/Weapon';
 import type { WaveManager } from '../systems/waves';
 import type { Enemy } from '../entities/Enemy';
 import { body, C, heading, INK } from './theme';
+import { num, t } from '../i18n';
 
 type Obj = Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text | Phaser.GameObjects.Graphics | Phaser.GameObjects.Image;
 
@@ -46,7 +47,7 @@ export class Hud {
     }
     this.healthText = fixed(heading(scene, 94, 21, '', 19), 102);
     this.weaponText = fixed(heading(scene, 94, 58, '', 21, C.gold), 101);
-    this.scoreLabel = fixed(heading(scene, 0, 16, 'SCORE', 17, C.dim, { letterSpacing: 2 }).setOrigin(1, 0));
+    this.scoreLabel = fixed(heading(scene, 0, 16, t('SCORE'), 17, C.dim, { letterSpacing: 2 }).setOrigin(1, 0));
     this.scoreText = fixed(heading(scene, 0, 31, '', 38, C.bone).setOrigin(1, 0));
     this.waveText = fixed(heading(scene, 0, 12, '', 34, C.bone, { letterSpacing: 2 }).setOrigin(0.5, 0));
     this.waveSub = fixed(body(scene, 0, 46, '', 18, C.dim).setOrigin(0.5, 0));
@@ -55,7 +56,7 @@ export class Hud {
     this.subBanner = fixed(body(scene, 0, 0, '', 24, C.gold, { fontStyle: '700' }).setOrigin(0.5).setAlpha(0));
     this.face = fixed(scene.add.image(0, 0, '__DEFAULT').setAlpha(0), 101);
     this.frame = fixed(scene.add.rectangle(0, 0, 10, 10).setStrokeStyle(2, 0xc79a5b).setAlpha(0), 102);
-    this.hint = fixed(body(scene, 16, 0, 'WASD move  ·  mouse aim, hold to fire  ·  1 2 3 or wheel switch  ·  Space dodge  ·  E Kiwi Call  ·  V 2D/3D  ·  F fps', 17, C.bone).setOrigin(0.5, 1));
+    this.hint = fixed(body(scene, 16, 0, t('WASD move  ·  mouse aim, hold to fire  ·  1 2 3 or wheel switch  ·  Space dodge  ·  E Kiwi Call  ·  V 2D/3D  ·  F fps'), 17, C.bone).setOrigin(0.5, 1));
     this.bossBar = fixed(scene.add.graphics());
     this.fpsText = fixed(body(scene, 0, 74, '', 16, C.dim).setOrigin(1, 0));
     this.bossName = fixed(heading(scene, 0, 76, '', 24, C.bone, { letterSpacing: 2 }).setOrigin(0.5, 0));
@@ -78,23 +79,23 @@ export class Hud {
     bar(g, 94, 40, 250, 14, pct, this.trail, pct > 0.3 ? [0xb8d86a, 0x5f8f2c] : [0xff8a5c, 0xb02a18], 10);
     if (pct <= 0.3 && pct > 0) g.lineStyle(2, 0xff5a34, 0.4 + 0.4 * Math.sin(now / 130)).strokeRect(92, 38, 254, 18);
     this.healthText.setText(`${Math.max(0, Math.ceil(kiwi.health.current))} / ${kiwi.health.max}`);
-    this.weaponText.setText(weapon.stats.name.toUpperCase());
+    this.weaponText.setText(t(weapon.stats.name).toUpperCase());
 
     // Soft dark behind the score and the wave, so they read over snow too.
     g.fillGradientStyle(INK, INK, INK, INK, 0, 0.8, 0, 0.8).fillRect(width - 260, 12, 260, 62);
     g.fillGradientStyle(INK, INK, INK, INK, 0, 0.75, 0, 0.75).fillRect(width / 2 - 190, 8, 190, 62);
     g.fillGradientStyle(INK, INK, INK, INK, 0.75, 0, 0.75, 0).fillRect(width / 2, 8, 190, 62);
     this.scoreLabel.setX(width - 20);
-    this.scoreText.setText(score.toLocaleString('en')).setX(width - 20);
+    this.scoreText.setText(num(score)).setX(width - 20);
 
     let line = '';
     let sub = '';
     if (waves.state === 'active') {
-      line = `WAVE ${waves.wave}`;
-      sub = `${waves.remaining} left`;
+      line = t('WAVE {wave}', { wave: waves.wave });
+      sub = t('{n} left', { n: waves.remaining });
     } else if (waves.state === 'intermission') {
-      line = 'NEXT WAVE';
-      sub = `in ${Math.ceil(waves.timeToNextWave(now) / 1000)}`;
+      line = t('NEXT WAVE');
+      sub = t('in {n}', { n: Math.ceil(waves.timeToNextWave(now) / 1000) });
     }
     this.waveText.setText(line).setX(width / 2);
     this.waveSub.setText(sub).setX(width / 2);
@@ -142,7 +143,7 @@ export class Hud {
       .setVisible(true)
       .setX(width / 2)
       .setColor(boss.enraged ? '#ffb27a' : C.bone)
-      .setText(`${boss.stats.name.toUpperCase()}${boss.enraged ? '  ·  ENRAGED' : ''}`);
+      .setText(boss.enraged ? t('{name}  ·  ENRAGED', { name: t(boss.stats.name).toUpperCase() }) : t(boss.stats.name).toUpperCase());
   }
 
   /** Big centred message that fades out, with a character's portrait if it's about one. */

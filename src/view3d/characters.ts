@@ -4,9 +4,7 @@ import { PX_PER_UNIT } from './coords';
 import { geo, outlined, toon } from './materials';
 import { walkAmount, walkPhase } from './anim';
 import { mergeStatic } from './merge';
-import { sculptedCharacter } from './sculpted';
 import { riggedCharacter } from './rigged';
-import { modelSet, type ModelSet } from '../view/modelSet';
 
 /**
  * 3D characters. `buildCharacter` returns a rig: the model plus how it animates. The sculpted models
@@ -28,7 +26,7 @@ export interface CharacterRig {
     /** The way it moves relative to the way it faces (radians, left positive), and the way it faces. */
     dir?: number;
     yaw?: number;
-    act?: 'crouch' | 'lunge' | null;
+    act?: 'crouch' | 'lunge' | 'rear' | null;
   }): void;
   /** Every material of this one character, for flashes and tints. Without it, only `body` shows them. */
   materials?: THREE.MeshStandardMaterial[];
@@ -456,6 +454,6 @@ export const CHARACTERS: Record<CharacterId, CharacterFactory> = {
   boar,
 };
 
-export function buildCharacter(id: CharacterId, set: ModelSet = modelSet()): CharacterRig {
-  return (set === 'new' ? riggedCharacter(id) : null) ?? sculptedCharacter(id) ?? CHARACTERS[id]();
+export function buildCharacter(id: CharacterId): CharacterRig {
+  return riggedCharacter(id) ?? CHARACTERS[id]();
 }

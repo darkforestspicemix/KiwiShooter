@@ -42,12 +42,12 @@ import { actorView, enemyView, obstacleType, pickupViews, projectileViews } from
 import { idOf } from '../view/ids';
 import type { MapDescription, ViewEvent, WorldSnapshot } from '../view/types';
 import type { View3D } from '../view3d/View3D';
-import { modelSet, setModelSet } from '../view/modelSet';
 import { loadView3D, view3dIfLoaded } from '../view3d/loader';
 import { FpsMonitor, loadQuality, saveQuality } from '../view/quality';
 import { markMet } from '../systems/bestiary';
 import { loadViewMode, otherMode, saveViewMode, type ViewMode } from '../view/viewMode';
 import { sfx, type SfxName } from '../audio/sfx';
+import { t } from '../i18n';
 
 /** Show edge arrows to enemies once this few are left in a wave. */
 const STRAGGLER_ARROWS = 3;
@@ -230,7 +230,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         if (!boss) return 0;
         this.boss = boss;
         boss.onEnrage = () => {
-          this.hud.announce(`The ${boss.stats.name} is enraged!`, 'Faster attacks. Keep moving!', 1600);
+          this.hud.announce(t('The {name} is enraged!', { name: t(boss.stats.name) }), t('Faster attacks. Keep moving!'), 1600);
           const roar = ROAR[boss.kind];
           if (roar) sfx.play(roar, boss, 1.3);
         };
@@ -264,14 +264,14 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.slotBar = new SlotBar(this, [
       ...this.weapons.map((_, i) => ({
         key: `${i + 1}`,
-        label: () => this.weapons[i].stats.short,
+        label: () => t(this.weapons[i].stats.short),
         icon: () => weaponIcon(this.weapons[i].stats.short),
         progress: (now: number) => this.weapons[i].cooldown.progress(now),
         isActive: () => this.slot === i,
       })),
       {
         key: '4',
-        label: () => this.power.item?.stats.short ?? '',
+        label: () => t(this.power.item?.stats.short ?? ''),
         icon: () => weaponIcon(this.power.item?.stats.short),
         visible: () => !!this.power.item,
         progress: (now: number) => this.power.remaining(now) / PICKUPS.crateDurationMs,
@@ -280,12 +280,12 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       },
       {
         key: 'SPACE',
-        label: () => (this.kiwi.dash.charges.max > 1 ? `Dodge ×${this.kiwi.dash.charges.available(this.now)}` : 'Dodge'),
+        label: () => (this.kiwi.dash.charges.max > 1 ? t('Dodge ×{n}', { n: this.kiwi.dash.charges.available(this.now) }) : t('Dodge')),
         icon: () => 'icon-dodge',
         progress: (now: number) => this.kiwi.dash.charges.progress(now),
         gapBefore: 24,
       },
-      { key: 'E', label: 'Kiwi Call', icon: () => 'icon-call', progress: () => this.callMeter.fraction, readyColor: 0xffc04a },
+      { key: 'E', label: () => t('Kiwi Call'), icon: () => 'icon-call', progress: () => this.callMeter.fraction, readyColor: 0xffc04a },
     ]);
     this.arrows = new OffscreenArrows(this, STRAGGLER_ARROWS);
     this.pickupArrows = new OffscreenArrows(this, PICKUPS.maxOnMap, 'arrow-pickup');
@@ -302,12 +302,12 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     const resume = () => sfx.hush(false);
     this.events.on(Phaser.Scenes.Events.PAUSE, pause).on(Phaser.Scenes.Events.RESUME, resume);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off(Phaser.Scenes.Events.PAUSE, pause).off(Phaser.Scenes.Events.RESUME, resume));
-    if (this.run.chapter === 0) this.hud.announce('Defend the bush!', 'Rats incoming');
+    if (this.run.chapter === 0) this.hud.announce(t('Defend the bush!'), t('Rats incoming'));
     else {
-      this.hud.announce(this.chapter.name, this.chapter.subtitle, 2600);
+      this.hud.announce(t(this.chapter.name), t(this.chapter.subtitle), 2600);
       const prev = CHAPTERS[this.run.chapter - 1];
       if (prev.mainWeapon !== this.chapter.mainWeapon) {
-        this.time.delayedCall(3200, () => this.hud.announce(`New main weapon: ${this.chapter.mainWeapon.name}`, this.chapter.mainWeaponHint, 2400));
+        this.time.delayedCall(3200, () => this.hud.announce(t('New main weapon: {name}', { name: t(this.chapter.mainWeapon.name) }), t(this.chapter.mainWeaponHint), 2400));
       }
     }
     if (theme.snowfall) this.startSnowfall();
@@ -377,13 +377,13 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         saveQuality('low');
         this.v3.setQuality('low');
         this.fpsMonitor.reset();
-        this.hud.announce('3D set to Low quality', 'For smoother play. Change it in the menu.', 2200);
+        this.hud.announce(t('3D set to Low quality'), t('For smoother play. Change it in the menu.'), 2200);
       }
     }
     if (!this.v3) this.fpsMonitor.push(this.game.loop.rawDelta); // keep the readout honest in 2D too
     if (this.showFps) this.hud.setFps(`${Math.round(this.fpsMonitor.fps)} fps · ${this.v3 ? `3D ${loadQuality()}` : '2D'}`);
     if (this.callMeter.isFull && !this.callWasFull) {
-      this.floatText(this.kiwi.x, this.kiwi.y - 40, 'Kiwi Call ready!', '#ffd23f');
+      this.floatText(this.kiwi.x, this.kiwi.y - 40, t('Kiwi Call ready!'), '#ffd23f');
       sfx.play('callReady');
     }
     this.callWasFull = this.callMeter.isFull;
@@ -507,12 +507,12 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.tweens.add({ targets: portal, scale: 1, duration: 600, ease: 'Back.Out' });
     this.tweens.add({ targets: portal, angle: 360, repeat: -1, duration: 2400 });
     this.add
-      .text(spot.x, spot.y - 70, `To ${next.name}`, { fontFamily: 'sans-serif', fontSize: '18px', color: '#e8fbff', stroke: '#0b1a08', strokeThickness: 4 })
+      .text(spot.x, spot.y - 70, t('To {map}', { map: t(next.name) }), { fontFamily: 'sans-serif', fontSize: '18px', color: '#e8fbff', stroke: '#0b1a08', strokeThickness: 4 })
       .setOrigin(0.5)
       .setDepth(40);
     this.portal = portal;
     sfx.play('portalOpen');
-    this.hud.announce('Portal open!', `Walk into it to travel to ${next.name}`, 2600);
+    this.hud.announce(t('Portal open!'), t('Walk into it to travel to {map}', { map: t(next.name) }), 2600);
   }
 
   private updatePortal(now: number): void {
@@ -595,7 +595,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.slot = slot;
     if (expired) {
       sfx.play('powerDown');
-      this.floatText(this.kiwi.x, this.kiwi.y - 40, `${expired.stats.name} ran out`, '#ffb43a');
+      this.floatText(this.kiwi.x, this.kiwi.y - 40, t('{name} ran out', { name: t(expired.stats.name) }), '#ffb43a');
     }
   }
 
@@ -621,7 +621,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     switch (p.kind) {
       case 'honey':
         this.kiwi.health.heal(PICKUPS.honeyHeal);
-        this.floatText(x, y - 30, `+${PICKUPS.honeyHeal} health`, '#9dff7a');
+        this.floatText(x, y - 30, t('+{n} health', { n: PICKUPS.honeyHeal }), '#9dff7a');
         sfx.play('pickup');
         break;
       case 'feather':
@@ -633,7 +633,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         const all = Object.values(POWER_WEAPONS) as WeaponStats[];
         const stats = all[Math.floor(this.rng() * all.length)];
         this.slot = this.power.grant(this.makeWeapon(stats), now, PICKUPS.crateDurationMs, this.slot);
-        this.floatText(x, y - 30, `${stats.name}! ${PICKUPS.crateDurationMs / 1000} s`, '#ffb43a', 22);
+        this.floatText(x, y - 30, t('{name}! {n} s', { name: t(stats.name), n: PICKUPS.crateDurationMs / 1000 }), '#ffb43a', 22);
         sfx.play('powerUp');
         break;
       }
@@ -669,7 +669,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     kb.on('keydown', unlock);
     kb.on('keydown-ESC', () => this.pauseGame());
     kb.on('keydown-P', () => this.pauseGame());
-    kb.on('keydown-M', () => this.floatText(this.kiwi.x, this.kiwi.y - 40, sfx.toggleMute() ? 'Sound off' : 'Sound on', '#ffffff'));
+    kb.on('keydown-M', () => this.floatText(this.kiwi.x, this.kiwi.y - 40, t(sfx.toggleMute() ? 'Sound off' : 'Sound on'), '#ffffff'));
     kb.on('keydown-F', () => {
       this.showFps = !this.showFps;
       this.hud.setFps(this.showFps ? '…' : '');
@@ -678,13 +678,6 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       if (this.over) return;
       const mode = this.setViewMode(otherMode(this.viewMode), true);
       this.floatText(this.kiwi.x, this.kiwi.y - 40, mode === '3d' ? '3D view' : '2D view', '#ffffff');
-    });
-    // On trial: the new kiwi and cat, switched while playing (3D only).
-    kb.on('keydown-N', () => {
-      if (this.over || this.viewMode !== '3d') return;
-      const set = modelSet() === 'new' ? 'old' : 'new';
-      setModelSet(set);
-      this.floatText(this.kiwi.x, this.kiwi.y - 40, set === 'new' ? 'New models' : 'Old models', '#ffffff');
     });
     // Pause when the window loses focus, so tabbing away never costs a run.
     const onBlur = () => this.pauseGame();
@@ -765,7 +758,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     }
     this.cameras.main.shake(180, 0.01);
     this.viewBus.emit({ type: 'shockwave', x, y, radius });
-    this.floatText(x, y - 40, 'KIWI CALL!', '#ffd23f', 26);
+    this.floatText(x, y - 40, t('KIWI CALL!'), '#ffd23f', 26);
     sfx.play('kiwiCall');
   }
 
@@ -802,7 +795,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       this.fx.death(x, y, kind);
       if (enemy === this.boss) {
         sfx.play('bossDie');
-        this.hud.announce(`${enemy.stats.name} defeated!`, `+${enemy.stats.score}`, 2000);
+        this.hud.announce(t('{name} defeated!', { name: t(enemy.stats.name) }), `+${enemy.stats.score}`, 2000);
       } else {
         const cry = DEATH_CRY[kind];
         if (cry) sfx.play(cry, { x, y });
@@ -819,9 +812,9 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       const fresh = newKindsInWave(ev.wave, this.chapter.mix).filter((m) => m.hint);
       sfx.play(spec.boss ? 'bossIntro' : 'waveStart');
       if (spec.boss)
-        this.hud.announce(`Wave ${ev.wave}: BOSS`, this.chapter.bossHint, 3200, this.chapter.boss);
-      else if (fresh.length) this.hud.announce(`Wave ${ev.wave}: new predator!`, fresh.map((m) => m.hint).join('  '), 2600, fresh[0].kind);
-      else this.hud.announce(`Wave ${ev.wave}`, `${spec.count} predators`);
+        this.hud.announce(t('Wave {wave}: BOSS', { wave: ev.wave }), t(this.chapter.bossHint), 3200, this.chapter.boss);
+      else if (fresh.length) this.hud.announce(t('Wave {wave}: new predator!', { wave: ev.wave }), fresh.map((m) => t(m.hint ?? '')).join('  '), 2600, fresh[0].kind);
+      else this.hud.announce(t('Wave {wave}', { wave: ev.wave }), t('{n} predators', { n: spec.count }));
     } else {
       const bonus = WAVES.clearBonusPerWave * ev.wave;
       this.score += bonus;
@@ -831,7 +824,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         this.waves.halt(); // no next wave: upgrade cards and the portal come first
         this.time.delayedCall(CHAPTER_FLOW.afterBossMs, () => this.chapterComplete());
       }
-      this.hud.announce('Wave cleared!', `+${bonus} bonus · +${this.difficulty.healOnClear} health`, 1800);
+      this.hud.announce(t('Wave cleared!'), t('+{bonus} bonus · +{health} health', { bonus, health: this.difficulty.healOnClear }), 1800);
     }
   }
 
@@ -883,7 +876,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   /** EnemyHost: a boss calls in minions. */
   bossSummon(x: number, y: number, count: number, kind: EnemyKind = 'rat'): number {
     if (this.over || !this.waves.spec) return 0;
-    this.floatText(x, y - 50, 'SQUEAL!', '#ffd9c9', 22);
+    this.floatText(x, y - 50, t('SQUEAL!'), '#ffd9c9', 22);
     const roar = this.boss ? ROAR[this.boss.kind] : undefined;
     if (roar) sfx.play(roar, { x, y });
     return this.spawner.spawnAround(kind, { x, y }, minionCount(count, this.difficulty), this.waves.spec);
@@ -990,7 +983,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     if (state === 'warning' && !this.tideWarned) {
       this.tideWarned = true;
       sfx.play('tide');
-      this.hud.announce('The tide is coming in!', 'Get up the beach: the water slows everyone', 2400);
+      this.hud.announce(t('The tide is coming in!'), t('Get up the beach: the water slows everyone'), 2400);
     }
     if (state !== 'warning') this.tideWarned = false;
     const level = this.tide.level(now);

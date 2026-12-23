@@ -4,12 +4,8 @@ import { GALLERY, type GalleryEntry } from '../config/gallery';
 import { sfx } from '../audio/sfx';
 import { firstAppearance, loadMet } from '../systems/bestiary';
 import { backdrop, body, button, C, FONT, heading, panel, rule } from '../ui/theme';
-import { modelSet, RENEWED, setModelSet, type ModelSet } from '../view/modelSet';
 import type { ModelViewer, Rect } from '../view3d/ModelViewer';
-
-/** Characters with a new model on trial: which one to show (and to play with), or both at once. */
-const VERSIONS = ['old', 'new', 'both'] as const;
-const VERSION_LABEL = { old: 'MODEL: OLD', new: 'MODEL: NEW', both: 'MODEL: BOTH' } as const;
+import { t } from '../i18n';
 
 const ROLE_COLOR: Record<GalleryEntry['role'], string> = { Hero: C.moss, Predator: C.bone, Boss: C.ember };
 
@@ -29,8 +25,6 @@ export class GalleryScene extends Phaser.Scene {
   private gaugeTexts: { label: Phaser.GameObjects.Text; value: Phaser.GameObjects.Text }[] = [];
   private col = { x: 0, w: 0, y: 0 };
   private walkToggle!: { setLabel(t: string): void };
-  private version: ModelSet | 'both' = 'old';
-  private versionToggle!: Phaser.GameObjects.Text;
 
   constructor() {
     super('Gallery');
@@ -40,15 +34,14 @@ export class GalleryScene extends Phaser.Scene {
     const { width, height } = this.scale;
     this.met = loadMet();
     this.index = 0;
-    this.version = modelSet();
     this.rows = [];
     this.gaugeTexts = [];
     this.input.setDefaultCursor('default');
     backdrop(this, 0.84);
 
     const m = Math.round(Math.min(48, width * 0.03));
-    heading(this, m, 24, 'CHARACTERS', 50, C.bone, { letterSpacing: 2 });
-    heading(this, m + 2, 80, `MET ${GALLERY.filter((g) => this.met.has(g.id)).length} OF ${GALLERY.length}`, 20, C.gold, { letterSpacing: 2 });
+    heading(this, m, 24, t('CHARACTERS'), 50, C.bone, { letterSpacing: 2 });
+    heading(this, m + 2, 80, t('MET {met} OF {all}', { met: GALLERY.filter((g) => this.met.has(g.id)).length, all: GALLERY.length }), 20, C.gold, { letterSpacing: 2 });
     rule(this, m, 108, 220);
 
     // List on the left.
@@ -59,7 +52,7 @@ export class GalleryScene extends Phaser.Scene {
       const y = top + i * rowH;
       const known = this.met.has(g.id);
       const mark = this.add.rectangle(m, y, listW, rowH - 5, 0xe0b36a, 0.16).setOrigin(0, 0).setStrokeStyle(1, 0xe0b36a, 0.8);
-      const name = heading(this, m + 14, y + rowH / 2 - 2, known ? g.name.toUpperCase() : '? ? ?', Math.round(rowH * 0.55), known ? ROLE_COLOR[g.role] : '#5f6d66').setOrigin(0, 0.5);
+      const name = heading(this, m + 14, y + rowH / 2 - 2, known ? t(g.name).toUpperCase() : '? ? ?', Math.round(rowH * 0.55), known ? ROLE_COLOR[g.role] : '#5f6d66').setOrigin(0, 0.5);
       this.add.zone(m, y, listW, rowH - 5).setOrigin(0, 0).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.select(i));
       this.rows.push({ name, mark });
     });
@@ -70,11 +63,7 @@ export class GalleryScene extends Phaser.Scene {
     const rect: Rect = { x: x0, y: 40, width: width - x0 - textW - m - 32, height: height - 40 - 86 };
     const g = this.add.graphics();
     panel(g, rect.x - 1, rect.y - 1, rect.width + 2, rect.height + 2, { alpha: 0.5 });
-    body(this, rect.x, rect.y + rect.height + 12, 'Drag to turn  ·  wheel to zoom', 17, C.dim);
-    this.versionToggle = heading(this, rect.x + rect.width, rect.y + rect.height + 10, '', 22, C.gold, { letterSpacing: 1 })
-      .setOrigin(1, 0)
-      .setInteractive({ useHandCursor: true })
-      .on('pointerdown', () => this.nextVersion());
+    body(this, rect.x + rect.width / 2, rect.y + rect.height + 12, t('Drag to turn  ·  wheel to zoom'), 17, C.dim).setOrigin(0.5, 0);
 
     const x = rect.x + rect.width + 32;
     this.col = { x, w: textW, y: 0 };
@@ -91,12 +80,12 @@ export class GalleryScene extends Phaser.Scene {
     this.sprite = this.add.image(rect.x + 56, rect.y + 58, 'kiwi');
 
     const by = height - 62;
-    button(this, m, by, listW, 42, 'BACK', 'ESC', () => this.scene.start('Menu'));
-    this.walkToggle = button(this, x, by, textW, 42, 'STAND STILL', 'W', () => this.toggleWalk());
+    button(this, m, by, listW, 42, t('BACK'), 'ESC', () => this.scene.start('Menu'));
+    this.walkToggle = button(this, x, by, textW, 42, t('STAND STILL'), 'W', () => this.toggleWalk());
 
     // The 3D stage: its own canvas over the panel, downloaded on first use. Without WebGL, the rendered portrait stays.
     let closed = false;
-    const loading = heading(this, rect.x + rect.width / 2, rect.y + rect.height / 2, 'LOADING…', 24, C.dim).setOrigin(0.5);
+    const loading = heading(this, rect.x + rect.width / 2, rect.y + rect.height / 2, t('LOADING…'), 24, C.dim).setOrigin(0.5);
     const stage: Rect = { ...rect, y: rect.y };
     void import('../view3d/ModelViewer')
       .then(async (mod) => {
@@ -119,7 +108,6 @@ export class GalleryScene extends Phaser.Scene {
     const kb = this.input.keyboard!;
     kb.on('keydown-UP', () => this.select((this.index + GALLERY.length - 1) % GALLERY.length));
     kb.on('keydown-DOWN', () => this.select((this.index + 1) % GALLERY.length));
-    kb.on('keydown-N', () => this.nextVersion());
     kb.on('keydown-W', () => this.toggleWalk());
     kb.on('keydown-ESC', () => this.scene.start('Menu'));
     this.select(0, true);
@@ -128,15 +116,7 @@ export class GalleryScene extends Phaser.Scene {
   private toggleWalk(): void {
     if (!this.viewer) return;
     this.viewer.walking = !this.viewer.walking;
-    this.walkToggle.setLabel(this.viewer.walking ? 'STAND STILL' : 'WALK');
-  }
-
-  /** Old model, new model, both. Old and new also set what the game uses. */
-  private nextVersion(): void {
-    if (!this.versionToggle.visible) return;
-    this.version = VERSIONS[(VERSIONS.indexOf(this.version) + 1) % VERSIONS.length];
-    if (this.version !== 'both') setModelSet(this.version);
-    this.select(this.index);
+    this.walkToggle.setLabel(t(this.viewer.walking ? 'STAND STILL' : 'WALK'));
   }
 
   private select(i: number, quiet = false): void {
@@ -151,9 +131,7 @@ export class GalleryScene extends Phaser.Scene {
     this.sprite.setScale(Math.min(60 / this.sprite.width, 60 / this.sprite.height, 1.6));
     if (known) this.sprite.clearTint();
     else this.sprite.setTintFill(0x050805);
-    const choice = known && RENEWED.includes(g.id);
-    this.versionToggle.setVisible(choice).setText(`${VERSION_LABEL[this.version]}   N`);
-    this.viewer?.show(g.id, !known, choice ? this.version : modelSet());
+    this.viewer?.show(g.id, !known);
     if (!quiet) sfx.play('click');
 
     const { x, w } = this.col;
@@ -164,26 +142,26 @@ export class GalleryScene extends Phaser.Scene {
       this.gauges.fillStyle(0x000000, 0.6).fillRect(x, y + 22, w, 6);
       this.gauges.fillStyle(0xe0b36a, 1).fillRect(x, y + 22, w * Phaser.Math.Clamp(f, 0.02, 1), 6);
     };
-    this.gaugeTexts.forEach((t) => (t.label.setText(''), t.value.setText('')));
+    this.gaugeTexts.forEach((g) => (g.label.setText(''), g.value.setText('')));
     this.portrait.setVisible(false);
     this.portraitEdge.setVisible(false);
     if (!known) {
-      this.role.setText('NOT MET YET').setColor(C.dim);
+      this.role.setText(t('NOT MET YET')).setColor(C.dim);
       this.title.setText('? ? ?');
-      this.about.setY(this.title.y + this.title.height + 14).setText('Keep playing to meet this one. It will show up here once it has crossed your path.');
+      this.about.setY(this.title.y + this.title.height + 14).setText(t('Keep playing to meet this one. It will show up here once it has crossed your path.'));
       return;
     }
     const enemy = g.id === 'kiwi' ? null : ENEMIES[g.id as EnemyKind];
     const first = enemy ? firstAppearance(g.id as EnemyKind) : null;
-    this.role.setText((first ? `${g.role}  ·  FROM WAVE ${first.wave}, ${first.chapter}` : g.role).toUpperCase()).setColor(ROLE_COLOR[g.role]);
-    this.title.setText(g.name.toUpperCase());
+    this.role.setText((first ? t('{role}  ·  FROM WAVE {wave}, {map}', { role: t(g.role), wave: first.wave, map: t(first.chapter) }) : t(g.role)).toUpperCase()).setColor(ROLE_COLOR[g.role]);
+    this.title.setText(t(g.name).toUpperCase());
     let y = this.title.y + this.title.height + 8;
     // Boss health is on another scale altogether, so the gauge is logarithmic; the number is exact.
     const hp = enemy?.maxHealth ?? KIWI.maxHealth;
-    gauge(0, 'HEALTH', `${hp}`, Math.log(hp / 8) / Math.log(300), y);
-    gauge(1, 'SPEED', `${enemy?.speed ?? KIWI.speed}`, (enemy?.speed ?? KIWI.speed) / 260, (y += 40));
-    if (enemy) gauge(2, 'TOUCH DAMAGE', `${enemy.contactDamage}`, enemy.contactDamage / 30, (y += 40));
-    this.about.setY(y + 46).setText([g.description, '', g.attacks, '', `Tip: ${g.tip}`].join('\n'));
+    gauge(0, t('HEALTH'), `${hp}`, Math.log(hp / 8) / Math.log(300), y);
+    gauge(1, t('SPEED'), `${enemy?.speed ?? KIWI.speed}`, (enemy?.speed ?? KIWI.speed) / 260, (y += 40));
+    if (enemy) gauge(2, t('TOUCH DAMAGE'), `${enemy.contactDamage}`, enemy.contactDamage / 30, (y += 40));
+    this.about.setY(y + 46).setText([t(g.description), '', t(g.attacks), '', t('Tip: {tip}', { tip: t(g.tip) })].join('\n'));
     // Small windows: shrink the text rather than run under the button.
     this.about.setFontSize(20);
     for (let s = 19; s >= 14 && this.about.y + this.about.height > this.scale.height - 72; s--) this.about.setFontSize(s);

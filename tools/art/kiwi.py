@@ -89,14 +89,14 @@ def build(detail=1.0, res=0.035, seed=7, plumage=True):
         return o
 
     def fist(c, fwd, y, node, r=0.17, mat=None):
-        """A clenched hand: palm block, four curled fingers, thumb and short dark claws."""
+        """A clenched hand: palm block, three chunky curled fingers and a thumb."""
         R = frame(fwd)
         c = np.array(c)
         P = lambda v: c + R @ (np.array(v) * r)
         s = Sculpt()
-        s.ell(c, (r * 0.95, r * 0.95, r * 0.85), k=0.05)
-        for i, f in enumerate(np.linspace(-0.72, 0.72, 4)):
-            s.path([P((0.3, f, 0.75)), P((1.02, f * 1.02, 0.55)), P((1.08, f * 1.02, -0.18)), P((0.62, f * 0.98, -0.52))], [r * 0.27, r * 0.29, r * 0.27, r * 0.24], 0.018)
+        s.ell(c, (r * 0.92, r * 0.92, r * 0.80), k=0.05)
+        for f in (-0.64, 0.0, 0.64):
+            s.path([P((0.3, f, 0.75)), P((1.02, f * 1.02, 0.55)), P((1.08, f * 1.02, -0.18)), P((0.62, f * 0.98, -0.52))], [r * 0.29, r * 0.33, r * 0.31, r * 0.27], 0.008)
         s.path([P((-0.1, -y * 0.9, -0.2)), P((0.75, -y * 1.05, -0.35)), P((1.25, -y * 0.45, -0.38))], [r * 0.3, r * 0.29, r * 0.23], 0.025)
         o = s.mesh('fist', 0.016, mat or M.vcol(0.6, 0.6, 22.0, 'hand'))
         if not mat:

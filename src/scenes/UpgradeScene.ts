@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
 import { countOf, type UpgradeDef, type UpgradeId } from '../systems/upgrades';
 import { body, C, FONT, heading, hex, rule } from '../ui/theme';
+import { t } from '../i18n';
 
 export interface UpgradeSceneData {
   cards: UpgradeDef[];
@@ -34,8 +35,8 @@ export class UpgradeScene extends Phaser.Scene {
     if (!this.textures.exists('parchment')) paintParchment(this);
 
     const top = height / 2 - H / 2 + 30;
-    heading(this, cx, top - 122, 'BOSS DEFEATED', 26, C.gold, { letterSpacing: 6 }).setOrigin(0.5);
-    heading(this, cx, top - 78, 'CHOOSE AN UPGRADE', 60, C.bone, { letterSpacing: 3 }).setOrigin(0.5);
+    heading(this, cx, top - 122, t('BOSS DEFEATED'), 26, C.gold, { letterSpacing: 6 }).setOrigin(0.5);
+    heading(this, cx, top - 78, t('CHOOSE AN UPGRADE'), 60, C.bone, { letterSpacing: 3 }).setOrigin(0.5);
     rule(this, cx, top - 40, 640, 'centre');
 
     let picked = false;
@@ -54,9 +55,9 @@ export class UpgradeScene extends Phaser.Scene {
       const y = top + H / 2;
       const { ink, icon } = GROUP[card.group];
       const dark = '#2a1c10';
-      const flat = (t: Phaser.GameObjects.Text) => t.setShadow(0, 1, 'rgba(255,248,225,0.6)', 0, false, true).setOrigin(0.5);
+      const flat = (o: Phaser.GameObjects.Text) => o.setShadow(0, 1, 'rgba(255,248,225,0.6)', 0, false, true).setOrigin(0.5);
       const parts: Phaser.GameObjects.GameObject[] = [this.add.image(0, 0, 'parchment')];
-      parts.push(flat(heading(this, 0, -H / 2 + 32, card.group.toUpperCase(), 20, ink, { letterSpacing: 3 })));
+      parts.push(flat(heading(this, 0, -H / 2 + 32, t(card.group).toUpperCase(), 20, ink, { letterSpacing: 3 })));
       // The picture sits on a dark roundel, like a stamp.
       const stamp = this.add.graphics();
       stamp.fillStyle(0x14211e, 1).fillCircle(0, -66, 58);
@@ -64,8 +65,8 @@ export class UpgradeScene extends Phaser.Scene {
       parts.push(stamp);
       const tex = icon ?? data.mainIcon;
       if (this.textures.exists(tex)) parts.push(this.add.image(0, -66, tex).setDisplaySize(104, 104));
-      parts.push(flat(this.add.text(0, 32, card.name, { fontFamily: FONT.head, fontSize: '32px', color: dark, align: 'center', lineSpacing: -4, wordWrap: { width: W - 48 } })));
-      parts.push(flat(this.add.text(0, 94, card.text, { fontFamily: FONT.body, fontStyle: '700', fontSize: '20px', color: '#4a3826', align: 'center', wordWrap: { width: W - 56 } })));
+      parts.push(flat(this.add.text(0, 32, t(card.name), { fontFamily: FONT.head, fontSize: '32px', color: dark, align: 'center', lineSpacing: -4, wordWrap: { width: W - 48 } })));
+      parts.push(flat(this.add.text(0, 94, t(card.text), { fontFamily: FONT.body, fontStyle: '700', fontSize: '20px', color: '#4a3826', align: 'center', wordWrap: { width: W - 56 } })));
       const level = countOf(data.owned, card.id) + 1;
       if (card.maxStacks > 1) {
         const pips = this.add.graphics();
@@ -90,7 +91,7 @@ export class UpgradeScene extends Phaser.Scene {
       card3.on('pointerdown', () => pick(card.id));
       this.input.keyboard?.once(`keydown-${['ONE', 'TWO', 'THREE'][i]}`, () => pick(card.id));
     });
-    body(this, cx, top + H + 62, 'Click a card, or press its number', 18, C.dim).setOrigin(0.5);
+    body(this, cx, top + H + 62, t('Click a card, or press its number'), 18, C.dim).setOrigin(0.5);
   }
 }
 

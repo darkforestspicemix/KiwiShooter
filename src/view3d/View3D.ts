@@ -12,7 +12,6 @@ import { Particles } from './particles';
 import { SHARED } from './pbr';
 import { glow, glowMap, scorchTexture } from './glow';
 import { createRng } from '../systems/rng';
-import { modelSet } from '../view/modelSet';
 import { pixelRatio, ResolutionScaler, type Quality } from '../view/quality';
 
 const u = (px: number) => px / PX_PER_UNIT;
@@ -342,7 +341,7 @@ export class View3D {
     const p = toScene(x, y);
     let last: THREE.Object3D | undefined;
     for (const o of this.actors.values())
-      if (String(o.userData.model).startsWith(`char:${kind}:`) && Math.hypot(o.position.x - p.x, o.position.z - p.z) < 1.5) last = o;
+      if (o.userData.model === `char:${kind}` && Math.hypot(o.position.x - p.x, o.position.z - p.z) < 1.5) last = o;
     if (!last || !(last.userData.rig as CharacterRig).die) return;
     const rig = buildCharacter(kind);
     rig.root.position.set(p.x, 0, p.z);
@@ -617,7 +616,7 @@ export class View3D {
 
   /** Places, poses and animates a character from its snapshot entry. */
   private syncCharacter(a: ActorView, id: CharacterId, pose: string, size: number, dtMs: number, seen: Set<number>): THREE.Object3D {
-    const obj = this.ensure(a.id, `char:${id}:${modelSet()}`, () => {
+    const obj = this.ensure(a.id, `char:${id}`, () => {
       const rig = buildCharacter(id);
       rig.root.userData.rig = rig;
       rig.root.userData.tintTarget = rig.body;
@@ -638,7 +637,7 @@ export class View3D {
     const sc = rig.posed ? { length: 1, height: 1, width: 1 } : bodyScale(amp(a.scaleX), amp(a.scaleY));
     obj.scale.set(sc.length * size, sc.height * size, sc.width * size);
     obj.visible = a.visible && a.alpha > 0.5; // the kiwi blinks while it can't be hurt
-    const act = a.scaleX < 0.95 && a.scaleY > 1 ? 'crouch' : a.scaleX > 1.05 && a.scaleY < 1 ? 'lunge' : null;
+    const act = a.scaleX < 0.95 && a.scaleY > 1 ? 'crouch' : a.scaleX > 1.05 && a.scaleY < 0.85 ? 'crouch' : a.scaleX > 1.05 && a.scaleY < 1 ? 'lunge' : a.scaleX > 1.05 ? 'rear' : null;
     rig.animate({ dtMs, time: this.now, speed: m.speed, pose, dir: m.heading - obj.rotation.y, yaw: obj.rotation.y, act });
     if (a.tint === 0xffffff && obj.userData.tint !== a.tint) rig.flinch?.();
     obj.userData.tint = a.tint;

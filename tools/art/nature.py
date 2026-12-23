@@ -155,8 +155,8 @@ def ponga(rng, h=3.2, n=22, seg=9, size=2.0):
     return [t, f, s]
 
 
-def tree(rng, h=4.2, r=0.42, crown=2.3, n=420, roots=6, bloom=False, pal=None, res=0.05, mossy=0.5):
-    """A broad podocarp-like tree: flared buttress roots, mossy bark, a crown built from leafy sprigs."""
+def tree(rng, h=4.2, r=0.42, crown=2.3, n=420, roots=6, bloom=False, pal=None, res=0.05, mossy=0.5, weep=False):
+    """A broad podocarp-like tree: flared buttress roots, mossy bark, a crown built from leafy sprigs. weep: a rimu, its foliage hanging down."""
     s = Sculpt()
     lean = rng.normal(0, 0.10, 2)
     spine = [C(lean[0] * t * h * 0.5, lean[1] * t * h * 0.5, h * 0.72 * t) for t in np.linspace(0, 1, 6)]
@@ -189,7 +189,11 @@ def tree(rng, h=4.2, r=0.42, crown=2.3, n=420, roots=6, bloom=False, pal=None, r
     zz = np.clip((P[:, 2] - P[:, 2].min()) / np.ptp(P[:, 2]), 0, 1)[:, None]
     pal = pal or (C(0.022, 0.052, 0.014), C(0.060, 0.120, 0.026), C(0.135, 0.215, 0.045))
     sz = crown * 0.36 * (0.75 + 0.5 * rng.random(n)) * (420 / n) ** 0.45
-    leaves = fronds('leaves', P, D, (0, 0, 1), sz, sz * 0.62, greens(rng, n, pal) * (0.45 + 0.85 * zz), leafmat('leaves'), droop=0.7, rise=0.25, seg=3)
+    if weep:
+        D[:, 2] *= 0.3
+        leaves = fronds('leaves', P, D, (0, 0, 1), sz * 1.45, sz * 0.60, greens(rng, n, pal) * (0.45 + 0.85 * zz), leafmat('frond'), droop=2.0, rise=0.65, seg=4)
+    else:
+        leaves = fronds('leaves', P, D, (0, 0, 1), sz, sz * 0.62, greens(rng, n, pal) * (0.45 + 0.85 * zz), leafmat('leaves'), droop=0.7, rise=0.25, seg=3)
     out = [trunk, leaves]
     if bloom:  # pōhutukawa: crimson brushes on the outer crown
         m = n // 3
@@ -412,8 +416,8 @@ def lavarock(seed, flat=0.8):
     return boulder(seed, 1.0, flat, k.m, res=0.045, sharp=0.95)
 
 
-def charred(rng, h=4.2):
-    """A tree the last eruption left: bare, black, its bark still smouldering low down."""
+def charred(rng, h=4.2, mat=None):
+    """A tree the last eruption left: bare, black, its bark still smouldering low down. Or another bare tree, in its own material."""
     k = M.N('char')
     n = k.noise(7, 8, 0.7)
     z = k.n('ShaderNodeSeparateXYZ', {0: k.n('ShaderNodeTexCoord').outputs['Object']}).outputs[2]
@@ -435,7 +439,7 @@ def charred(rng, h=4.2):
         e = q + C(d[0] * 0.35 + rng.normal(0, 0.2), d[1] * 0.35 + rng.normal(0, 0.2), 0.65)
         s.path([p, q, e], [0.15, 0.09, 0.025], 0.06)
         s.path([q, q + C(-d[1] * 0.35, d[0] * 0.35, 0.40)], [0.07, 0.02], 0.04)
-    return s.mesh('charred', 0.045, k.m, noise=lambda P: 0.035 * vnoise(P * C(1.8, 1.8, 0.5), 4.5, 3))
+    return s.mesh('charred', 0.045, mat or k.m, noise=lambda P: 0.035 * vnoise(P * C(1.8, 1.8, 0.5), 4.5, 3))
 
 
 DRIP = lambda: M.rock(0.95, -1.2, (0.045, 0.055, 0.066), (0.20, 0.225, 0.245))
@@ -556,3 +560,71 @@ def burrow(rng):
     d = np.stack([np.cos(a), np.sin(a) * 0.6 - 0.35, 0.7 + 0 * a], 1) + rng.normal(0, 0.3, (m, 3))
     out.append(fronds('ferns', q, d, (0, 0, 1), 0.75 + 0.45 * rng.random(m), 0.30, greens(rng, m), leafmat('frond'), droop=1.2, rise=0.6, seg=4))
     return out
+
+
+# ---------------------------------------------------------------- geyser fields, stormy fiord
+
+
+@M.memo
+def sinter():
+    """What hot springs leave behind: chalky bands of cream, ochre and rust."""
+    k = M.N('sinter')
+    n, f = k.noise(2.0, 8, 0.6), k.noise(16, 6, 0.7)
+    z = k.n('ShaderNodeSeparateXYZ', {0: k.n('ShaderNodeTexCoord').outputs['Object']}).outputs[2]
+    band = k.math('FRACT', k.math('ADD', k.math('MULTIPLY', z, 2.3), k.math('MULTIPLY', n, 0.9)))
+    c = k.ramp(band, [(0.0, (0.47, 0.41, 0.33)), (0.35, (0.56, 0.50, 0.41)), (0.55, (0.46, 0.27, 0.10)), (0.70, (0.36, 0.13, 0.045)), (0.85, (0.50, 0.40, 0.27)), (1.0, (0.47, 0.41, 0.33))])
+    k.to(k.mix(k.math('MULTIPLY', f, 0.55), c, (0.20, 0.155, 0.12)), 'Base Color').to(0.72, 'Roughness')
+    k.to(k.bump(k.math('ADD', k.math('MULTIPLY', band, 0.5), f), 0.9, 0.05), 'Normal')
+    return k.m
+
+
+def sinterrock(seed, flat=0.8):
+    """A lump of sinter, worn into steps by running water."""
+    o = boulder(seed, 1.0, flat, sinter(), res=0.04, sharp=0.55)
+    n = len(o.data.vertices)
+    v = np.empty(n * 3)
+    o.data.vertices.foreach_get('co', v)
+    v = v.reshape(-1, 3)
+    v[:, :2] *= (1 + 0.055 * np.sign(np.sin(v[:, 2] * 17)) * np.abs(np.sin(v[:, 2] * 17)) ** 0.5)[:, None]
+    o.data.vertices.foreach_set('co', v.ravel())
+    o.data.update()
+    return o
+
+
+def vent():
+    """A geyser's mouth: low terraces round a deep hole, orange where the water runs."""
+    k = M.N('ventstone')
+    p = k.n('ShaderNodeTexCoord').outputs['Object']
+    x = k.n('ShaderNodeSeparateXYZ', {0: p})
+    d = k.math('SQRT', k.math('ADD', k.math('MULTIPLY', x.outputs[0], x.outputs[0]), k.math('MULTIPLY', x.outputs[1], x.outputs[1])))
+    n, f = k.noise(2.6, 8, 0.65), k.noise(15, 6, 0.7)
+    r = k.math('ADD', d, k.math('MULTIPLY', k.math('SUBTRACT', n, 0.5), 0.5))
+    c = k.ramp(r, [(0.0, (0.008, 0.030, 0.036)), (0.40, (0.012, 0.085, 0.095)), (0.47, (0.62, 0.55, 0.44)), (0.62, (0.60, 0.30, 0.06)), (0.76, (0.50, 0.16, 0.025)), (0.90, (0.56, 0.44, 0.28)), (1.0, (0.50, 0.44, 0.36))])
+    k.to(k.mix(k.math('MULTIPLY', f, 0.4), c, (0.20, 0.13, 0.08)), 'Base Color').to(0.34, 'Roughness').to(k.bump(k.math('ADD', n, f), 0.8, 0.04), 'Normal')
+    s = Sculpt()
+    for i, (r, h) in enumerate(((1.30, 0.10), (1.05, 0.19), (0.82, 0.28), (0.62, 0.40))):
+        s.ell((0.03 * i, 0.02 * i, 0), (r, r * (0.94 + 0.03 * i), h), k=0.02)
+    s.ell((0.09, 0.06, 0.42), (0.36, 0.34, 0.50), k=0.06, cut=True)
+    s.ell((0, 0, -1.1), (3, 3, 1.05), k=0.02, cut=True)
+    return s.mesh('vent', 0.03, k.m, noise=lambda P: 0.030 * fbm(P, 3.6, 3, 5))
+
+
+def fiordrock(seed):
+    """Dark, streaming wet, thick with moss."""
+    return boulder(seed, 1.0, 0.92, M.rock(0.95, 0.95, (0.026, 0.031, 0.036), (0.125, 0.138, 0.145)), res=0.04, sharp=0.75)
+
+
+def cliff(rng):
+    """A piece of the fiord's wall, 10 wide and 11 high, facing -Y; pieces stand side by side."""
+    class Wall(Sculpt):
+        def bounds(self):
+            return C(-6.2, -3.0, -0.6), C(6.2, 3.4, 11.8)
+
+        def field(self, P):
+            x, y, z = P[..., 0], P[..., 1], P[..., 2]
+            q = P * C(1, 1, 0.22)  # ribs run down the face
+            face = -0.9 + 0.17 * z - 0.55 * np.abs(np.sin(x * 0.9 + 1.4 * vnoise(q, 0.5, 3))) - 0.28 * np.floor(z / 2.7 + 0.35 * vnoise(P * C(1, 0.2, 0.2), 0.6, 8)) * -1
+            d = np.maximum(np.maximum(face - y, np.abs(x) - 5.5), y - 3.0)
+            d = np.maximum(d, z - (10.6 + 0.7 * np.sin(x * 0.8 + 1)))
+            return (d * 0.7 + 0.42 * fbm(q, 0.9, 4, 6) + 0.10 * vnoise(P, 2.7, 4)).astype(np.float32)
+    return Wall().mesh('cliff', 0.15, M.rock(0.95, 0.70, (0.028, 0.034, 0.040), (0.150, 0.165, 0.172)))

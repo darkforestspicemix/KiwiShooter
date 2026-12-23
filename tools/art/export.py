@@ -16,6 +16,7 @@ import mats as M
 import nature as T
 
 OUT = os.environ.get('ART_OUT', CACHE)
+C = lambda *v: np.array(v, float)
 CARD = {'feather': 'feather', 'leaf_frond': 'frond', 'leaf_leaves': 'leaves', 'leaf_needles': 'needles', 'emblem': 'emblem', 'glow_ember': 'glow', 'glow_lantern': 'glow'}
 
 
@@ -314,10 +315,23 @@ def scenery(name):
         one(T.mushrooms(r), size=256, budget=900)
     elif name == 'caverock':
         one(T.boulder(27, 1.0, 0.9, T.DRIP(), res=0.04, sharp=0.5), size=512, budget=1300)
+    elif name in ('sinter1', 'sinter2'):
+        one(T.sinterrock(70 + 3 * int(name[-1]), 0.85 if name == 'sinter1' else 1.0), size=512, budget=1500)
+    elif name == 'vent':
+        one(T.vent(), size=512, budget=1500)
+    elif name == 'deadtree':
+        one(T.charred(r, 4.4, M.bark(-1.0, (0.34, 0.30, 0.25))), size=512, budget=2600)
+    elif name in ('rimu1', 'rimu2'):
+        one(T.tree(r, h=4.7, r=0.42, crown=2.3, n=150, res=0.06, mossy=1.0, weep=True, pal=(C(0.020, 0.048, 0.022), C(0.048, 0.100, 0.036), C(0.105, 0.175, 0.055)) if name == 'rimu1' else (C(0.026, 0.050, 0.014), C(0.066, 0.108, 0.026), C(0.140, 0.180, 0.045))), size=512, budget=2600)
+    elif name == 'fiordrock':
+        one(T.fiordrock(33), size=512, budget=1300)
+    elif name == 'cliff':
+        one(T.cliff(r), size=1024, budget=3600)
 
 
 SCEN = ['tree1', 'tree2', 'bigtree', 'ponga', 'pine', 'fern', 'rock1', 'rock2', 'rock3', 'snowrock', 'drift', 'seastack', 'log', 'driftlog', 'crate', 'honey', 'plume', 'portal', 'grub', 'egg', 'nest', 'burrow',
-        'beech1', 'beech2', 'beech3', 'bigbeech', 'leafpile', 'stump', 'basalt', 'lavarock1', 'lavarock2', 'charred', 'stalagmite1', 'stalagmite2', 'stalactite', 'mushrooms', 'caverock']
+        'beech1', 'beech2', 'beech3', 'bigbeech', 'leafpile', 'stump', 'basalt', 'lavarock1', 'lavarock2', 'charred', 'stalagmite1', 'stalagmite2', 'stalactite', 'mushrooms', 'caverock',
+        'sinter1', 'sinter2', 'vent', 'deadtree', 'rimu1', 'rimu2', 'fiordrock', 'cliff']
 
 if __name__ == '__main__':
     for n in sys.argv[1:]:

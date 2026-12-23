@@ -25,6 +25,8 @@ export interface Mood {
   shaft?: [number, number, number];
   /** The air shimmers with heat. */
   haze?: number;
+  /** It pours: drops in the air, rings on the ground, and lightning in the sky. */
+  rain?: boolean;
   /** How far the kiwi sees by its own light (units); set only where it is dark. */
   dark?: number;
   motes: { color: number; size: number; count: number; fall: number; drift: number; glow: number; leaves?: boolean };
@@ -62,6 +64,16 @@ export const MOOD: Record<Biome, Mood> = {
     fog: 0x2c130d, fogDensity: 0.0095, sky: ['#6a6670', '#2a120a'], hemi: [0x98a0b2, 0x5a2410, 0.6], sun: [0xffd2b0, 3.6], sunAt: [-24, 27, 2], lantern: 60, back: [0xff5a1c, 1.2], rim: [0.62, 0.24, 0.08],
     mist: [0x7a564a, 0.16], shafts: 0, haze: 1, motes: { color: 0xff6418, size: 0.12, count: 330, fall: -1.7, drift: 1.6, glow: 3 },
     grade: { exposure: 1.10, saturation: 1.05, shadows: [0.98, 0.97, 1.02], lights: [1.05, 1.0, 0.92], vignette: 0.66 }, ground: { near: 0x9aa6b4, far: 0x545c68, dapple: 0.25 },
+  },
+  geysers: {
+    fog: 0x8f9ea0, fogDensity: 0.0070, sky: ['#a4c0cc', '#7a6248'], hemi: [0xb4d2dc, 0x84705a, 0.55], sun: [0xffd8a4, 3.7], sunAt: [-27, 25, 2], lantern: 26, back: [0x8fdce6, 0.6], rim: [0.36, 0.50, 0.54],
+    mist: [0xf2f6f4, 0.24], shafts: 0, motes: { color: 0xffffff, size: 0.10, count: 160, fall: -1.1, drift: 1.4, glow: 0.7 },
+    grade: { exposure: 0.84, saturation: 1.14, shadows: [0.88, 0.99, 1.08], lights: [1.07, 1.0, 0.90], vignette: 0.66 }, ground: { near: 0xe8e0d4, far: 0x8f8a80, dapple: 0.22 },
+  },
+  fiord: {
+    fog: 0x24363e, fogDensity: 0.0085, sky: ['#6f8c9c', '#161e1a'], hemi: [0xa4c4d6, 0x34402e, 1.05], sun: [0xb9d2ea, 2.7], sunAt: [-20, 32, 8], lantern: 80, back: [0x8cc2ff, 1.1], rim: [0.22, 0.36, 0.48],
+    mist: [0xa9c2cc, 0.22], shafts: 0, rain: true, motes: { color: 0xcfe4f2, size: 0.09, count: 90, fall: 3, drift: 4, glow: 0.6 },
+    grade: { exposure: 1.14, saturation: 1.08, shadows: [0.88, 0.99, 1.10], lights: [1.03, 1.0, 0.95], vignette: 0.68 }, ground: { near: 0xb4bcb8, far: 0x46524f, dapple: 0.2 },
   },
 };
 
@@ -197,6 +209,58 @@ export class Air {
     this.motes.frustumCulled = false;
     this.motes.renderOrder = 7;
     this.group.add(this.motes);
+    if (mood.rain) this.rain(rng);
+  }
+
+  /** Streaks through the air and rings where they land, in a box that travels with the camera. */
+  private rain(rng: () => number): void {
+    const wrapped = `vec2 box = vec2(64.0, 50.0); p.xz = mod(p.xz - uO.xz, box) + uO.xz - box * 0.5;`;
+    const drops = 1100;
+    const pos = new Float32Array(drops * 6);
+    const end = new Float32Array(drops * 2);
+    for (let i = 0; i < drops; i++) {
+      const at = [rng(), rng(), rng()];
+      pos.set([...at, ...at], i * 6);
+      end[i * 2 + 1] = 1;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('aEnd', new THREE.BufferAttribute(end, 1));
+    const streaks = new THREE.LineSegments(
+      g,
+      new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false,
+        uniforms: { uTime: SHARED.uTime, uO: this.origin },
+        vertexShader: `attribute float aEnd; uniform float uTime; uniform vec3 uO; varying float vA;
+          void main() { float k = fract(position.x * 17.3 + position.z * 5.1); vec3 p = position * vec3(64.0, 18.0, 50.0);
+            p.y = 18.0 - mod(p.y + uTime * (21.0 + 9.0 * k), 18.0); p.x += (18.0 - p.y) * -0.16; ${wrapped}
+            p += vec3(0.16, 1.0, 0.0) * aEnd * (1.0 + 0.6 * k);
+            vA = (0.16 + 0.26 * k) * (1.0 - aEnd); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
+        fragmentShader: 'varying float vA; void main() { gl_FragColor = vec4(0.72, 0.84, 0.95, vA); }',
+      }),
+    );
+    const n = 420;
+    const h = new THREE.BufferGeometry();
+    h.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3).map(() => rng()), 3));
+    const rings = new THREE.Points(
+      h,
+      new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false,
+        uniforms: { uTime: SHARED.uTime, uO: this.origin, uPx: (this.motes.material as THREE.ShaderMaterial).uniforms.uPx },
+        vertexShader: `uniform float uTime, uPx; uniform vec3 uO; varying float vT;
+          float h1(float n) { return fract(sin(n) * 43758.5453); }
+          void main() { float t = uTime * 2.4 + position.y * 9.0; vT = fract(t); float c = floor(t) + position.x * 91.0;
+            vec3 p = vec3(h1(c) * 64.0, 0.07, h1(c + 7.7) * 50.0); ${wrapped}
+            vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = 0.62 * uPx * 1.45 / -mv.z; }`,
+        fragmentShader: `varying float vT; void main() { vec2 q = (gl_PointCoord * 2.0 - 1.0) * vec2(1.0, 1.35); float d = length(q) - vT * 0.8;
+          float a = smoothstep(0.16, 0.0, abs(d)) * (1.0 - vT) * 0.5; if (a < 0.01) discard; gl_FragColor = vec4(0.80, 0.90, 0.96, a); }`,
+      }),
+    );
+    for (const o of [streaks, rings]) {
+      o.frustumCulled = false;
+      o.renderOrder = 7;
+      this.group.add(o);
+    }
   }
 
   update(t: number, focus: THREE.Vector3, viewHeight: number): void {
@@ -218,7 +282,11 @@ export class Air {
   }
 
   dispose(): void {
-    this.group.traverse((o) => ((o as THREE.Mesh).material as THREE.Material | undefined)?.dispose());
+    this.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      (m.material as THREE.Material | undefined)?.dispose();
+      m.geometry?.dispose();
+    });
   }
 }
 

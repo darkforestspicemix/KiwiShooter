@@ -33,7 +33,7 @@ def coatfn(dark, mid, light, belly, bz, soft=0.10, extra=None, scale=1.8):
 
 
 def beast(name, size, *, torso, head, hr, snout, eye, legs, tail, tailr, colour, nose=(0.03, 0.016, 0.015), nosesize=0.05, iris=(0.2, 0.08, 0.02), slit=False, jaw=0.0, cheeks=1.0, brow=1.0, disc=0.0,
-          teeth=(), whisk=0.0, ear=None, tufts=(), marks=None, extra=None, neck=(0.3, 0.3), neckat=None, lids=(0.05, 0.03, 0.02), hoof=False, **kw):
+          teeth=(), whisk=0.0, ear=None, tufts=(), marks=None, extra=None, neck=(0.3, 0.3), neckat=None, lids=(0.05, 0.03, 0.02), hoof=False, joints=None, **kw):
     hc, r = A(*head), hr
     sl, s0, s1, drop = snout
     tip = hc + A(r * 0.72 + sl, 0, -drop)
@@ -105,12 +105,13 @@ def beast(name, size, *, torso, head, hr, snout, eye, legs, tail, tailr, colour,
                skull=(hc[0] - r * 0.45, 0, hc[2] - r * 0.15), jaw=tuple(jaw0), ear=tuple(hc + A(*ear['at']) * r), eye=tuple(hc + A(ex, ey, ez) * r),
                upper=(fx, fy, fz), lower=(fx - fz * 0.12, fy * 1.08, fz2), paw=(fx - fz * 0.02, fy * 1.08, paw * 0.78),
                thigh=(bx - 0.02, by, bz), shin=(bx + bz * 0.17, by * 1.14, bz2), hock=(bx - bz * 0.23, by * 1.14, bz * 0.36), toes=(bx - bz * 0.11, by * 1.14, paw * 0.68))
+    pos.update(joints or {})
     if hoof:
         kw.update(toes=(-0.42, 0.42), claws=0)
     four_legs(name, dict(torso=torso, girth=float(np.mean([q[1] for _, q in torso])), head=tuple(hc), hr=r, neck=neck, er=er, eyaw=yaw, face=face, marks=paint, mouth=mouth,
                          tufts=lambda c, r, J, tl: tufts(c, r, J, tl) if callable(tufts) else tufts, colour=colour, eye=lambda: M.cateye(iris) if slit else M.eye(iris), nose=tuple(nz), nosesize=0.02 if disc else nosesize,
                          ear=ear['dims'], earkind=ear['kind'], pink=ear.get('pink', (0.45, 0.20, 0.16)), **({'earcol': ear['col']} if 'col' in ear else {}), lidcol=lids, lr=lr, paw=paw, tail=tail, tailr=tailr,
-                         joints=pos, extra=extra, jawline=(jaw0 + ab_mid(jaw0, jaw1), jaw1, jr) if jaw else None, **kw), size)
+                         joints=pos, extra=extra, jawline=(jaw0 + ab_mid(jaw0, jaw1), jaw1, jr) if jaw else None, snoutline=(hc + A(r * 0.4, 0, 0), tip + A(0, 0, s1 * 0.25), s1 * 0.95), **kw), size)
 
 
 ab_mid = lambda a, b: (b - a) * 0.35
@@ -446,6 +447,93 @@ def whitepossum(size=2048):
           tufts=lambda c, r, J, tl: [
               (lambda P, N: (P[:, 0] > 0.50) * (P[:, 0] < 0.88) * (P[:, 2] > 0.55), 120, 0.060, 0.34, 0.12, lambda P: np.stack([-1 + 0 * P[:, 0], P[:, 1] * 0.9, (P[:, 2] - 0.85) * 1.1], 1), 0.42, 0.28),
               (lambda P, N: (P[:, 0] > -0.75) * (P[:, 0] < 0.45) * (N[:, 2] > 0.86) * (np.abs(P[:, 1]) < 0.16), 50, 0.075, 0.28, 0.13, A(-1, 0, 0.15), 0.42, 0.26)])
+
+
+def ferret(size=2048):
+    """The geyser fields' boss: a big cream-and-black ferret in a miner's goggles, its back crusted white by the hot springs."""
+    def own(P, c, tone, h, t, l):
+        dark = A(0.026, 0.016, 0.012)
+        c = mix(c, dark, 0.93 * np.maximum(l * smooth(P[:, 2] - 0.02 * tone, 0.60, 0.44), t * smooth(P[:, 0], -1.10, -1.36)))
+        c = mix(c, dark, 0.75 * smooth(P[:, 0] + 0.05 * tone, 0.50, 0.66) * smooth(P[:, 2], 0.62, 0.46) * (1 - h))  # dark chest
+        c = mix(c, dark, 0.45 * smooth(P[:, 2] + 0.03 * tone, 0.80, 0.92) * (1 - h) * (1 - t))  # dark-tipped hair along the back
+        # A bandit's mask over the eyes, and a white muzzle.
+        c = mix(c, (0.70, 0.60, 0.46), h * smooth(P[:, 0], 1.10, 1.36))
+        y = np.abs(P[:, 1])
+        band = smooth(np.hypot(np.maximum(np.abs(P[:, 0] - 1.47) - 0.10, 0), P[:, 2] - 1.06 + 0.45 * np.maximum(y - 0.16, 0)) + 0.012 * tone, 0.145, 0.110)
+        c = mix(c, dark, 0.93 * h * band * (0.35 + 0.65 * smooth(y, 0.02, 0.07)))
+        sinter = smooth(fbm(P, 3.0, 3, 31) + 0.10 * tone, 0.16, 0.30) * smooth(P[:, 2], 0.74, 0.86) * (1 - h) * (1 - t)
+        return mix(c, (0.74, 0.60, 0.40), 0.85 * sinter)
+
+    def gear(body, rig, rng):
+        out, strapm, brass = [], M.leather((0.20, 0.075, 0.022)), M.metal('rust')
+        lens = M.N('lens')
+        lens.to((0.02, 0.30, 0.36, 1), 'Base Color').to(0.06, 'Roughness').to(0.4, 'Metallic')
+        t = bvh([body])
+        q, _ = wrap(t, (1.15, 0, 1.12), (-0.45, 0, 0.89), 34, 0.012, a0=-1.95, a1=1.95)  # round the head, high in front; its ends vanish in the ruff behind the ears
+        out.append((strap('strap', q, (-0.45, 0, 0.89), 0.075, 0.03, strapm, cyclic=False), 'head'))
+        for y in (1, -1):
+            hit = t.ray_cast(Vector((1.42, 0.125 * y, 2.0)), Vector((0, 0, -1)))
+            c, d = np.array(hit[0]), A(0.62, 0.10 * y, 0.80)
+            d /= np.linalg.norm(d)
+            out.append((lathe('rim', c - d * 0.03, d, [(0, 0.112), (0.03, 0.128), (0.095, 0.122), (0.105, 0.105), (0.080, 0.098)], brass, 22), 'head'))
+            out.append((lathe('lens', c + d * 0.045, d, [(0, 0.10), (0.022, 0.075), (0.032, 0.0)], lens.m, 20), 'head'))
+        a = [np.array(t.ray_cast(Vector((1.44, y, 2.0)), Vector((0, 0, -1)))[0]) + A(0.02, 0, 0.035) for y in (-0.05, 0.0, 0.05)]
+        out.append((tube('bridge', a, 0.026, brass, 8, up=(1, 0, 0)), 'head'))
+        return out
+    beast('ferret', size, torso=[((0.58, 0, 0.66), (0.44, 0.31, 0.33)), ((0.0, 0, 0.69), (0.66, 0.31, 0.33)), ((-0.72, 0, 0.66), (0.50, 0.36, 0.36))], ridge=0.82,
+          head=(1.20, 0, 0.98), hr=0.365, snout=(0.11, 0.215, 0.122, 0.085), eye=(0.76, 0.50, 0.20, 0.084, 0.50), iris=(0.85, 0.05, 0.02), brow=1.25, neck=(0.27, 0.27), jaw=0.05,
+          legs=(0.66, 0.21, 0.52, -0.76, 0.26, 0.52, 0.112, 0.145), nose=(0.42, 0.16, 0.14), nosesize=0.062, whisk=0.28, claws=0.18, teeth=[(0.22, 0.50, 0.14, 0.028, 0), (0.05, 0.60, 0.09, 0.022, 1)],
+          ear=dict(at=(-0.22, 0.76, 0.54), kind='round', dims=(0.26, 0.23, 0.55, 0.0), col=(0.45, 0.36, 0.25), pink=(0.52, 0.27, 0.21)), slant=0.62, lidup=18, lids=(0.030, 0.018, 0.014),
+          tail=[(-1.16, 0, 0.68), (-1.50, 0.02, 0.62), (-1.84, 0.02, 0.70), (-2.12, 0.0, 0.88), (-2.32, 0.0, 1.10)], tailr=[0.12, 0.13, 0.14, 0.14, 0.07], taillen=1.0,
+          fur=0.21, aspect=0.40, relief=0.090, budget=12000, colour=coatfn((0.24, 0.155, 0.080), (0.50, 0.36, 0.20), (0.76, 0.62, 0.42), (0.80, 0.68, 0.48), 0.52, extra=own), extra=gear,
+          tufts=lambda c, r, J, tl: [
+              (lambda P, N: (P[:, 0] < -1.55), 34, 0.08, 0.28, 0.13, lambda P: np.stack([-1 + 0 * P[:, 0], 0 * P[:, 0], 0.7 + 0 * P[:, 0]], 1), 0.36, 0.20),
+              (lambda P, N: (P[:, 0] > 0.62) * (P[:, 0] < 0.98) * (P[:, 2] > 0.44), 120, 0.055, 0.28, 0.10, lambda P: np.stack([-1 + 0 * P[:, 0], P[:, 1] * 0.8, (P[:, 2] - 0.76) * 0.9], 1), 0.40, 0.28),
+              (lambda P, N: (P[:, 0] > -0.90) * (P[:, 0] < 0.60) * (N[:, 2] > 0.88) * (np.abs(P[:, 1]) < 0.09), 34, 0.06, 0.22, 0.11, A(-1, 0, 0.1), 0.42, 0.28)])
+
+
+def wallaby(size=2048):
+    """The stormy fiord's boss: a rain-soaked wallaby on its hind legs, fists wrapped like a boxer's."""
+    def own(P, c, tone, h, t, l):
+        c = mix(c, (0.34, 0.120, 0.040), 0.75 * smooth(np.linalg.norm((P - A(0.36, 0, 1.62)) / A(0.34, 0.40, 0.30), axis=1), 1.15, 0.65) * (1 - h))  # rusty shoulders
+        front = smooth(P[:, 0] - 0.62 * (P[:, 2] - 1.0), 0.16, 0.30) * (1 - h) * (1 - l)
+        c = mix(c, (0.52, 0.44, 0.34), 0.90 * front * (np.abs(P[:, 1]) < 0.36))  # pale belly
+        c = mix(c, (0.62, 0.54, 0.43), 0.85 * h * smooth(np.abs(P[:, 2] - 1.93 + 0.32 * (P[:, 0] - 1.0)), 0.050, 0.020) * (np.abs(P[:, 1]) > 0.10) * (P[:, 0] > 0.86))  # a stripe along the cheek
+        c = mix(c, (0.030, 0.022, 0.019), 0.90 * h * smooth(P[:, 0] + 0.02 * tone, 1.22, 1.34))
+        return mix(c, (0.030, 0.022, 0.019), 0.92 * np.maximum(l * smooth(P[:, 2], 0.26, 0.14), t * smooth(P[:, 0], -1.55, -1.95)))
+
+    def scar(P, N, col):
+        d = np.abs(P[:, 1] - 0.13 + 0.45 * (P[:, 0] - 1.06))
+        return mix(col, (0.46, 0.17, 0.13), 0.9 * smooth(d, 0.016, 0.007) * (P[:, 0] > 0.96) * (P[:, 0] < 1.20) * (N[:, 2] > 0.45))
+
+    def gear(body, rig, rng):
+        out, cloth, red = [], M.leather((0.62, 0.55, 0.42)), M.leather((0.42, 0.030, 0.018))
+        for y in (1, -1):  # hand wraps, one end come loose
+            a, b = A(0.56, 0.39 * y, 1.16), A(0.86, 0.31 * y, 1.10)
+            ax = (b - a) / np.linalg.norm(b - a)
+            u = np.cross(ax, A(0, 0, 1))
+            u /= np.linalg.norm(u)
+            v = np.cross(ax, u)
+            for i in range(7):
+                c = a + (b - a) * (0.22 + 0.13 * i)
+                r = 0.112 - 0.004 * i
+                tilt = 0.035 * math.sin(i * 2.1)
+                pts = [c + (u * math.cos(k) + v * math.sin(k)) * r + ax * tilt * math.cos(k) for k in np.linspace(0, 2 * math.pi, 15)[:-1]]
+                out.append((tube('wrap', pts, 0.030, red if i == 5 else cloth, 6, cyclic=True, flat=0.55, up=tuple(ax)), 'lower' + ('L' if y > 0 else 'R')))
+            e = a + (b - a) * 0.30 - A(0, 0, 0.10)
+            out.append((tube('end', [e, e + A(-0.05, 0.02 * y, -0.14), e + A(0.02, 0.05 * y, -0.27), e + A(-0.05, 0.03 * y, -0.40)], 0.040, cloth, 6, taper=[1, 1, 0.9, 0.6], flat=0.22, up=(0, 1, 0)), 'lower' + ('L' if y > 0 else 'R')))
+        return out
+    beast('wallaby', size, torso=[((0.30, 0, 1.46), (0.32, 0.31, 0.40)), ((-0.02, 0, 1.14), (0.44, 0.42, 0.52)), ((-0.40, 0, 0.88), (0.48, 0.49, 0.46))], ridge=1.10,
+          head=(0.80, 0, 2.02), hr=0.300, snout=(0.30, 0.195, 0.118, 0.14), eye=(0.64, 0.66, 0.24, 0.080, 0.80), iris=(1.0, 0.30, 0.02), brow=1.25, neck=(0.28, 0.24), neckat=(0.46, 0, 1.74), jaw=0.05,
+          legs=(0.44, 0.27, 1.44, -0.42, 0.32, 0.84, 0.135, 0.165), nose=(0.040, 0.026, 0.024), nosesize=0.072, whisk=0.16, claws=0.19, teeth=[(0.02, 0.42, 0.085, 0.030, 0), (0.0, 0.40, 0.07, 0.028, 1)],
+          joints=dict(hips=(-0.36, 0, 0.94), spine=(-0.08, 0, 1.18), chest=(0.20, 0, 1.42), lower=(0.52, 0.40, 1.16), paw=(0.88, 0.31, 1.10), shin=(0.12, 0.42, 0.64), hock=(-0.54, 0.42, 0.20), toes=(0.10, 0.42, 0.10)),
+          hands=0.72, arm=0.78, legz=0.38, toes=(-0.45, 0.45),
+          ear=dict(at=(-0.20, 0.62, 0.66), kind='point', dims=(0.25, 0.60, 0.42, 0.06), col=(0.12, 0.080, 0.058), pink=(0.50, 0.28, 0.22)), slant=0.62, lidup=16, lids=(0.070, 0.045, 0.034),
+          tail=[(-0.82, 0, 0.72), (-1.20, 0.02, 0.40), (-1.62, 0.04, 0.20), (-2.06, 0.0, 0.14), (-2.48, -0.05, 0.16)], tailr=[0.24, 0.19, 0.145, 0.11, 0.06], taillen=0.55,
+          fur=0.20, aspect=0.36, relief=0.095, budget=12000, colour=coatfn((0.050, 0.036, 0.028), (0.130, 0.092, 0.068), (0.250, 0.185, 0.135), (0.46, 0.38, 0.29), 0.50, extra=own), marks=scar, extra=gear,
+          tufts=lambda c, r, J, tl: [
+              (lambda P, N: (P[:, 0] > 0.12) * (P[:, 0] < 0.62) * (P[:, 2] > 1.40) * (P[:, 2] < 1.95), 110, 0.055, 0.26, 0.10, A(-0.45, 0, -1), 0.26, 0.20),
+              (lambda P, N: (N[:, 0] < -0.35) * (P[:, 2] > 0.95) * (P[:, 0] > -0.75) * (np.abs(P[:, 1]) < 0.16), 40, 0.07, 0.24, 0.11, A(-0.7, 0, -0.7), 0.36, 0.24)])
 
 
 if __name__ == '__main__':

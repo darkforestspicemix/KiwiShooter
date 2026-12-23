@@ -34,6 +34,8 @@ const CAMPAIGN: (GoalKind | null)[][] = [
   [null, 'bounty', 'nest', 'forage', null],
   [null, 'nest', 'bounty', 'forage', null],
   [null, 'nest', 'forage', 'bounty', null],
+  [null, 'forage', 'bounty', 'nest', null],
+  [null, 'forage', 'nest', 'bounty', null],
 ];
 
 /** The rounds of a mode on a map. Waves keep the campaign's numbers, and with them its difficulty curve. */
@@ -103,6 +105,16 @@ export const BOUNTIES: Bounty[][] = [
     { name: 'Captain Ash', kind: 'dog', trick: 'pack', guard: 'stoat' },
     { name: 'Hot Paws', kind: 'stoat', trick: 'thief' },
     { name: 'Cinder', kind: 'cat', trick: 'ghost' },
+  ],
+  [
+    { name: 'Mudface', kind: 'dog', trick: 'pack', guard: 'stoat' },
+    { name: 'Puff of Steam', kind: 'stoat', trick: 'ghost' },
+    { name: 'The Cook', kind: 'rat', trick: 'thief' },
+  ],
+  [
+    { name: 'Thunderpaw', kind: 'cat', trick: 'ghost' },
+    { name: 'The Boatswain', kind: 'dog', trick: 'pack', guard: 'rat' },
+    { name: 'Soggy Sock', kind: 'hedgehog', trick: 'thief' },
   ],
 ];
 

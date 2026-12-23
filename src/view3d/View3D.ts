@@ -12,6 +12,7 @@ import { Particles } from './particles';
 import { SHARED } from './pbr';
 import { glow, glowMap, scorchTexture } from './glow';
 import { Terrain, fallingRock, leafBurst, lightning } from './terrain';
+import { charge, mudStain, ringWave, setRingWave, skyBolt, wetSamples } from './waterworks';
 import { ENEMIES } from '../config/balance';
 import { createRng } from '../systems/rng';
 import { pixelRatio, ResolutionScaler, type Quality } from '../view/quality';
@@ -59,6 +60,9 @@ export class View3D {
   private spots = Array.from({ length: 3 }, () => new THREE.PointLight(0xffffff, 0, 17, 1.7));
   private night = 0;
   private dark = false;
+  /** Lightning lighting up the whole sky, 1 fading to 0; `sheet`: when some far away does so next. */
+  private sky = 0;
+  private sheet = 0;
   private now = 0;
   private lastFrame = 0;
   private shakeUntil = 0;
@@ -84,6 +88,7 @@ export class View3D {
   private lens: Lens;
   private air: Air | null = null;
   private mood: Mood = MOOD.bush;
+  private biome: MapDescription['biome'] = 'bush';
   private hurtAt = -1e9;
   private kiwiRig: CharacterRig | null = null;
   /** Quality and map combinations already drawn once in full; see warmUp. */
@@ -185,6 +190,7 @@ export class View3D {
 
   /** Builds the scenery for a chapter. Call once per chapter (each game scene start). */
   setMap(map: MapDescription): void {
+    this.mapGroup.traverse((o) => (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose()); // where its copies stand
     for (const obj of [...this.mapGroup.children]) this.mapGroup.remove(obj);
     for (const obj of [...this.actorGroup.children]) this.release(obj);
     for (const f of this.fx) this.scene.remove(f.obj);
@@ -202,9 +208,10 @@ export class View3D {
     this.focus = null; // snap to the kiwi on the first frame of a chapter
     // The game clock restarts at 0 with each map, so times from the last one would lie in the future:
     // the hurt effect, screen shake and flash would run wild until the clock caught up.
-    this.now = this.lastFrame = this.shakeUntil = this.flashUntil = 0;
+    this.now = this.lastFrame = this.shakeUntil = this.flashUntil = this.sky = this.sheet = 0;
     this.hurtAt = -1e9;
 
+    this.biome = map.biome;
     this.cast = castOf(CHAPTERS.find((c) => c.biome === map.biome) ?? CHAPTERS[0]);
     const mood = (this.mood = MOOD[map.biome]);
     this.scene.background = new THREE.Color(mood.fog);
@@ -225,7 +232,7 @@ export class View3D {
     this.lantern.color.set(mood.dark ? 0xcfe6ff : 0xffcf9a);
     const lit = map.cracks.length > 0 || map.lamps.length > 0;
     for (const l of this.spots) l.visible = lit;
-    this.terrain = map.cracks.length || map.piles.length || map.lamps.length ? new Terrain(map, lit ? this.spots : []) : null;
+    this.terrain = map.cracks.length || map.piles.length || map.lamps.length || map.vents.length ? new Terrain(map, lit ? this.spots : []) : null;
     if (this.terrain) this.mapGroup.add(this.terrain.group);
     this.lens.setMood(mood);
     this.renderer.toneMappingExposure = mood.grade.exposure * 1.05;
@@ -271,6 +278,47 @@ export class View3D {
         const m = lightning(e.path, color);
         add(m, 240, (t) => ((m.material as THREE.MeshBasicMaterial).opacity = (1 - t) * (Math.random() < 0.3 ? 0.4 : 1)));
         for (const p of e.path.slice(1)) this.sparks.burst({ n: 7, at: at(p.x, p.y, 1), color, speed: 5, up: 3, size: 0.15, life: 300, gain: 3, gravity: 8 }, this.now);
+        break;
+      }
+      case 'bolt': {
+        const r = u(e.radius);
+        const p = at(e.x, e.y);
+        const m = skyBolt();
+        m.position.copy(p);
+        add(m, 420, (t) => {
+          // Bright, a dip, bright again, gone: how a real one looks.
+          m.material.opacity = t < 0.18 ? 1 : t < 0.32 ? 0.3 : Math.max(0, 1 - (t - 0.32) / 0.68) ** 1.6;
+        });
+        const c = charge();
+        c.position.set(p.x, 0.09, p.z);
+        c.scale.setScalar(r);
+        add(c, e.puddle ? 900 : 380, (t) => (c.material.uniforms.uT.value = t));
+        const flash = glow(0xbcd0ff, r * 2.6, 1);
+        flash.material.depthTest = false;
+        flash.position.copy(p).setY(1);
+        add(flash, 300, (t) => (flash.material.opacity = 1 - t));
+        this.sparks.burst({ n: 26, at: p.clone().setY(0.4), color: 0xaecbff, speed: r * 3.2, up: 7, size: 0.17, life: 520, gain: 3, gravity: 16, drag: 1 }, this.now);
+        this.smoke.burst({ n: 8, at: p.clone().setY(0.4), color: e.puddle ? 0xdcecf4 : 0x6a7068, speed: r * 1.4, up: e.puddle ? 6 : 2, size: e.puddle ? 0.5 : 1.4, grow: 1.2, life: 700, alpha: 0.6, gravity: e.puddle ? 14 : -0.5, drag: 1.5, spread: r * 0.5 }, this.now);
+        this.light(p, 0xa8c0ff, 130, 340);
+        this.sky = 1;
+        if (!e.puddle) {
+          const s = new THREE.Mesh(geo('scorch', () => new THREE.PlaneGeometry(2, 2)), new THREE.MeshBasicMaterial({ map: scorchTexture(), color: 0x07090a, transparent: true, opacity: 0.7, depthWrite: false }));
+          s.rotation.set(-Math.PI / 2, 0, (e.x + e.y) % 6);
+          s.scale.setScalar(r * 0.6);
+          s.position.copy(at(e.x, e.y, 0.03));
+          add(s, 3200, (t) => ((s.material as THREE.MeshBasicMaterial).opacity = 0.7 * Math.min(1, (1 - t) * 2)));
+        }
+        break;
+      }
+      case 'splat': {
+        const r = u(e.radius);
+        const p = at(e.x, e.y, 0.7);
+        const m = mudStain(r * 0.85);
+        m.position.x = p.x;
+        m.position.z = p.z;
+        add(m, 1500, (t) => (m.material.opacity = 0.9 * Math.min(1, (1 - t) * 2)));
+        this.smoke.burst({ n: 11, at: p, color: 0x5a361c, speed: r * 2.2, up: 5, size: 0.42, life: 520, alpha: 1, gravity: 19, drag: 0.6, spread: 0.3 }, this.now);
+        this.smoke.burst({ n: 4, at: p, color: 0x7a4e2c, speed: r * 1.2, up: 1.5, size: 1.2, grow: 1.2, life: 380, alpha: 0.6, gravity: 2, drag: 2 }, this.now);
         break;
       }
       case 'drop':
@@ -359,10 +407,19 @@ export class View3D {
         const edge = new THREE.Mesh(geo('ringEdge', () => new THREE.RingGeometry(0.95, 1, 64)), basic(e.color, 0.9));
         const fill = new THREE.Mesh(geo('disc', () => new THREE.CircleGeometry(1, 40)), basic(e.color, 0.2));
         for (const m of [edge, fill]) m.rotation.x = -Math.PI / 2;
-        g.add(edge, fill);
-        g.position.copy(at(e.x, e.y, 0.05));
+        const inner = new THREE.Group();
+        inner.add(edge, fill);
+        g.add(inner);
+        if (e.grow) {
+          const reach = new THREE.Mesh(geo('ringEdge', () => new THREE.RingGeometry(0.95, 1, 64)), basic(e.color, 0.45)); // how far it will go, from the start
+          reach.rotation.x = -Math.PI / 2;
+          g.add(reach);
+        }
+        g.position.copy(at(e.x, e.y, 0.1));
+        g.scale.setScalar(r);
+        g.traverse((o) => (o.renderOrder = 3)); // over puddles and hot pools
         const start = this.now;
-        const f = add(g, Math.max(50, e.untilMs - start) + 200, (t) => g.scale.setScalar(e.grow ? r * Math.min(1, 0.08 + t * 1.1) : r));
+        const f = add(g, Math.max(50, e.untilMs - start) + 200, (t) => inner.scale.setScalar(e.grow ? Math.min(1, 0.08 + t * 1.1) : 1));
         this.rings.set(e.id, f);
         break;
       }
@@ -551,7 +608,9 @@ export class View3D {
       obj.position.set(pos.x, 0, pos.z);
       obj.scale.setScalar((m.radius / 20) * (1.25 + 0.08 * Math.sin(s.time / 160)));
     }
+    for (const w of s.waves) setRingWave(this.ringMesh(w.id, w.x, w.y, seen), w);
     this.darken(s.night);
+    this.storm(dtMs);
     for (const [id, obj] of this.actors) {
       if (!seen.has(id)) {
         this.release(obj);
@@ -666,6 +725,28 @@ export class View3D {
     fog?.color.set(mood.fog).lerp(NIGHT_FOG, k * 0.8);
   }
 
+  private ringMesh(id: number, x: number, y: number, seen: Set<number>): THREE.Mesh {
+    const m = this.ensure(WAVE_ID + id, 'ringWave', ringWave, seen) as THREE.Mesh;
+    const p = toScene(x, y);
+    m.position.set(p.x, 0, p.z);
+    return m;
+  }
+
+  /** The sky lights up with every bolt, and now and then with one behind the mountains. Always a soft fade, never a flicker. */
+  private storm(dtMs: number): void {
+    const { mood } = this;
+    if (!mood.rain) return;
+    if (!this.sheet) this.sheet = this.now + 4000;
+    if (this.now > this.sheet) {
+      this.sheet = this.now + 6000 + Math.random() * 7000;
+      this.sky = Math.max(this.sky, 0.45);
+    }
+    this.sky *= Math.exp(-dtMs / 210);
+    const k = this.sky;
+    this.hemi.intensity = mood.hemi[2] * (1 - 0.45 * this.night) + 1.5 * k;
+    this.scene.environmentIntensity = 0.75 + 0.5 * k;
+  }
+
   private draw(): void {
     if (this.quality === 'high') this.lens.render(this.now / 1000, hurtAmount(this.now - this.hurtAt));
     else this.renderer.render(this.scene, this.camera);
@@ -691,7 +772,7 @@ export class View3D {
       burst.update(0.2);
       g.add(burst.obj, fallingRock('boulder', 2), fallingRock('stalactite', 2), lightning([{ x: 0, y: 0 }, { x: 60, y: 0 }], 0xffffff));
     }
-    g.add(buildBolt('leaf'), buildProjectile('leaf', true));
+    g.add(buildBolt('leaf'), buildBolt('mudball'), buildBolt('wave'), buildProjectile('leaf', true), ...wetSamples(this.biome));
     for (const t of ['seed', 'kauri']) g.add(buildProjectile(t), buildProjectile(t, true));
     for (const k of ['honey', 'feather', 'crate'] as const) g.add(buildPickup(k));
     for (const k of ['grub', 'egg', 'nest', 'burrow'] as const) g.add(buildProp(k));
@@ -774,7 +855,7 @@ export class View3D {
   }
 
   /** Places, poses and animates a character from its snapshot entry. */
-  private syncCharacter(a: ActorView & { lift?: number }, id: CharacterId, pose: string, size: number, dtMs: number, seen: Set<number>): THREE.Object3D {
+  private syncCharacter(a: ActorView, id: CharacterId, pose: string, size: number, dtMs: number, seen: Set<number>): THREE.Object3D {
     const obj = this.ensure(a.id, `char:${id}`, () => {
       const rig = buildCharacter(id);
       rig.root.userData.rig = rig;
@@ -786,7 +867,7 @@ export class View3D {
     const p = toScene(a.x, a.y);
     const m = motion(obj.userData.prev as { x: number; z: number } | undefined, p, dtMs);
     obj.userData.prev = { x: p.x, z: p.z };
-    const lift = a.lift ?? 0;
+    const { lift } = a;
     obj.position.set(p.x, lift, p.z);
     // Its shadow stays on the ground.
     const contact = obj.userData.contact as THREE.Object3D | undefined;
@@ -833,6 +914,7 @@ export class View3D {
 /** Rings under predators share their ids, out of the way of everything else's. */
 const MARK_ID = 1e9;
 const SHADE_ID = 2e9;
+const WAVE_ID = 3e9;
 const MOON = new THREE.Color(0x8fb4ff);
 const NIGHT_FOG = new THREE.Color(0x060d18);
 const NIGHT_LANTERN = 130;

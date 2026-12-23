@@ -17,8 +17,10 @@ Decisions agreed for the next phase.
 | 6–10 | Autumn Forest ✅ | Predators hide in leaf piles | The Stag (runs, leaf gale; gets stuck in trees) |
 | 11–15 | Glow-worm Caves ✅ | Darkness, shots light the way, falling stones | White Possum (attacks from the ceiling) |
 | 11–15 | Volcano ✅ | Lava cracks, falling rocks | The Goat (rams, leaps, brings down rocks) |
+| 6–10 | Geyser Fields ✅ | Geysers throw everyone into the air; slow pools | The Ferret (dives into one geyser, shoots out of another) |
+| 11–15 | Stormy Fiord ✅ | Lightning, worse in puddles | The Furious Wallaby (bounds, rings of water, lightning) |
 
-Ideas for more: geyser fields, stormy fiord, misty swamps, wreck island, a town at night, an abandoned farm, meadows under the aurora.
+Ideas for more: misty swamps, wreck island, a town at night, an abandoned farm, meadows under the aurora.
 
 ## Collectibles
 - At most 2 on the map; one every 25–35 s; they vanish after 15 s (blinking for the last 3 s).
@@ -32,7 +34,7 @@ Ideas for more: geyser fields, stormy fiord, misty swamps, wreck island, a town 
 - **Main-weapon upgrades apply to slot 1, whichever weapon is in it**, so they carry over when slot 1 changes.
 
 ## New main weapon per map (replaces slot 1)
-Fern Flinger (bush) → Frost Flinger (winter, slows) → Pāua Disc (coast, ricochets); Leaf Blades (autumn, pairs that pierce), Glow-worm Beam (caves, sparks jump on), Ember Blaster (volcano, burns).
+Fern Flinger (bush) → Frost Flinger (winter, slows) → Pāua Disc (coast, ricochets); Leaf Blades (autumn, pairs that pierce), Glow-worm Beam (caves, sparks jump on), Ember Blaster (volcano, burns), Mud Popper (geysers, splashes), Surge Cannon (fiord, rolls through and pushes back).
 
 ## Order
 1. M9 Collectibles ✅
@@ -42,7 +44,8 @@ Fern Flinger (bush) → Frost Flinger (winter, slows) → Pāua Disc (coast, ric
 5. Difficulty (easy, medium, hard), spatial sound, 4K performance, red crosshair ✅
 6. Goals in the waves and game modes: Night Foraging, Most Wanted, Nest Guard, Boss Marathon ✅. Ideas not built yet: trap line, bird rescue, chick escort, last until dawn
 7. Autumn Forest, Glow-worm Caves, Volcano and the choice of portals ✅
-8. More maps, one or two at a time
+8. Geyser Fields and Stormy Fiord ✅
+9. More maps, one or two at a time
 
 ## Graphics: 2D/3D view, character gallery, 3D maps (agreed)
 

@@ -455,6 +455,8 @@ export const CHARACTERS: Record<CharacterId, CharacterFactory> = {
   stag: boar,
   whitepossum: possum,
   goat: boar,
+  ferret: () => stoatBody('matriarch'),
+  wallaby: dog,
 };
 
 export function buildCharacter(id: CharacterId): CharacterRig {

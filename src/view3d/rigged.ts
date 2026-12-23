@@ -30,6 +30,8 @@ interface Manner {
   wag: number;
   /** Lunging: through the air, or at a gallop with the head down. */
   lunge: 'leap' | 'charge';
+  /** Goes on its hind legs, its forepaws held up: how high it bounces with each hop. */
+  hop?: number;
   /** Which way the eyes look, from straight ahead (matches the model). */
   eyes: number;
 }
@@ -49,6 +51,8 @@ const MANNERS: Record<Exclude<CharacterId, 'kiwi'>, Manner> = {
   stag: { reach: 1.25, run: 4, beat: TROT, arch: 0.04, low: 0.3, tail: 0.1, wag: 0.5, lunge: 'charge', eyes: 0.62 },
   whitepossum: { reach: 0.6, run: 3, beat: TROT, arch: 0.04, low: 0.12, tail: 0.1, wag: 0.8, lunge: 'leap', eyes: 0.5 },
   goat: { reach: 0.95, run: 3.6, beat: TROT, arch: 0.05, low: 0.34, tail: 0.3, wag: 0.8, lunge: 'charge', eyes: 0.62 },
+  ferret: { reach: 0.75, run: 3, beat: BOUND, arch: 0.26, low: 0.1, tail: 0.15, wag: 1, lunge: 'leap', eyes: 0.5 },
+  wallaby: { reach: 1.3, run: 3, beat: [0, 0.03, 0, 0], arch: 0, low: 0, tail: 0, wag: 0.35, lunge: 'leap', eyes: 0.66, hop: 0.42 },
   bighog: { reach: 0.36, run: 2, beat: TROT, arch: 0.02, low: 0, tail: 0, wag: 0.2, lunge: 'charge', eyes: 0.6 },
 };
 
@@ -312,6 +316,7 @@ function fourLegs(bone: (n: string) => THREE.Object3D, size: number, how: Manner
   const hind = ['L', 'R'].map((s) => new Leg(bone(`thigh${s}`), bone(`shin${s}`), bone(`toes${s}`), bone(`hock${s}`)));
   const hips0 = hips.position.clone();
   const k = hips0.y / 0.98;
+  const chest0 = hips0.clone().add(spine.position).add(chest.position);
   const going = new Going(size, how.run, how.reach);
   const leaps = how.lunge === 'leap';
   const seed = Math.random() * 10;
@@ -341,6 +346,8 @@ function fourLegs(bone: (n: string) => THREE.Object3D, size: number, how: Manner
       const { w, phase, spin } = going;
       const t = time / 1000;
       const breathe = Math.sin(t * 2.6 + seed);
+      // Hopping: the whole body goes up while the feet are off the ground.
+      const air = how.hop ? Math.sin(Math.PI * Math.max(0, (phase - Math.floor(phase) - going.stance) / (1 - going.stance))) * how.hop * w : 0;
       if (dead >= 0) dead = Math.min(1, dead + dtMs / 420);
       const d = dead < 0 ? 0 : ease(dead);
       crouch = follow(crouch, s.act === 'crouch' ? 1 : 0, dtMs, s.act === 'crouch' ? 90 : 45);
@@ -359,7 +366,7 @@ function fourLegs(bone: (n: string) => THREE.Object3D, size: number, how: Manner
       const c2 = Math.cos(phase * 4 * Math.PI);
       const wiggle = leaps ? crouch * Math.sin(t * 17) * 0.10 : 0; // the rump, just before the pounce
 
-      hips.position.set(hips0.x - (0.10 * crouch + 0.16 * rear) * k, hips0.y + (c2 * 0.030 * run + Math.abs(arch) * 0.25 + breathe * 0.008 - 0.20 * crouch * (leaps ? 1 : 0.45) - 0.14 * rear + 0.34 * leap + drop * 0.55 - 0.42 * d) * k, hips0.z + wiggle * 0.5 * k);
+      hips.position.set(hips0.x - (0.10 * crouch + 0.16 * rear) * k, hips0.y + (c2 * 0.030 * run + Math.abs(arch) * 0.25 + breathe * 0.008 - 0.20 * crouch * (leaps ? 1 : 0.45) - 0.14 * rear + 0.34 * leap + drop * 0.55 - 0.42 * d + air) * k, hips0.z + wiggle * 0.5 * k);
       hips.rotation.set(s1 * 0.05 * run + h * 0.35 * side + d * 1.45 * side, s1 * 0.09 * run + wiggle, c2 * 0.03 * run + arch * 0.9 + 0.10 * leap - 0.05 * crouch - 0.10 * dig + 0.42 * rear, 'YXZ');
       hips.updateMatrix();
       spine.rotation.set(0, -s1 * 0.09 * run + clamp(spin * 0.05, -0.3, 0.3), -c2 * 0.05 * run - arch * 1.3 - 0.07 * crouch + 0.05 * leap + 0.18 * rear + h * 0.3);
@@ -391,7 +398,7 @@ function fourLegs(bone: (n: string) => THREE.Object3D, size: number, how: Manner
         const st = step(phase + how.beat[i], going.stance, going.reach * (0.35 + 0.65 * w), 0.20 * k);
         target.copy(leg.home);
         target.x += st.along * run + (-0.55 * leap - 0.06 * crouch) * k;
-        target.y += st.lift * run + ((0.26 + 0.10 * i) * leap + d * (0.25 + 0.2 * i)) * k;
+        target.y += st.lift * run + (air * 0.8 + (0.26 + 0.10 * i) * leap + d * (0.25 + 0.2 * i)) * k;
         target.z += ((i ? 1 : -1) * (0.05 * crouch - 0.02 * run + 0.06 * rear) + side * 0.35 * d) * k;
         leg.reach(hips.position, hips.quaternion, target, st.pitch * run - 1.1 * leap, 0, -0.9 * (st.lift / (0.2 * k)) * run * 0.5 - 0.9 * leap + 0.25 * crouch);
       });
@@ -403,6 +410,14 @@ function fourLegs(bone: (n: string) => THREE.Object3D, size: number, how: Manner
         const st = step(phase + how.beat[i + 2], going.stance, going.reach * (0.35 + 0.65 * w), 0.22 * k);
         const paw = i ? 0 : dig * Math.max(0, Math.sin(t * 13)); // one forefoot scrapes
         const box = rear * Math.sin(t * 15 + i * 2.4) * 0.10;
+        if (how.hop) {
+          // Forepaws held up in front of the chest: they go where it goes, and box when it roars.
+          target.copy(leg.home).sub(chest0).applyQuaternion(q).add(at);
+          target.x += (0.30 * leap + 0.34 * rear + box * 2.2 + 0.05 * Math.sin(t * 3 + i * 2) - 0.10 * air) * k;
+          target.y += (0.10 * leap + 0.26 * rear + box * 1.6 + 0.12 * air) * k;
+          leg.reach(at, q, target, 0.4 * rear, 0);
+          return;
+        }
         target.copy(leg.home);
         target.x += st.along * run + (0.62 * leap + 0.16 * crouch * (leaps ? 1 : 0.3) - 0.34 * paw + 0.10 * rear + box) * k;
         target.y += st.lift * run + ((0.62 - 0.10 * i) * leap + 0.14 * paw + (0.62 + box) * rear + d * (0.25 + 0.2 * i)) * k;

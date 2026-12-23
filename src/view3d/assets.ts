@@ -11,7 +11,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
  * a phone's browser closes a page that takes too much memory.
  */
 
-export const CHARACTER_MODELS = ['kiwi', 'rat', 'cat', 'possum', 'dog', 'stoat', 'matriarch', 'hedgehog', 'bighog', 'boar', 'stag', 'whitepossum', 'goat'] as const;
+export const CHARACTER_MODELS = ['kiwi', 'rat', 'cat', 'possum', 'dog', 'stoat', 'matriarch', 'hedgehog', 'bighog', 'boar', 'stag', 'whitepossum', 'goat', 'ferret', 'wallaby'] as const;
 /** Things that turn up on every map. */
 const PROP_MODELS = ['crate', 'honey', 'plume', 'portal', 'grub', 'egg', 'nest', 'burrow'];
 /** What grows and lies about on each map. */
@@ -22,6 +22,8 @@ export const PLACE_MODELS: Record<Biome, readonly string[]> = {
   autumn: ['beech1', 'beech2', 'beech3', 'bigbeech', 'leafpile', 'stump', 'fern', 'rock1', 'rock2', 'log'],
   caves: ['caverock', 'stalagmite1', 'stalagmite2', 'stalactite', 'mushrooms'],
   volcano: ['basalt', 'lavarock1', 'lavarock2', 'charred', 'log'],
+  geysers: ['sinter1', 'sinter2', 'vent', 'deadtree', 'driftlog'],
+  fiord: ['rimu1', 'rimu2', 'fiordrock', 'cliff', 'log', 'fern', 'ponga'],
 };
 const BIOMES = Object.keys(PLACE_MODELS) as Biome[];
 /** Soft cut-out textures shared by all feathers and leaves. */

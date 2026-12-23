@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { EnemyStats } from '../config/balance';
+import { SHOCK, type EnemyStats } from '../config/balance';
 import { easeBoss } from '../config/difficulty';
 import { BossBrain, type AttackChooser, type BossBrainConfig, type BossPhase } from '../systems/boss';
 import { idOf } from '../view/ids';
@@ -22,6 +22,7 @@ export abstract class Boss<A extends string, C extends BossTuning<A>> extends En
   protected brain: BossBrain<A>;
   private weakUntil = 0;
   private weakMul = 1;
+  private shockedAt = -1e9;
   private ring?: Phaser.GameObjects.Arc;
   /** Set by the scene: called once when it enrages. */
   onEnrage?: () => void;
@@ -66,6 +67,18 @@ export abstract class Boss<A extends string, C extends BossTuning<A>> extends En
     super.daze(ms * this.cfg.dazeTaken, now);
   }
 
+  /** Too heavy for a geyser, but it knocks the wind out of it. */
+  launch(_to: Target, _ms: number, _dazeMs: number, now: number): void {
+    this.shock(0, now);
+  }
+
+  /** The map itself got it: a moment of weakness, though not again straight away. */
+  shock(_ms: number, now: number): void {
+    if (!this.active || this.untargetable || now - this.shockedAt < SHOCK.againMs) return;
+    this.shockedAt = now;
+    this.exposed(SHOCK.ms, SHOCK.damageMul, now);
+  }
+
   takeHit(damage: number, now: number, fromAngle?: number): boolean {
     if (this.untargetable) return false;
     const died = super.takeHit(damage * (now < this.weakUntil ? this.weakMul : 1), now, fromAngle);
@@ -80,6 +93,7 @@ export abstract class Boss<A extends string, C extends BossTuning<A>> extends En
   protected onSpawn(now: number): void {
     this.brain.reset(now);
     this.weakUntil = 0;
+    this.shockedAt = -1e9;
     this.setDepth(9);
     this.putRight();
   }

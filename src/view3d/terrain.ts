@@ -7,6 +7,7 @@ import { geo } from './materials';
 import type { Particles } from './particles';
 import { SHARED } from './pbr';
 import { dress } from './sculpted';
+import { Vents } from './waterworks';
 
 /** What makes the new worlds move: lava, leaf piles, lantern mushrooms, glow-worms, falling rock. */
 
@@ -213,6 +214,7 @@ export class Terrain {
   private cracks: { mesh: ReturnType<typeof crack>; mid: THREE.Vector3; heat: number; spots: THREE.Vector3[] }[];
   private piles: { obj: THREE.Object3D; size: number }[] = [];
   private lamps: { at: THREE.Vector3 }[];
+  private vents: Vents | null = null;
   private time = 0;
 
   constructor(
@@ -235,6 +237,7 @@ export class Terrain {
       this.group.add(obj);
       this.piles.push({ obj, size });
     }
+    if (map.vents.length) this.group.add((this.vents = new Vents(map.vents)).group);
     this.lamps = map.lamps.map((p, i) => {
       const at = new THREE.Vector3(u(p.x), 0, u(p.y));
       const src = model('mushrooms');
@@ -279,6 +282,7 @@ export class Terrain {
       obj.scale.set(size * up * (1 + 0.05 * wob), size * 1.25 * up * (1 - 0.10 * wob), size * up * (1 - 0.05 * wob));
       obj.rotation.z = 0.05 * wob;
     });
+    if (view.vents) this.vents?.update(view.vents, now, dt, kiwi, sparks, smoke);
     if (!this.lights.length) return;
     // The few real lights go where they matter most: the newest shots, then whatever glows nearest to the kiwi.
     const glowing = this.cracks.length

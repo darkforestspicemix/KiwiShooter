@@ -12,6 +12,7 @@ export interface SpriteLike {
   visible: boolean;
   alpha: number;
   active: boolean;
+  lift?: number;
   isTinted?: boolean;
   tintTopLeft?: number;
   texture: { key: string };
@@ -30,16 +31,17 @@ export function actorView(s: SpriteLike, status: StatusIcon = null): ActorView {
     pose: s.texture.key,
     status,
     tint: s.isTinted ? (s.tintTopLeft ?? null) : null,
+    lift: s.lift ?? 0,
   };
 }
 
 export function enemyView(
-  s: SpriteLike & { kind: EnemyKind; untargetable: boolean; size?: number; lift?: number; burning?: boolean },
+  s: SpriteLike & { kind: EnemyKind; untargetable: boolean; size?: number; burning?: boolean },
   status: StatusIcon,
   boss: boolean,
 ): EnemyView {
   const size = s.size ?? 1;
-  return { ...actorView(s, status), scaleX: s.scaleX / size, scaleY: s.scaleY / size, size, kind: s.kind, boss, untargetable: s.untargetable, lift: s.lift ?? 0, burning: s.burning ?? false };
+  return { ...actorView(s, status), scaleX: s.scaleX / size, scaleY: s.scaleY / size, size, kind: s.kind, boss, untargetable: s.untargetable, burning: s.burning ?? false };
 }
 
 /** Active projectiles only. */

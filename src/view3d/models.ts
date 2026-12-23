@@ -36,6 +36,8 @@ const OBSTACLE_COLORS: Record<Biome, { trunk: number; canopy: number; log: numbe
   autumn: { trunk: 0x5a3a1e, canopy: 0xc9701c, log: 0x6b4426 },
   caves: { trunk: 0x3a4658, canopy: 0x4a586c, log: 0x3e4a5c },
   volcano: { trunk: 0x2a2220, canopy: 0x3a302c, log: 0x1c1614 },
+  geysers: { trunk: 0x8a7a62, canopy: 0xb8a88c, log: 0xb5a488 },
+  fiord: { trunk: 0x3a2a1c, canopy: 0x24502c, log: 0x3c2a1c },
 };
 
 /** Trees, boulders, logs and snowdrifts, sized from the obstacle's sprite. */
@@ -119,6 +121,8 @@ const SHOT_COLORS: Record<string, number> = {
   glowbolt: 0x3fc4ff,
   fireball: 0xff6a1e,
   spore: 0xd070ff,
+  mudball: 0xd8863a,
+  wave: 0x46b8ff,
 };
 
 /** The light a shot gives off (muzzle flash, trail). */
@@ -155,11 +159,50 @@ export function buildProjectile(texture: string, hostile = false): THREE.Object3
 }
 
 /** The shots the robotic arm turns into energy; the living ones (boomerang, beetles) stay what they are. */
-const BOLTS = new Set(['seed', 'kauri', 'frost', 'paua', 'hail', 'leaf', 'glowbolt', 'fireball']);
+const BOLTS = new Set(['seed', 'kauri', 'frost', 'paua', 'hail', 'leaf', 'glowbolt', 'fireball', 'mudball', 'wave']);
 export const isBolt = (texture: string): boolean => BOLTS.has(texture);
+
+/** Not everything the arm fires is light: a ball of mud, dripping as it goes. */
+function mudBall(): THREE.Object3D {
+  const g = new THREE.Group();
+  const mud = new THREE.MeshStandardMaterial({ color: 0x6e4322, roughness: 0.22, emissive: 0x3a1c08, emissiveIntensity: 0.7 });
+  const blob = new THREE.Group();
+  for (const [x, y, z, r] of [[0, 0, 0, 0.44], [0.12, 0.2, 0.18, 0.24], [-0.1, -0.12, -0.26, 0.26], [-0.62, 0.05, 0.08, 0.2], [-0.98, -0.02, -0.06, 0.12]]) {
+    const m = mesh(sphere(1), mud);
+    m.position.set(x, y, z);
+    m.scale.setScalar(r);
+    blob.add(m);
+  }
+  blob.position.y = 1.1;
+  const halo = glow(0xffa050, 1.7, 0.35);
+  halo.position.y = 1.1;
+  g.add(blob, halo);
+  return g;
+}
+
+/** A curl of water, wide enough to sweep several along. */
+function waveShot(): THREE.Object3D {
+  const g = new THREE.Group();
+  const arc = (r: number, tube: number, span: number) => geo(`waveArc:${r}:${tube}`, () => new THREE.TorusGeometry(r, tube, 8, 24, span).rotateZ(-span / 2).rotateX(Math.PI / 2));
+  const add = (geometry: THREE.BufferGeometry, color: THREE.Color, opacity: number, x: number, y: number, tall: number) => {
+    const m = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
+    m.position.set(x, y, 0);
+    m.scale.y = tall;
+    g.add(m);
+  };
+  add(arc(0.98, 0.26, 2.3), new THREE.Color(0.05, 0.42, 0.85), 0.75, -0.72, 0.8, 2.2);
+  add(arc(1.0, 0.17, 2.1), new THREE.Color(0.35, 1.2, 1.7), 0.85, -0.66, 1.1, 1.5);
+  add(arc(1.04, 0.10, 2.2), new THREE.Color(2.2, 2.5, 2.7), 1, -0.66, 1.45, 1.2);
+  const halo = glow(0x46b8ff, 3, 0.5);
+  halo.position.y = 1;
+  g.add(halo);
+  return g;
+}
 
 /** Energy from the robotic arm: a white-hot core in a coloured hull, with a long streak behind it. */
 export function buildBolt(texture: string): THREE.Object3D {
+  if (texture === 'mudball') return mudBall();
+  if (texture === 'wave') return waveShot();
   const c = new THREE.Color(shotColor(texture));
   const hsl = c.getHSL({ h: 0, s: 0, l: 0 });
   c.setHSL(hsl.h, Math.max(0.85, hsl.s), Math.min(0.58, hsl.l)); // pure light: stronger than the seed it stands for

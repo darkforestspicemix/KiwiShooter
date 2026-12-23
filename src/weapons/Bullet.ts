@@ -14,6 +14,9 @@ export class Bullet extends Phaser.Physics.Arcade.Image {
   chain = 0;
   chainRange = 0;
   chainMul = 0;
+  /** Bursts on the first thing it hits (Mud Popper). */
+  splashRadius = 0;
+  splashMul = 0;
   /** Extra enemies this shot may still pass through. */
   pierceLeft = 0;
   /** Enemies already hit, so a piercing shot never hits the same one twice. */
@@ -30,7 +33,7 @@ export class Bullet extends Phaser.Physics.Arcade.Image {
 
   fire(x: number, y: number, angle: number, speed: number, range: number, damage: number, texture = 'seed', knockback = 0, stunMs = 0, pierce = 0, slowMul = 1, slowMs = 0, bounces = 0): void {
     this.bouncesLeft = bounces;
-    this.burnMs = this.chain = 0;
+    this.burnMs = this.chain = this.splashRadius = 0;
     this.slowMul = slowMul;
     this.slowMs = slowMs;
     this.pierceLeft = pierce;
@@ -41,6 +44,7 @@ export class Bullet extends Phaser.Physics.Arcade.Image {
     this.enableBody(true, x, y, true, true);
     // Pooled bullets are reused across weapons: fit the hitbox to the current texture.
     const body = this.body as Phaser.Physics.Arcade.Body;
+    body.isCircle = false;
     body.setSize(this.frame.width, this.frame.height, true);
     body.setBounce(bounces > 0 ? 1 : 0); // physics reflects it off obstacles
     this.setRotation(angle);
@@ -50,6 +54,11 @@ export class Bullet extends Phaser.Physics.Arcade.Image {
     this.damage = damage;
     this.travelled = 0;
     this.scene.physics.velocityFromRotation(angle, speed, (this.body as Phaser.Physics.Arcade.Body).velocity);
+  }
+
+  /** Hits this far to all sides, whatever its picture. */
+  widen(radius: number): void {
+    (this.body as Phaser.Physics.Arcade.Body).setCircle(radius, this.width / 2 - radius, this.height / 2 - radius);
   }
 
   preUpdate(_time: number, delta: number): void {

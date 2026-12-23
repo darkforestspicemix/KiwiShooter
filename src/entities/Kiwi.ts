@@ -18,6 +18,10 @@ export class Kiwi extends Phaser.Physics.Arcade.Sprite {
   private invulnerableUntil = 0;
   private moveDir: Vec2 = { x: 0, y: 0 };
   private nextGhostAt = 0;
+  /** Thrown into the air by a geyser. */
+  private flight: { from: Vec2; to: Vec2; start: number; end: number } | null = null;
+  /** Height above the ground, in 3D units. */
+  lift = 0;
   /** Set by the touch controls: where to walk, length 0 to 1. The keys win if any is pressed. */
   stick: Vec2 = { x: 0, y: 0 };
 
@@ -59,7 +63,8 @@ export class Kiwi extends Phaser.Physics.Arcade.Sprite {
     this.moveDir = v;
 
     this.dash.travelled(this);
-    if (this.dash.isActive(now)) {
+    if (this.flight) this.fly(this.flight, now);
+    else if (this.dash.isActive(now)) {
       const d = this.dash.direction;
       this.setVelocity(d.x * DODGE.speed, d.y * DODGE.speed);
       if (now >= this.nextGhostAt) {
@@ -83,13 +88,40 @@ export class Kiwi extends Phaser.Physics.Arcade.Sprite {
     this.setAlpha(now < this.invulnerableUntil && Math.floor(now / 60) % 2 === 0 ? 0.4 : 1);
   }
 
+  /** Up and over everything, down at `to`. Nothing can hurt it on the way. */
+  toss(to: Vec2, ms: number, now: number): void {
+    this.flight = { from: { x: this.x, y: this.y }, to, start: now, end: now + ms };
+    (this.body as Phaser.Physics.Arcade.Body).checkCollision.none = true;
+    this.setDepth(21); // above the trees
+  }
+
+  private fly(f: NonNullable<typeof this.flight>, now: number): void {
+    const t = Math.min(1, (now - f.start) / (f.end - f.start));
+    const up = Math.sin(t * Math.PI);
+    this.setVelocity(0, 0);
+    this.setPosition(f.from.x + (f.to.x - f.from.x) * t, f.from.y + (f.to.y - f.from.y) * t);
+    this.lift = up * 5.5;
+    this.setScale(1 + up * 0.4);
+    if (t < 1) return;
+    this.flight = null;
+    this.lift = 0;
+    this.setScale(1).setDepth(10);
+    (this.body as Phaser.Physics.Arcade.Body).checkCollision.none = false;
+    this.grantInvulnerability(350, now); // finds its feet
+  }
+
+  /** The way it is walking, if it is. */
+  get heading(): number | null {
+    return this.moveDir.x || this.moveDir.y ? Math.atan2(this.moveDir.y, this.moveDir.x) : null;
+  }
+
   /** Dashes where the kiwi is moving, or toward the crosshair if standing still. */
   tryDodge(now: number): boolean {
-    return this.dash.tryStart(now, this, dashDirection(this.moveDir, this.rotation));
+    return !this.flight && this.dash.tryStart(now, this, dashDirection(this.moveDir, this.rotation));
   }
 
   isInvulnerable(now: number): boolean {
-    return now < this.invulnerableUntil || this.dash.isActive(now);
+    return !!this.flight || now < this.invulnerableUntil || this.dash.isActive(now);
   }
 
   grantInvulnerability(ms: number, now: number): void {

@@ -13,7 +13,7 @@ export ART_OUT=/tmp/art            # results; intermediate textures go to $ART_C
 python rigged.py kiwi:2048         # the kiwi (name:texture size)
 python beasts.py rat:1536 boar:2048  # the predators: any names from that file; 512 is enough for a draft
 python export.py tree1 portal      # scenery: any names from SCEN in export.py
-python tiles.py bush winter coast autumn caves volcano   # ground textures
+python tiles.py bush winter coast autumn caves volcano geysers fiord   # ground textures
 python scenes.py key 1 40          # menu picture (scale, samples); uses the characters' .glb files in $ART_OUT
 python scenes.py portraits 1 24    # gallery and boss portraits (add names to make only those)
 python scenes.py icons 1 24        # weapon and ability icons

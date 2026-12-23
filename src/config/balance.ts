@@ -36,6 +36,9 @@ export interface BulletWeaponStats extends BaseWeaponStats {
   chain?: number; // sparks jump on to this many enemies nearby...
   chainRange?: number; // ...at most this far from one to the next...
   chainMul?: number; // ...for this share of the damage
+  splashRadius?: number; // bursts on the first thing it hits, reaching this far...
+  splashMul?: number; // ...for this share of the damage
+  hitRadius?: number; // wider than its picture's middle line: a wave rather than a bullet
   knockback: number; // push speed (px/s) given to an enemy on hit; 0 = none
   stunMs: number; // how long a knocked-back enemy stops chasing
 }
@@ -170,6 +173,40 @@ export const WEAPONS = {
     burnDamage: 5,
     burnMs: 1600, // 20 more if it burns out; hitting again only keeps the fire going
   },
+  mudPopper: {
+    kind: 'bullet',
+    name: 'Mud Popper',
+    short: 'Mud',
+    texture: 'mudball',
+    fireIntervalMs: 270,
+    bulletSpeed: 580,
+    rangePx: 500,
+    damage: 14,
+    pellets: 1,
+    spreadDeg: 4,
+    knockback: 0,
+    stunMs: 0,
+    slowMul: 0.75, // sticky
+    slowMs: 900,
+    splashRadius: 80,
+    splashMul: 0.6,
+  },
+  surgeCannon: {
+    kind: 'bullet',
+    name: 'Surge Cannon',
+    short: 'Wave',
+    texture: 'wave',
+    fireIntervalMs: 400,
+    bulletSpeed: 480,
+    rangePx: 380,
+    damage: 24,
+    pellets: 1,
+    spreadDeg: 2,
+    knockback: 170, // carries the small ones along
+    stunMs: 110,
+    pierce: 3,
+    hitRadius: 20,
+  },
   kauriScatter: {
     kind: 'bullet',
     name: 'Kauri Scatter',
@@ -244,7 +281,7 @@ export const OBSTACLES = {
   spawnClearRadius: 200, // keep the spawn point free
 };
 
-export type EnemyKind = 'rat' | 'cat' | 'possum' | 'dog' | 'boar' | 'stoat' | 'matriarch' | 'hedgehog' | 'bighog' | 'stag' | 'whitepossum' | 'goat';
+export type EnemyKind = 'rat' | 'cat' | 'possum' | 'dog' | 'boar' | 'stoat' | 'matriarch' | 'hedgehog' | 'bighog' | 'stag' | 'whitepossum' | 'goat' | 'ferret' | 'wallaby';
 
 export interface EnemyStats {
   kind: EnemyKind;
@@ -365,6 +402,28 @@ export const ENEMIES: Record<EnemyKind, EnemyStats> = {
     speed: 100,
     radius: 30,
     contactDamage: 12, // its ram hits harder: see GOAT.ramDamage
+    contactIntervalMs: 900,
+    score: 1000,
+    knockbackTaken: 0,
+  },
+  ferret: {
+    kind: 'ferret',
+    name: 'The Ferret',
+    maxHealth: 620, // 1550 on wave 10
+    speed: 120,
+    radius: 26,
+    contactDamage: 10, // its dashes hit harder: see FERRET.dashDamage
+    contactIntervalMs: 900,
+    score: 800,
+    knockbackTaken: 0,
+  },
+  wallaby: {
+    kind: 'wallaby',
+    name: 'Furious Wallaby',
+    maxHealth: 490, // 1470 on wave 15
+    speed: 105,
+    radius: 29,
+    contactDamage: 10,
     contactIntervalMs: 900,
     score: 1000,
     knockbackTaken: 0,
@@ -663,6 +722,112 @@ export const GOAT = {
   dazeTaken: 0.35,
 };
 
+export type FerretAttack = 'vent' | 'dash' | 'summon';
+
+/** The Ferret, boss of the Geyser Fields. */
+export const FERRET = {
+  roamMs: 1300,
+  windupMs: { vent: 450, dash: 400, summon: 600 } satisfies Record<FerretAttack, number>,
+  actCapMs: { vent: 6000, dash: 4000, summon: 120 } satisfies Record<FerretAttack, number>,
+  recoverMs: { vent: 600, dash: 700, summon: 500 } satisfies Record<FerretAttack, number>,
+  summonAttack: 'summon' as FerretAttack,
+  summonCooldownMs: 9000,
+  enrageAt: 0.4,
+  enrageWindupMul: 0.7,
+  enrageRecoverMul: 0.7,
+  enrageSpeedMul: 1.25,
+
+  // Vent: dives into the nearest geyser. A few around the kiwi start to bubble, and it shoots out of one of them.
+  diveMs: 520,
+  decoys: 3,
+  enrageDecoys: 4,
+  bubbleMs: 1350, // Difficulty.warn scales it
+  flyPx: 230, // out of the geyser, toward the kiwi
+  flyMs: 720,
+  landRadius: 85,
+  landDamage: 14,
+  landDazeMs: 1700, // it lands on its nose...
+  landDazeDamageMul: 1.5, // ...and takes extra damage meanwhile
+  // Dash: a zigzag, never quite where it looks.
+  dashes: 4,
+  enrageDashes: 6,
+  dashAimMs: 230,
+  dashSpeed: 640,
+  dashPx: 215,
+  dashSwerve: 0.55, // radians off the straight line, left and right in turn; the last one is straight
+  dashDamage: 15,
+  callCount: 3,
+  enrageCallCount: 5,
+  maxRatsForCall: 7,
+  dazeTaken: 0.35,
+};
+
+export type WallabyAttack = 'bound' | 'wave' | 'storm';
+
+/** The Furious Wallaby, boss of the Stormy Fiord. */
+export const WALLABY = {
+  roamMs: 1250,
+  windupMs: { bound: 450, wave: 700, storm: 700 } satisfies Record<WallabyAttack, number>,
+  actCapMs: { bound: 7000, wave: 3500, storm: 200 } satisfies Record<WallabyAttack, number>,
+  recoverMs: { bound: 600, wave: 600, storm: 600 } satisfies Record<WallabyAttack, number>,
+  summonAttack: 'storm' as WallabyAttack,
+  summonCooldownMs: 6000,
+  enrageAt: 0.4,
+  enrageWindupMul: 0.75,
+  enrageRecoverMul: 0.7,
+  enrageSpeedMul: 1.25,
+
+  // Bound: hop after hop, each onto its own red circle.
+  hops: 3,
+  enrageHops: 4,
+  hopMs: 760, // Difficulty.warn scales it
+  hopRestMs: 200,
+  hopMaxPx: 380,
+  hopRadius: 88,
+  hopDamage: 15,
+  hopDazeMs: 1000, // out of breath after the last one
+  // Wave: slams the ground, and rings of water roll out. Each has gaps, in other places than the last.
+  rings: 2,
+  enrageRings: 3,
+  ringEveryMs: 800,
+  ringGaps: 3,
+  ringGap: 0.8, // radians
+  ringWidth: 30,
+  ringSpeed: 240,
+  ringRange: 520,
+  ringDamage: 12,
+  tiredMs: 1700,
+  tiredDamageMul: 1.5,
+  // Storm: drums with its feet until the sky answers.
+  bolts: 4,
+  enrageBolts: 6,
+  dazeTaken: 0.35,
+};
+
+/** A boss caught by the map itself, a geyser or lightning: open to extra damage for a moment. */
+export const SHOCK = { ms: 1700, damageMul: 1.5, againMs: 6500 };
+
+/** Geyser map: vents that erupt in turn like clockwork, and pools you wade through. */
+export const GEYSERS = {
+  vents: 10,
+  radius: 62,
+  cycleMs: 8000, // each vent, from one eruption to the next
+  warnMs: 1400, // it bubbles first (Difficulty.warn scales it)
+  hotMs: 900,
+  coolMs: 700,
+  damage: 7,
+  enemyDamage: 30,
+  // Everyone it catches goes flying.
+  flightMs: 950,
+  throwPx: [80, 150] as [number, number],
+  dazeMs: 1300,
+  kiwiThrowPx: 180,
+  kiwiFlightMs: 800,
+  hotPools: 6,
+  mudPools: 6,
+  poolSpeedMul: 0.62,
+};
+
 /** Autumn map: piles of leaves that predators hide in. */
 export const AUTUMN = {
   piles: 15,
@@ -701,6 +866,16 @@ export const VOLCANO = {
   everyMs: 700,
   enemyDamage: 12,
   rocks: { everyMs: [6000, 9500], atOnce: [2, 4], nearKiwiPx: 380, warnMs: 1350, radius: 72, damage: 14, enemyDamage: 40 } satisfies RockConfig,
+};
+
+/** Fiord map: lightning strikes marked spots; a puddle carries it to everyone standing in it. */
+export const FIORD = {
+  puddles: 13,
+  bolts: { everyMs: [5200, 8500], atOnce: [1, 3], nearKiwiPx: 360, warnMs: 1350, radius: 64, damage: 13, enemyDamage: 40 } satisfies RockConfig,
+  puddleChance: 0.5, // that a bolt goes for a puddle near where it would have struck
+  puddlePullPx: 260,
+  puddleMul: 1.5, // both damages, in a struck puddle
+  dazeMs: 1100, // predators in a struck puddle
 };
 
 /** Caves map: dark, with stone coming loose. */
@@ -801,6 +976,25 @@ export const VOLCANO_MIX: EnemyMixEntry[] = [
   { kind: 'dog', fromWave: 11, weight: 2, weightPerWave: 0.4 },
   { kind: 'cat', fromWave: 11, weight: 2, weightPerWave: 0.3 },
   { kind: 'possum', fromWave: 12, weight: 2, weightPerWave: 0.2 },
+];
+
+/** Geyser Fields (waves 6-10). */
+export const GEYSER_MIX: EnemyMixEntry[] = [
+  { kind: 'stoat', fromWave: 6, weight: 5, weightPerWave: 0.4, hint: STOAT_HINT },
+  { kind: 'rat', fromWave: 6, weight: 6, weightPerWave: 0 },
+  { kind: 'possum', fromWave: 6, weight: 3, weightPerWave: 0.3 },
+  { kind: 'cat', fromWave: 6, weight: 2.5, weightPerWave: 0.3 },
+  { kind: 'dog', fromWave: 7, weight: 1.5, weightPerWave: 0.4 },
+];
+
+/** Stormy Fiord (waves 11-15). */
+export const FIORD_MIX: EnemyMixEntry[] = [
+  { kind: 'stoat', fromWave: 11, weight: 4, weightPerWave: 0.3, hint: STOAT_HINT },
+  { kind: 'hedgehog', fromWave: 11, weight: 3, weightPerWave: 0.3, hint: HEDGEHOG_HINT },
+  { kind: 'rat', fromWave: 11, weight: 5, weightPerWave: 0 },
+  { kind: 'cat', fromWave: 11, weight: 2.5, weightPerWave: 0.3 },
+  { kind: 'possum', fromWave: 11, weight: 2, weightPerWave: 0.2 },
+  { kind: 'dog', fromWave: 12, weight: 1.5, weightPerWave: 0.3 },
 ];
 
 /** Enemies that arrive in packs rather than alone. */

@@ -199,11 +199,13 @@ PORTRAIT = {  # camera target height, distance, pose, scale, yaw
     'kiwi': (1.62, 6.7, {'head': (0, 0.05, -0.12)}, 1.0, -0.35), 'rat': (0.72, 5.2, {'head': (0, -0.10, -0.25)}, 1.0, -0.25), 'cat': (1.05, 5.4, {'head': (0, 0.08, -0.30)}, 1.0, -0.25), 'possum': (0.86, 5.2, {'head': (0, -0.05, -0.30)}, 1.0, -0.25),
     'dog': (1.12, 5.9, {'head': (0, 0.05, -0.30)}, 1.0, -0.25), 'stoat': (0.80, 4.9, {'head': (0, -0.05, -0.30)}, 1.0, -0.30), 'matriarch': (0.86, 4.7, {'head': (0, 0.05, -0.25)}, 1.05, -0.30), 'hedgehog': (0.62, 4.6, {'head': (0, -0.10, -0.15)}, 1.0, -0.35),
     'goat': (1.38, 7.2, {'head': (0, 0.05, -0.12)}, 1.0, -0.32), 'stag': (2.02, 9.0, {'head': (0, 0.05, -0.10)}, 1.0, -0.34), 'whitepossum': (0.92, 5.3, {'head': (0, -0.05, -0.25)}, 1.05, -0.28),
+    'ferret': (0.86, 4.9, {'head': (0, 0.0, -0.25)}, 1.05, -0.30), 'wallaby': (1.55, 6.9, {'head': (0, 0.05, -0.20)}, 1.0, -0.36),
     'bighog': (0.70, 4.5, {'head': (0, -0.05, -0.15)}, 1.05, -0.35), 'boar': (1.02, 6.2, {'head': (0, 0.05, -0.28)}, 1.0, -0.30),
 }
 TONE = {'bush': ((0.050, 0.115, 0.118), (0.42, 0.88, 0.90)), 'winter': (( 0.16, 0.225, 0.30), (0.62, 0.84, 1.0)), 'coast': ((0.17, 0.165, 0.135), (0.55, 0.85, 0.95)),
-        'volcano': ((0.105, 0.040, 0.026), (1.0, 0.42, 0.16)), 'autumn': ((0.215, 0.120, 0.045), (1.0, 0.72, 0.36)), 'caves': ((0.012, 0.050, 0.075), (0.25, 0.80, 1.0))}
-HOME = {'stoat': 'winter', 'matriarch': 'winter', 'hedgehog': 'coast', 'bighog': 'coast', 'goat': 'volcano', 'stag': 'autumn', 'whitepossum': 'caves'}
+        'volcano': ((0.105, 0.040, 0.026), (1.0, 0.42, 0.16)), 'autumn': ((0.215, 0.120, 0.045), (1.0, 0.72, 0.36)), 'caves': ((0.012, 0.050, 0.075), (0.25, 0.80, 1.0)),
+        'geysers': ((0.190, 0.200, 0.190), (0.45, 0.95, 0.92)), 'fiord': ((0.050, 0.078, 0.105), (0.55, 0.70, 1.0))}
+HOME = {'stoat': 'winter', 'matriarch': 'winter', 'hedgehog': 'coast', 'bighog': 'coast', 'goat': 'volcano', 'stag': 'autumn', 'whitepossum': 'caves', 'ferret': 'geysers', 'wallaby': 'fiord'}
 
 
 def portrait(kind, scale=1.0, samples=32):
@@ -214,7 +216,8 @@ def portrait(kind, scale=1.0, samples=32):
     fogc, rimc = TONE[biome]
     ty, dist, rot, sc, yaw = PORTRAIT[kind]
     stage = {'bush': M.rock(0.6, 0.55), 'winter': M.rock(0.2, 0.2, (0.42, 0.50, 0.58), (0.80, 0.86, 0.92)), 'coast': M.rock(0.7, -1.0, (0.10, 0.085, 0.066), (0.30, 0.25, 0.19)),
-             'volcano': M.rock(0.5, -1.2, (0.018, 0.015, 0.015), (0.075, 0.062, 0.058)), 'autumn': M.rock(0.3, 0.5), 'caves': M.rock(0.9, -1.2, (0.028, 0.036, 0.045), (0.10, 0.125, 0.145))}[biome]
+             'volcano': M.rock(0.5, -1.2, (0.018, 0.015, 0.015), (0.075, 0.062, 0.058)), 'autumn': M.rock(0.3, 0.5), 'caves': M.rock(0.9, -1.2, (0.028, 0.036, 0.045), (0.10, 0.125, 0.145)),
+             'geysers': M.rock(0.7, -1.2, (0.20, 0.155, 0.105), (0.46, 0.40, 0.31)), 'fiord': M.rock(0.95, 0.6, (0.026, 0.031, 0.036), (0.125, 0.138, 0.145))}[biome]
     ground(rng, amp=0.4, mat=stage)
     slab = T.boulder(21, 2.0, 0.34, stage, res=0.03, sharp=0.9)
     slab.location = (0.1, 0, -0.52)
@@ -241,12 +244,42 @@ def portrait(kind, scale=1.0, samples=32):
             place([T.stalagmite(rng)], (x, y, -0.2), i * 1.7, k)
         for i, (x, y) in enumerate(((-2.4, 2.2), (-2.7, -1.9), (-3.4, 0.6))):
             place(T.mushrooms(rng), (x, y, 0.0), i * 2.0, 1.0)
+    elif biome == 'geysers':
+        for i, (x, y, k) in enumerate(((-5.2, 3.0, 1.2), (-6.8, -1.6, 1.6), (-4.4, -3.6, 0.9), (-8.5, 5.2, 2.2))):
+            place([T.sinterrock(60 + i, 1.0)], (x, y, 0.1), i * 1.7, k)
+        place([T.charred(rng, 4.4, M.bark(-1.0, (0.34, 0.30, 0.25)))], (-8, 2.0, -0.2), 1.0, 1.1)
+        for x, y, k, sp in ((-3.6, 1.6, 1.0, 0.0), (-6.5, 0.6, 1.4, 1.0)):
+            place([T.vent()], (x, y, -0.02), 0.4, k)
+        jet = M.N('jet')
+        jet.to((0.80, 0.90, 0.92, 1), 'Base Color').to((0.75, 0.95, 1.0, 1), 'Emission Color').to(0.45, 'Emission Strength').to(0.35, 'Roughness')
+        s = Sculpt()
+        for i in range(26):  # one is going off behind it
+            t = i / 25
+            a, d = i * 2.4, 0.10 + 0.85 * t ** 2
+            s.ell((-6.5 + math.cos(a) * d, 0.6 + math.sin(a) * d, 0.3 + 5.4 * t ** 0.8), (0.24 + 0.26 * t,) * 3, k=0.15)
+        s.mesh('jet', 0.07, jet.m, noise=lambda P: 0.07 * fbm(P, 3.0, 3, 5))
+    elif biome == 'fiord':
+        w = T.cliff(rng)
+        w.location, w.rotation_euler = (-14, 2.5, -2.5), (0, 0, math.pi / 2)
+        for i, (x, y, k) in enumerate(((-6, 3.4, 1.0), (-7.5, -2.4, 1.1))):
+            place(T.tree(rng, h=4.8, crown=2.4, n=260, res=0.08, mossy=1.0, weep=True), (x, y, -0.2), i * 1.3, k)
+        for i, (x, y, k) in enumerate(((-4.0, 1.8, 0.9), (-4.6, -3.2, 1.1), (-3.4, -1.7, 0.5))):
+            place([T.fiordrock(60 + i)], (x, y, 0.1), i * 1.7, k)
+        rain = M.N('rain')
+        rain.to((0.65, 0.80, 0.95, 1), 'Emission Color').to(0.55, 'Emission Strength')
+        for i in range(150):
+            p = C(rng.uniform(-7, 1.8), rng.uniform(-3.2, 3.2), rng.uniform(-0.2, 5))
+            if abs(p[1]) + abs(p[0]) > 1.5:
+                tube('drop', [p, p + C(0.03, 0.07, 0.30)], 0.0045, rain.m, 4, up=(1, 0, 0))
+        bolt = M.N('bolt')
+        bolt.to((0.72, 0.80, 1.0, 1), 'Emission Color').to(14.0, 'Emission Strength')
+        tube('bolt', [C(-10, 3.4, 7.5), C(-10, 2.7, 5.6), C(-10, 3.3, 4.7), C(-10, 2.4, 2.9), C(-10, 2.9, 2.2), C(-10, 2.3, 0.2)], 0.05, bolt.m, 6, up=(1, 0, 0))
     else:
         for i, (x, y, z, r) in enumerate(((-5, 2.6, 0.3, 1.3), (-6.5, -1.2, 0.5, 1.8), (-4.4, -3.2, 0.1, 0.9), (-7.5, 4.6, 0.9, 2.2))):
             b = T.boulder(60 + i, r, 1.15, M.rock(0.6, -1.0), res=0.04)
             b.location = (x, y, z)
     world((0.08, 0.17, 0.19), 0.40)
-    warm = (1.0, 0.50, 0.30) if kind in ('boar', 'matriarch', 'bighog', 'goat', 'stag', 'whitepossum') else (1.0, 0.80, 0.58)
+    warm = (1.0, 0.50, 0.30) if kind in ('boar', 'matriarch', 'bighog', 'goat', 'stag', 'whitepossum', 'ferret', 'wallaby') else (1.0, 0.80, 0.58)
     area((4.2, -3.6, 4.0), (0, 0, ty), 1.4, 400, warm)
     area((-4.0, 4.0, 5.0), (0, 0, ty), 2.0, 1150, rimc)
     area((-2.5, -5.0, 3.2), (0, 0, ty), 1.6, 360, rimc)
@@ -361,6 +394,38 @@ def icon(name, px=192, samples=40):
         bolt = M.N('bolt')
         bolt.to((0.10, 0.80, 1.0, 1), 'Emission Color').to(0.75, 'Emission Strength').to((0.0, 0.1, 0.1, 1), 'Base Color')
         tube('bolt', [C(0.1, -1.05, -0.95), C(0.1, -0.58, -0.45), C(0.1, -0.40, -0.72), C(0.1, 0.16, -0.40), C(0.1, 0.38, -0.80), C(0.1, 1.05, -0.62)], 0.062, bolt.m, 8, taper=[0.3, 1, 1, 1, 1, 0.2], up=(1, 0, 0))
+    elif name == 'mud':  # a flying ball of mud, bubbling and dripping
+        k = M.N('mud')
+        k.to(k.mix(k.noise(3, 5), (0.24, 0.115, 0.048), (0.48, 0.27, 0.125)), 'Base Color').to(0.16, 'Roughness').to(k.bump(k.noise(9, 4), 0.25, 0.03), 'Normal')
+        s = Sculpt().ell((0, 0, 0.08), (0.62, 0.62, 0.60))
+        for y, z, r, x in ((-0.28, 0.42, 0.23, 0.45), (0.30, 0.30, 0.17, 0.52), (0.02, -0.12, 0.20, 0.58), (-0.36, -0.10, 0.12, 0.52)):
+            s.ell((x, y, z), (r, r, r), k=0.05)
+        for y, z, ln, r in ((-0.42, -0.35, 0.42, 0.12), (0.0, -0.45, 0.60, 0.15), (0.40, -0.32, 0.36, 0.11)):
+            s.path([C(0.1, y * 0.8, z + 0.15), C(0.1, y, z - ln * 0.55), C(0.1, y * 1.05, z - ln)], [r * 1.3, r * 0.55, r], 0.08)
+        s.mesh('ball', 0.025, k.m, noise=lambda P: 0.02 * fbm(P, 3.5, 3, 4))
+        for y, z, r in ((-0.82, 0.55, 0.13), (0.78, 0.62, 0.16), (0.90, 0.05, 0.09), (-0.88, 0.02, 0.10), (0.42, 0.98, 0.10), (-0.45, 1.0, 0.08)):
+            Sculpt().ell((0, y, z), (r, r, r * 1.15)).mesh('drop', 0.02, k.m)
+    elif name == 'wave':  # a breaking wave, curling over
+        k = M.N('water')
+        z = k.n('ShaderNodeSeparateXYZ', {0: k.n('ShaderNodeTexCoord').outputs['Object']}).outputs[2]
+        k.to(k.ramp(k.n('ShaderNodeMapRange', {0: z, 1: -0.95, 2: 0.95}).outputs[0], [(0.0, (0.010, 0.10, 0.26)), (0.55, (0.015, 0.30, 0.52)), (1.0, (0.10, 0.66, 0.76))]), 'Base Color').to(0.10, 'Roughness').to((0.02, 0.35, 0.55, 1), 'Emission Color').to(0.35, 'Emission Strength').to(k.bump(k.noise(5, 4), 0.3, 0.03), 'Normal')
+        foam = M.N('foam')
+        foam.to((0.90, 0.96, 0.98, 1), 'Base Color').to(0.5, 'Roughness').to((0.6, 0.8, 0.9, 1), 'Emission Color').to(0.25, 'Emission Strength')
+        s = Sculpt()
+        arc = lambda t, r: C(0, 0.10 - math.cos(t) * r, -0.02 + math.sin(t) * r)
+        s.path([C(0, -1.15, -0.85), C(0, -0.92, -0.45), arc(0.25, 0.80), arc(0.95, 0.76), arc(1.6, 0.70), arc(2.2, 0.62), arc(2.75, 0.55)], [0.42, 0.42, 0.36, 0.29, 0.22, 0.15, 0.07], 0.12)
+        s.path([C(0, -1.05, -0.85), C(0, 0.0, -0.88), C(0, 1.10, -0.90)], [0.34, 0.27, 0.16], 0.18)
+        s.mesh('water', 0.03, k.m, noise=lambda P: 0.02 * np.sin(P[..., 1] * 7 + P[..., 2] * 9))
+        c = Sculpt()
+        for i in range(17):
+            t = 0.9 + 2.0 * i / 16
+            r = 0.13 + 0.05 * math.sin(i * 2.3)
+            c.ell(arc(t, 0.78 - 0.10 * (i / 16)) + C(0.16, 0, 0.04), (r, r, r), k=0.04)
+        for y, q in ((0.95, 0.12), (0.70, 0.15), (0.42, 0.11), (1.12, 0.08)):
+            c.ell((0.18, y, -0.70), (q, q, q), k=0.04)
+        c.mesh('foam', 0.022, foam.m)
+        for y, zz, r in ((0.90, 0.52, 0.09), (0.62, 0.92, 0.07), (1.02, 0.18, 0.06), (0.25, 1.02, 0.06)):
+            Sculpt().ell((0.1, y, zz), (r, r, r)).mesh('drop', 0.015, foam.m)
     elif name == 'dodge':
         n = 5
         a = np.linspace(-0.15, 0.95, n)
@@ -402,7 +467,7 @@ def icon(name, px=192, samples=40):
     print('saved icon', name)
 
 
-ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest', 'leaf', 'ember', 'glow']
+ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest', 'leaf', 'ember', 'glow', 'mud', 'wave']
 
 if __name__ == '__main__':
     what = sys.argv[1]

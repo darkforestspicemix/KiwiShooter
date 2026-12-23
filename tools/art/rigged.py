@@ -481,6 +481,10 @@ def four_legs(name, p, size, seed=3):
                 par = k + s
     bones.update(p.get('bones', {}))
     toes, claws = p.get('toes', (-0.6, -0.2, 0.2, 0.6)), p.get('claws', 0.12)
+    # Standing on its hind legs: the forepaws are hands, held up instead of planted on the ground.
+    hands, legz, arm = p.get('hands'), p.get('legz', J['lower'][2]), p.get('arm', 1.0)
+    foot = lambda k, c, z: c if hands and k == 'paw' else A(c[0], c[1], z)
+    size_of = lambda k: p['paw'] * (hands or 1.0) if k == 'paw' else p['paw']
 
     # --- one sculpt for the whole animal ---
     b = Sculpt()
@@ -496,16 +500,17 @@ def four_legs(name, p, size, seed=3):
     lr = p['lr']
     for s, m in sides:
         q = lambda k: J[k] * m
-        b.ell((q('upper') + q('lower')) / 2 + A(0, 0, 0.06), (lr * 1.45, lr * 1.15, lr * 2.3), k=0.12)
-        b.cap(q('upper'), q('lower'), lr * 1.35, lr * 1.05, 0.08)
-        b.cap(q('lower'), q('paw'), lr * 1.0, lr * 0.80, 0.04)
+        la = lr * arm
+        b.ell((q('upper') + q('lower')) / 2 + A(0, 0, 0.06), (la * 1.45, la * 1.15, la * 2.3), k=0.12)
+        b.cap(q('upper'), q('lower'), la * 1.35, la * 1.05, 0.08)
+        b.cap(q('lower'), q('paw'), la * 1.0, la * 0.80, 0.04)
         b.ell((q('thigh') + q('shin')) / 2 + A(-0.02, 0, 0.05), (lr * 2.1, lr * 1.35, lr * 2.4), k=0.12)
         b.cap(q('thigh'), q('shin'), lr * 1.7, lr * 1.15, 0.08)
         b.cap(q('shin'), q('hock'), lr * 1.0, lr * 0.70, 0.04)
         b.cap(q('hock'), q('toes'), lr * 0.72, lr * 0.75, 0.03)
         for k in ('paw', 'toes'):
-            c, w = q(k), p['paw']
-            c = A(c[0], c[1], w * 0.62)
+            w = size_of(k)
+            c = foot(k, q(k), w * 0.62)
             b.ell(c + A(w * 0.40, 0, 0), (w * 1.10, w * 0.92, w * 0.66), k=0.05)
             for t in toes:
                 b.ell(c + A(w * (1.22 - 0.30 * abs(t)), w * t, -w * 0.10), (w * 0.42, w * 1.08 / len(toes), w * 0.42), k=0.018)
@@ -521,11 +526,12 @@ def four_legs(name, p, size, seed=3):
     legw = {}
     for s, m in sides:
         q = lambda k: J[k] * m
-        legw.update({'upper' + s: [(q('upper') + A(0, 0, -0.10), q('lower'), lr * 1.15)], 'lower' + s: [(q('lower'), q('paw'), lr * 0.85)], 'paw' + s: [(q('paw') * A(1, 1, 0.6), q('paw') * A(1, 1, 0.6) + A(p['paw'] * 1.2, 0, 0), p['paw'] * 0.75)],
+        legw.update({'upper' + s: [(q('upper') + A(0, 0, -0.10), q('lower'), lr * 1.15)], 'lower' + s: [(q('lower'), q('paw'), lr * 0.85)], 'paw' + s: [(foot('paw', q('paw'), J['paw'][2] * 0.6), foot('paw', q('paw'), J['paw'][2] * 0.6) + A(size_of('paw') * 1.2, 0, 0), size_of('paw') * 0.75)],
                      'thigh' + s: [(q('thigh') + A(0, 0, -0.10), q('shin'), lr * 1.35)], 'shin' + s: [(q('shin'), q('hock'), lr * 0.85)], 'hock' + s: [(q('hock'), q('toes'), lr * 0.7)], 'toes' + s: [(q('toes') * A(1, 1, 0.6), q('toes') * A(1, 1, 0.6) + A(p['paw'] * 1.2, 0, 0), p['paw'] * 0.75)]})
     reach.update(legw)
     if p.get('jawline'):
         reach['jaw'] = [p['jawline']]
+        reach['head'].append(p['snoutline'])  # or an opening jaw would pull the nose down with it
     for i in range(4):
         reach[f'tail{i + 1}'] = [(tailp[i] + (A(-0.10, 0, 0.0) if i == 0 else 0), tailp[i + 1], p['tailr'][i])]
     rig = Rig(bones, reach, 0.045)
@@ -538,7 +544,7 @@ def four_legs(name, p, size, seed=3):
     mids, segs = (ax[:-1] + ax[1:]) / 2, unit(np.diff(ax, axis=0))
     tail_d = lambda P: np.linalg.norm(P[:, None] - mids[None], axis=2)
     tailness = lambda P: (P[:, 0] < tailp[0][0] - 0.02).astype(float)
-    legness = lambda P: smooth(P[:, 2], J['lower'][2] + 0.10, J['lower'][2] - 0.08) * (1 - tailness(P))
+    legness = lambda P: smooth(P[:, 2], legz + 0.10, legz - 0.08) * (1 - tailness(P))
     F = p['fur']
 
     def length(P):
@@ -627,9 +633,10 @@ def four_legs(name, p, size, seed=3):
         e.location, e.rotation_euler, e['detail'] = J['eye'] * m, (0, 0.06, p['eyaw'] * y), 1.7
         items.append((e, 'head'))
         for k in ('paw', 'toes'):
-            c, wd = J[k] * m, p['paw']
+            wd = size_of(k)
+            c = foot(k, J[k] * m, wd * 0.62)
             for t in toes if claws else ():
-                q = A(c[0] + wd * (1.50 - 0.30 * abs(t)), c[1] + wd * t, wd * 0.55)
+                q = A(c[0] + wd * (1.50 - 0.30 * abs(t)), c[1] + wd * t, c[2] - wd * 0.07)
                 items.append((tube('claw', [q, q + A(wd * 0.28, 0, 0.0), q + A(wd * 0.48, 0, -wd * 0.24)], wd * claws, M.horn((0.80, 0.74, 0.62), (0.30, 0.24, 0.18), 0, -9, -8), 6, taper=[1, 0.75, 0.1]), k + s))
     items += p['mouth'](hc, hr, J, rng)
     if p.get('extra'):

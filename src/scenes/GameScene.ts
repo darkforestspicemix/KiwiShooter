@@ -9,6 +9,9 @@ import type { Hazard, HazardHost } from '../hazards/Hazard';
 import { AutumnHazard } from '../hazards/AutumnHazard';
 import { CavesHazard } from '../hazards/CavesHazard';
 import { VolcanoHazard } from '../hazards/VolcanoHazard';
+import { GeyserHazard } from '../hazards/GeyserHazard';
+import { FiordHazard } from '../hazards/FiordHazard';
+import { RingWaves } from '../hazards/RingWaves';
 import type { GoalHost, GoalRun } from '../goals/GoalRun';
 import { BountyRun } from '../goals/BountyRun';
 import { ForageRun } from '../goals/ForageRun';
@@ -58,7 +61,7 @@ import { loadView3D, view3dIfLoaded, view3dReadyFor } from '../view3d/loader';
 import { FpsMonitor, loadQuality, saveQuality } from '../view/quality';
 import { markMet } from '../systems/bestiary';
 import { sparkChain } from '../systems/hazards';
-import { loadWorlds, markWorld } from '../systems/worlds';
+import { loadWorlds, markWorld, offerWays } from '../systems/worlds';
 import { loadViewMode, otherMode, saveViewMode, type ViewMode } from '../view/viewMode';
 import { sfx, type SfxName } from '../audio/sfx';
 import { t } from '../i18n';
@@ -77,6 +80,8 @@ const THEMES = {
   // Stone all round: in the caves pillars, on the volcano cooled lava. The logs are ridges, and burnt trunks.
   caves: { ground: 'ground-cave', tree: 'rock-cave', log: 'log-ridge', logV: 'logV-ridge', background: '#05080d', snowfall: false, canopy: false },
   volcano: { ground: 'ground-ash', tree: 'rock-lava', log: 'log-burnt', logV: 'logV-burnt', background: '#1a0f0c', snowfall: false, canopy: false },
+  geysers: { ground: 'ground-sinter', tree: 'rock-sinter', log: 'log-bleached', logV: 'logV-bleached', background: '#8f8068', snowfall: false, canopy: false },
+  fiord: { ground: 'ground-fiord', tree: 'tree-rimu', log: 'log-wet', logV: 'logV-wet', background: '#1b2a2c', snowfall: false, canopy: true },
 } as const;
 
 /** What the scene needs from whichever boss is out. */
@@ -95,6 +100,8 @@ const FIRE_SOUND: Record<string, SfxName> = {
   Leaf: 'leafShot',
   Glow: 'glowShot',
   Ember: 'emberShot',
+  Mud: 'mudShot',
+  Wave: 'waveShot',
 };
 
 /** How far the kiwi looks for something to shoot when a tap leaves the aiming to it: about what a phone shows. */
@@ -105,9 +112,9 @@ const AIM_REACH_PX = 230;
 const DEATH_CRY: Partial<Record<EnemyKind, SfxName>> = {
   rat: 'die-rat', stoat: 'die-stoat', cat: 'die-cat', possum: 'die-possum', dog: 'die-dog', hedgehog: 'die-hedgehog',
 };
-const ROAR: Partial<Record<EnemyKind, SfxName>> = { boar: 'roar-boar', matriarch: 'roar-matriarch', bighog: 'roar-bighog', stag: 'roar-stag', whitepossum: 'roar-whitepossum', goat: 'roar-goat' };
+const ROAR: Partial<Record<EnemyKind, SfxName>> = { boar: 'roar-boar', matriarch: 'roar-matriarch', bighog: 'roar-bighog', stag: 'roar-stag', whitepossum: 'roar-whitepossum', goat: 'roar-goat', ferret: 'roar-ferret', wallaby: 'roar-wallaby' };
 /** What a boss is heard to do when it calls for help. */
-const CALL_CRY: Partial<Record<EnemyKind, string>> = { stag: 'BELLOW!', whitepossum: 'SCREECH!' };
+const CALL_CRY: Partial<Record<EnemyKind, string>> = { stag: 'BELLOW!', whitepossum: 'SCREECH!', ferret: 'DOOK DOOK!' };
 /** The 2D view is drawn a little larger on touch screens. */
 const PHONE_ZOOM_2D = 1.35;
 /** Distance the kiwi covers per step. */
@@ -171,6 +178,11 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   private portals!: Portals;
   /** The map's own dangers, where it has any. */
   private hazard: Hazard | null = null;
+  private waterRings!: RingWaves;
+  /** The 2D view's rain. */
+  private rain: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
+  /** Where this map's portals lead: two of the ways on, drawn when the map begins. */
+  private ways: number[] = [];
   private leaving = false;
   /** What this wave is about, besides surviving; null in a plain fight. */
   private goal: GoalRun | null = null;
@@ -215,6 +227,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.score = this.run.score;
     this.kills = this.run.kills;
     this.boss = null;
+    this.rain = null;
     this.clock = 0;
     this.over = false;
 
@@ -311,6 +324,9 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.hud = new Hud(this);
     this.fx = new Effects(this, this.viewBus);
     this.hazard = this.makeHazard(spawn);
+    this.waterRings = new RingWaves(this, this.kiwi, (n) => this.over || this.hurtKiwi(n));
+    const been = loadWorlds();
+    this.ways = offerWays(this.chapter.next, (to) => !been.has(CHAPTERS[to].id), this.rng);
     // Guards of a wanted animal are called in too, but they stay at its side: only a boss tells its helpers to hide.
     this.spawner.onArrival = (e, called) => {
       if (!called || this.boss) this.hazard?.onArrival(e, called);
@@ -392,6 +408,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       }
     }
     if (theme.snowfall) this.startSnowfall();
+    if (this.chapter.biome === 'fiord') this.startRain();
     if (this.chapter.biome === 'coast') {
       this.tide = new TideCycle(COAST);
       this.tide.begin(this.now);
@@ -409,7 +426,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 
     const onIce = this.ice.some((e) => inEllipse(this.kiwi, e));
     const line = this.updateTide(time);
-    this.kiwi.updateControl(aim.x, aim.y, time, onIce ? WINTER.iceGrip : null, delta, (this.kiwi.y > line ? COAST.waterSpeedMul : 1) * (this.goal?.kiwiSpeed ?? 1));
+    this.kiwi.updateControl(aim.x, aim.y, time, onIce ? WINTER.iceGrip : null, delta, (this.kiwi.y > line ? COAST.waterSpeedMul : 1) * (this.hazard?.speedAt(this.kiwi) ?? 1) * (this.goal?.kiwiSpeed ?? 1));
 
     if (fire) {
       const muzzle = this.kiwi.muzzle();
@@ -428,7 +445,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         this.metKinds.add(e.kind);
         markMet(e.kind); // for the gallery
       }
-      e.terrainMul = e.y > line ? COAST.waterSpeedMul : 1;
+      e.terrainMul = (e.y > line ? COAST.waterSpeedMul : 1) * (e === this.boss ? 1 : (this.hazard?.speedAt(e) ?? 1));
       e.send(this.goal?.errand(e) ?? null, time);
       e.tick(this.kiwi, time);
       const fire = e.burnNow(time);
@@ -438,6 +455,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     }
 
     this.hazard?.update(time);
+    this.waterRings.update(delta);
     if (this.over) return; // a rock or the lava got the kiwi
 
     this.updateHud(time);
@@ -564,6 +582,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     v3.render(this.snapshot());
     this.v3 = v3;
     this.cams.setWorldVisible(false);
+    this.rain?.setVisible(false); // it has its own
     this.fpsMonitor.reset();
   }
 
@@ -573,6 +592,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     view3dIfLoaded()?.hide();
     this.v3 = null;
     this.cams.setWorldVisible(true);
+    this.rain?.setVisible(true);
   }
 
   /** Current game time (see clock). */
@@ -602,7 +622,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   private roundOver(boss: boolean, last: boolean): void {
     if (this.over) return;
     if (last && isLastChapter(this.run.chapter)) return this.victory();
-    if (last && this.v3) for (const next of this.chapter.next) void loadView3D(CHAPTERS[next]); // whoever lives there
+    if (last && this.v3) for (const next of this.ways) void loadView3D(CHAPTERS[next]); // whoever lives there
     const picks = boss ? (this.run.mode === 'bossRush' ? 2 : 1) : this.goalWon ? 1 : 0;
     this.offerCards(picks, t(boss ? 'BOSS DEFEATED' : 'GOAL COMPLETE'), () => {
       if (last) this.openPortals();
@@ -641,7 +661,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 
   /** Opens the ways on to the left and right of the kiwi, like a fork in the path, so that both can be seen and compared. */
   private openPortals(): void {
-    const { next } = this.chapter;
+    const next = this.ways;
     const away = CHAPTER_FLOW.portalAwayPx;
     const visited = loadWorlds();
     const midX = Phaser.Math.Clamp(this.kiwi.x, away + 110, WORLD.width - away - 110);
@@ -699,7 +719,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 
   private makeHazard(spawn: { x: number; y: number }): Hazard | null {
     const { biome, mapSeed } = this.chapter;
-    const Kind = biome === 'autumn' ? AutumnHazard : biome === 'caves' ? CavesHazard : biome === 'volcano' ? VolcanoHazard : null;
+    const Kind = biome === 'autumn' ? AutumnHazard : biome === 'caves' ? CavesHazard : biome === 'volcano' ? VolcanoHazard : biome === 'geysers' ? GeyserHazard : biome === 'fiord' ? FiordHazard : null;
     return Kind && new Kind(this.hazardHost(), { rng: createRng(mapSeed + 1), spawn, clear: (x, y, extra) => this.spawnerReadyClear(x, y, extra) });
   }
 
@@ -723,6 +743,14 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       shots: () => [...active(this.bullets), ...active(this.specials)],
       hurtKiwi: (n) => this.over || this.hurtKiwi(n),
       hurtEnemy: (e, n) => this.damageEnemy(e, n, false),
+      kiwiHeading: () => this.kiwi.heading,
+      tossKiwi: (to, ms, n) => {
+        if (this.over || this.leaving || this.kiwi.isInvulnerable(this.now)) return;
+        this.hurtKiwi(n);
+        if (this.over) return;
+        this.kiwi.toss(to, ms, this.now);
+        this.floatText(this.kiwi.x, this.kiwi.y - 40, t('WHEEE!'), '#bff6ff', 24);
+      },
       emit: (e) => this.viewBus.emit(e),
       play: (name, at, gain) => sfx.play(name, at, gain),
       shake: (ms, intensity) => this.cameras.main.shake(ms, intensity),
@@ -1154,6 +1182,14 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       if (next.length) this.fx.spark([enemy, ...next].map(({ x, y }) => ({ x, y })));
       for (const e of next) this.damageEnemy(e, damage * chainMul);
     }
+    if (bullet.splashRadius > 0) {
+      this.fx.splat(enemy.x, enemy.y, bullet.splashRadius);
+      const others = (this.enemies.getChildren() as Enemy[]).filter((e) => e !== enemy && e.active && !e.untargetable);
+      for (const i of withinRadius(others, enemy, bullet.splashRadius)) {
+        others[i].chill(slowMul, slowMs, this.now);
+        this.damageEnemy(others[i], damage * bullet.splashMul);
+      }
+    }
     if (knockback > 0) enemy.knock(rotation, knockback, stunMs, this.now);
   }
 
@@ -1195,6 +1231,22 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     if (!this.over) this.hazard?.dropRocks(count);
   }
 
+  /** EnemyHost: the Ferret's front doors. */
+  nearestVent(to: { x: number; y: number }): { x: number; y: number } | null {
+    return this.hazard?.nearestVent(to) ?? null;
+  }
+
+  wakeVents(n: number, ms: number): { x: number; y: number }[] {
+    return this.hazard?.wakeVents(n, ms) ?? [];
+  }
+
+  /** EnemyHost: the Wallaby's stomp. */
+  ringWave(x: number, y: number): void {
+    if (this.over) return;
+    sfx.play('splash', { x, y });
+    this.waterRings.add(x, y);
+  }
+
   /** EnemyHost: the White Possum's screech. */
   dimLights(ms: number): void {
     this.hazard?.dim(ms);
@@ -1233,6 +1285,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       ],
       pickups: pickupViews(this.pickups),
       terrain: this.hazard?.view() ?? {},
+      waves: this.waterRings?.views() ?? [],
       portals: this.portals?.views() ?? [],
       removedObstacles: [...this.removedObstacles],
       crackedObstacles: [...this.crackedObstacles],
@@ -1264,6 +1317,8 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       cracks: [],
       piles: [],
       lamps: [],
+      vents: [],
+      pools: [],
       ...this.hazard?.describe(),
       floodDepth: this.chapter.biome === 'coast' ? COAST.floodDepth : 0,
     };
@@ -1409,6 +1464,23 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       })
       .setScrollFactor(0)
       .setDepth(90);
+  }
+
+  private startRain(): void {
+    const { width, height } = this.scale;
+    this.rain = this.add
+      .particles(0, -20, 'raindrop', {
+        x: { min: 0, max: width * 1.2 },
+        speedY: { min: 900, max: 1200 },
+        speedX: -160,
+        lifespan: (height + 60) / 0.9,
+        alpha: { min: 0.25, max: 0.5 },
+        quantity: 4,
+        frequency: 16,
+      })
+      .setScrollFactor(0)
+      .setDepth(90)
+      .setVisible(!this.v3);
   }
 
   /** EnemyHost: possums throw through this. */

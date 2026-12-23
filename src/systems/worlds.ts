@@ -20,6 +20,12 @@ export function loadWorlds(st: Storage | undefined = storage()): Set<string> {
   }
 }
 
+/** Which ways open: `n` of the possible ones, those that lead somewhere new first, in no particular order otherwise. */
+export function offerWays(next: readonly number[], isNew: (chapter: number) => boolean, rng: () => number, n = 2): number[] {
+  const drawn = next.map((to) => ({ to, turn: rng() + (isNew(to) ? 0 : 1) })).sort((a, b) => a.turn - b.turn);
+  return drawn.slice(0, n).map((d) => d.to);
+}
+
 export function markWorld(id: string, st: Storage | undefined = storage()): void {
   const seen = loadWorlds(st);
   if (seen.has(id)) return;

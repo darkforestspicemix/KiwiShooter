@@ -10,7 +10,7 @@ function painted(scene: Phaser.Scene, key: string, w: number, h: number, draw: (
   tex.refresh();
 }
 
-/** The 2D view's sprites for the Autumn Forest, the Glow-worm Caves and the Volcano. */
+/** The 2D view's sprites for the Autumn Forest, the Glow-worm Caves, the Volcano, the Geyser Fields and the Stormy Fiord. */
 export function worldTextures(scene: Phaser.Scene, g: G): void {
   const speckled = (key: string, base: number, bits: [number, number][], r: number, colors: number[]) => {
     g.clear();
@@ -121,7 +121,71 @@ export function worldTextures(scene: Phaser.Scene, g: G): void {
   g.fillStyle(0xfff0b8).fillCircle(13, 8, 3);
   g.generateTexture('fireball', 20, 16);
 
+  // --- The Geyser Fields ---
+  speckled('ground-sinter', 0xb0a690, bits, 3.5, [0xc4b9a0, 0xa09680, 0xb8824e]);
+  stone('rock-sinter', [0x9a8d78, 0xc2b59c, 0xe2d8c2, 0xd08a3c]);
+  ridge('bleached', [0x8a7e6c, 0xcfc4ae, 0x6a5f50]);
+  g.clear();
+  g.fillStyle(0xd98a3a, 0.5).fillCircle(32, 32, 31);
+  g.fillStyle(0xd8ccb4).fillCircle(32, 32, 24);
+  g.fillStyle(0xa89a80).fillCircle(32, 32, 17);
+  g.fillStyle(0x1f5a66).fillCircle(32, 32, 12);
+  g.fillStyle(0x59c0cc).fillCircle(29, 29, 6);
+  g.generateTexture('vent', 64, 64);
+  g.clear();
+  g.fillStyle(0x6e4322).fillCircle(13, 9, 8.5).fillCircle(5, 7, 4).fillCircle(4, 13, 2.5);
+  g.fillStyle(0xb87a45).fillCircle(15, 6, 3.4);
+  g.generateTexture('mudball', 23, 18);
+
+  // --- The Stormy Fiord ---
+  speckled('ground-fiord', 0x35423a, bits, 3.2, [0x2c3831, 0x3f5440, 0x4a5450]);
+  g.clear();
+  g.fillStyle(0x14301e).fillCircle(40, 40, 38);
+  for (let i = 0; i < 9; i++) {
+    const a = i * 0.698;
+    g.fillStyle(i % 2 ? 0x2c5c34 : 0x234c2c).fillEllipse(40 + Math.cos(a) * 22, 40 + Math.sin(a) * 22, 22, 22);
+  }
+  g.fillStyle(0x3d7444).fillCircle(37, 36, 12);
+  g.generateTexture('tree-rimu', 80, 80);
+  ridge('wet', [0x2a1e16, 0x5a4636, 0x4f7a3c]);
+  g.clear();
+  g.lineStyle(9, 0x2f8fd8).beginPath().arc(4, 24, 20, -1.1, 1.1).strokePath();
+  g.lineStyle(4, 0xe8fbff).beginPath().arc(6, 24, 21, -1.05, 1.05).strokePath();
+  g.generateTexture('wave', 32, 48);
+  g.clear();
+  const zig: [number, number][] = [[44, 0], [30, 70], [46, 74], [24, 160], [40, 164], [30, 260]];
+  for (const [w, c, a] of [[13, 0x7f9cff, 0.45], [5, 0xffffff, 1]] as const) {
+    g.lineStyle(w, c, a).beginPath().moveTo(...zig[0]);
+    for (const p of zig.slice(1)) g.lineTo(...p);
+    g.strokePath();
+  }
+  g.generateTexture('bolt', 60, 260);
+  g.clear();
+  g.lineStyle(1.6, 0xcfe6f4, 0.8).beginPath().moveTo(4, 0).lineTo(1, 20).strokePath();
+  g.generateTexture('raindrop', 6, 21);
+
   // --- Their bosses, all facing right ---
+  g.clear(); // The Ferret
+  g.fillStyle(0x3a2a20).fillEllipse(12, 24, 26, 12);
+  g.fillStyle(0xcdb98c).fillEllipse(44, 24, 54, 26);
+  g.fillStyle(0xeee2c4).fillEllipse(44, 23, 44, 16);
+  g.fillStyle(0x3a2a20).fillEllipse(30, 10, 14, 8).fillEllipse(30, 38, 14, 8).fillEllipse(62, 11, 13, 7).fillEllipse(62, 37, 13, 7);
+  g.fillStyle(0xf2e8d0).fillEllipse(74, 24, 26, 20);
+  g.fillStyle(0x3a2a20).fillEllipse(77, 24, 9, 19);
+  g.fillStyle(0xcdb98c).fillCircle(66, 14, 4).fillCircle(66, 34, 4);
+  g.fillStyle(0xff4030).fillCircle(78, 19, 2.2).fillCircle(78, 29, 2.2);
+  g.fillStyle(0xd88080).fillCircle(87, 24, 2.6);
+  g.generateTexture('ferret', 92, 48);
+  g.clear(); // Furious Wallaby
+  g.lineStyle(9, 0x6a4a38).beginPath().moveTo(4, 34).lineTo(30, 34).strokePath();
+  g.fillStyle(0x5a3e30).fillEllipse(38, 14, 34, 14).fillEllipse(38, 54, 34, 14);
+  g.fillStyle(0x7c5642).fillEllipse(40, 34, 44, 40);
+  g.fillStyle(0xa07a60).fillEllipse(42, 34, 32, 24);
+  g.fillStyle(0x7c5642).fillEllipse(68, 34, 28, 20);
+  g.fillStyle(0x5a3e30).fillEllipse(56, 18, 20, 9).fillEllipse(56, 50, 20, 9);
+  g.fillStyle(0x2a1c16).fillCircle(81, 34, 4);
+  g.fillStyle(0xffc030).fillCircle(70, 27, 2.6).fillCircle(70, 41, 2.6);
+  g.generateTexture('wallaby', 88, 68);
   g.clear(); // The Stag
   g.fillStyle(0x5e2f14).fillEllipse(34, 40, 58, 36);
   g.fillStyle(0x8a4a22).fillEllipse(34, 38, 48, 26);

@@ -6,6 +6,7 @@ import { Air, environment, Lens, MOOD, type Mood } from './atmosphere';
 import { buildCharacter, type CharacterId, type CharacterRig } from './characters';
 import { groundMaterial, SHARED } from './pbr';
 import { dress } from './sculpted';
+import { plumes, pool, type Plume } from './waterworks';
 import type { Biome } from '../config/chapters';
 
 export { loadAssets } from './assets';
@@ -17,7 +18,7 @@ export interface Rect {
   height: number;
 }
 
-const HOME: Partial<Record<CharacterId, Biome>> = { stoat: 'winter', matriarch: 'winter', hedgehog: 'coast', bighog: 'coast', stag: 'autumn', whitepossum: 'caves', goat: 'volcano' };
+const HOME: Partial<Record<CharacterId, Biome>> = { stoat: 'winter', matriarch: 'winter', hedgehog: 'coast', bighog: 'coast', stag: 'autumn', whitepossum: 'caves', goat: 'volcano', ferret: 'geysers', wallaby: 'fiord' };
 /** Studio settings per place: haze colour and thickness, ambient and key light. */
 const STUDIO: Record<Biome, { fog: number; density: number; hemi: number; key: number }> = {
   bush: { fog: 0x0d2224, density: 0.036, hemi: 1.3, key: 6 },
@@ -26,6 +27,8 @@ const STUDIO: Record<Biome, { fog: number; density: number; hemi: number; key: n
   autumn: { fog: 0x6a4a28, density: 0.030, hemi: 0.8, key: 5 },
   caves: { fog: 0x04101e, density: 0.030, hemi: 0.9, key: 3.2 },
   volcano: { fog: 0x34160e, density: 0.030, hemi: 0.9, key: 4.6 },
+  geysers: { fog: 0x8a9a9a, density: 0.026, hemi: 0.6, key: 4.4 },
+  fiord: { fog: 0x20323a, density: 0.030, hemi: 1.0, key: 4.2 },
 };
 /** The stage's middle, in the coordinates of the air around it. */
 const CENTRE = new THREE.Vector3(12, 0, 12);
@@ -191,6 +194,26 @@ export class ModelViewer {
       ring('basalt', 13, 8, 18, 1, 2.8);
       ring('lavarock1', 8, 5, 9, 0.4, 1, 0.1);
       ring('charred', 5, 9, 13, 0.9, 1.3);
+    } else if (biome === 'geysers') {
+      ring('sinter2', 11, 7, 17, 0.7, 2.4);
+      ring('sinter1', 8, 5, 9, 0.3, 0.9, 0.1);
+      ring('deadtree', 6, 9, 14, 0.9, 1.4);
+      const steam: Plume[] = [];
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.047 + 0.4;
+        const at = { x: Math.cos(a) * 9.5, z: Math.sin(a) * 9.5 };
+        const p = pool('hot', 2.6, { sky: mood.fog, sun: new THREE.Vector3(...mood.sunAt) });
+        p.position.x = at.x;
+        p.position.z = at.z;
+        this.set.add(p);
+        steam.push({ ...at, w: 5, h: 7 });
+      }
+      this.set.add(plumes(steam, 0xf6faf8, 0.4));
+    } else if (biome === 'fiord') {
+      ring('cliff', 9, 17, 19, 1.0, 1.3);
+      ring('rimu1', 6, 10.5, 14, 0.9, 1.2);
+      ring('fern', 14, 4.8, 8, 0.7, 1.2);
+      ring('fiordrock', 6, 5.5, 9, 0.4, 0.9, 0.15);
     } else {
       ring('seastack', 13, 7, 17, 0.5, 2.4);
       ring('driftlog', 3, 6, 8, 0.7, 0.9, 0.3);

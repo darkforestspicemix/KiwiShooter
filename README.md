@@ -79,6 +79,10 @@ Each weapon keeps its own cooldown, so switching never resets it.
 
 | **The Goat** (boss) | 15 | Rams in a straight line, leaps onto the red circle, stamps until rocks fall from the sky. Lava doesn't hurt it. Enraged below 40% | Make it ram a rock (stunned, 1.5× damage), or hit it as it catches its breath after a leap |
 
+| **The Ferret** (boss) | 10 | Dives into a geyser; a few near you start to bubble and it shoots out of one of them (red circle where it lands). Quick zigzag dashes, and a "Dook dook!" that calls rats. Enraged below 40% | Keep off the bubbling geysers, then hit it when it lands on its nose (1.5× damage) |
+
+| **The Furious Wallaby** (boss) | 15 | Bounds after you (red circles), stamps rings of water that spread with gaps in them, brings down lightning. Enraged below 40% | Stand in a gap or dodge through the ring; hit it while it catches its breath (1.5× damage). A lightning strike weakens it too |
+
 Enemies that attack show **!** first, so every hit can be avoided.
 
 ## Abilities
@@ -104,11 +108,13 @@ A run is three maps long, one from each stage:
 | 1 | 1–5 | **Native Bush**: trees and logs | Fern Flinger | Wild Boar |
 | 2 | 6–10 | **Winter Alps**: snow, **ice** (you slide), **snowdrifts** (cover that breaks when shot), falling snow | **Frost Flinger** (shots slow enemies 40% for 1.2 s) | **Stoat Warlord** |
 | 2 | 6–10 | **Autumn Forest**: some predators **hide in the leaf piles** and jump out when you come near; shoot the pile first and they are the ones caught by surprise | **Leaf Blades** (two at once, each cutting through an enemy) | **The Stag** |
+| 2 | 6–10 | **Geyser Fields**: ten **geysers** erupt like clockwork, every 8 s (they bubble first), and throw whoever is on them into the air, you included; hot pools and mud slow everyone down | **Mud Popper** (balls that burst and splash) | **The Ferret** |
 | 3 | 11–15 | **The Coast**: sand, boulders, driftwood, rock pools; every 40 s **the tide** floods the bottom third of the map for 12 s (4 s warning) and everyone in the water moves at 55% | **Pāua Disc** (ricochets off rocks and logs twice) | **Giant Hedgehog** |
 | 3 | 11–15 | **Glow-worm Caves**: you see only what is near the kiwi, the lantern mushrooms or your **shots, which light the way**; **stones fall** where a circle appears | **Glow-worm Beam** (sparks jump to two enemies nearby) | **White Possum** |
 | 3 | 11–15 | **The Volcano**: **cracks** in the ground glow, fill with lava, then cool; **rocks** fall from the sky. Both hurt predators too | **Ember Blaster** (sets enemies on fire) | **The Goat** |
+| 3 | 11–15 | **Stormy Fiord**: **lightning** strikes where a circle appears, and in a **puddle** it reaches the whole puddle, 1.5× as hard. It hurts and dazes predators too | **Surge Cannon** (a wave that rolls through several enemies and pushes them back) | **The Furious Wallaby** |
 
-The Alps lead to the Coast or the Volcano, the Autumn Forest to the Caves or the Volcano. `?play&chapter=1` to `6` starts on a map (Bush, Alps, Coast, Autumn Forest, Caves, Volcano).
+Two ways on are drawn from those a map leads to, ones you haven't seen first: the Bush leads to the Alps, the Autumn Forest or the Geyser Fields; the Alps to the Coast, the Volcano or the Fiord; the Autumn Forest to the Caves, the Volcano or the Fiord; the Geyser Fields to the Coast, the Caves or the Volcano. `?play&chapter=1` to `8` starts on a map (Bush, Alps, Coast, Autumn Forest, Caves, Volcano, Geyser Fields, Fiord).
 
 ## Collectibles
 
@@ -166,6 +172,7 @@ Best with headphones: every sound comes from where it happens, so a growl on the
 | Difficulty levels, spatial sound, 4K performance | ✅ |
 | Goals, game modes | ✅ |
 | Autumn Forest, Glow-worm Caves, Volcano, and a choice of two portals | ✅ |
+| Geyser Fields and Stormy Fiord | ✅ |
 
 What's next, and the decisions behind it: [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -176,7 +183,7 @@ What's next, and the decisions behind it: [docs/ROADMAP.md](docs/ROADMAP.md).
 - `src/systems/waves.ts`: difficulty curve and wave loop (no Phaser, fully tested)
 - `src/config/modes.ts`: which wave has which goal in each mode, and who is wanted; `src/systems/goals.ts`: the rules of the goals (no Phaser, tested); `src/goals/`: the goals in play, one class each. A goal gives predators errands, puts its things on the map, and says what the HUD and arrows show; the numbers are in `GOALS` in `balance.ts`
 - `src/config/chapters.ts`: the maps, their stage and where each leads (`next`)
-- `src/hazards/`: what each new map does to those on it (lava cracks, falling rocks, darkness, leaf piles), one class each; `src/systems/hazards.ts`: the maths (no Phaser, tested)
+- `src/hazards/`: what each new map does to those on it (lava cracks, falling rocks, darkness, leaf piles, geysers, lightning), one class each; `src/systems/hazards.ts`: the maths (no Phaser, tested)
 - `src/entities/`, `src/weapons/`, `src/systems/`, `src/ui/`. New bosses extend `Boss.ts`: wind up, attack, recover
 - `src/view/`: the view layer. `GameScene.snapshot()` describes each frame as plain data, `mapDescription` the static map, and `viewBus` announces short-lived effects (hits, deaths, blasts, warning rings, mortar lobs, shockwaves). `WorldHudCameras` draws the world and the HUD with separate cameras, so another renderer (the 3D view) can take over the world while the HUD and physics stay in Phaser
 - `src/view3d/`: the 3D view (Three.js): angled camera following the kiwi, physically based materials, shadows, per-map light. It draws only from the snapshot, the map description and the effect events, so it cannot change gameplay. `assets.ts` downloads the models and textures in `public/art/`; `rigged.ts` moves the characters' skeletons (walking with planted feet, aiming, crouching, leaping, rearing, rolling, falling), with its maths in `motion.ts` (the simple code-built characters in `characters.ts` stand in if a download fails); `sculpted.ts` gives the scenery models their materials; `pbr.ts` holds the materials (characters, leaves, ground), `atmosphere.ts` each map's mood (light, mist, shafts, bloom, colour grade), `scenery.ts` the ground, undergrowth, surrounding forest, ice and water (`water.ts`), and `particles.ts` sparks and smoke. Its canvas sits behind Phaser's transparent canvas; aiming casts a ray from the 3D camera to the ground. The 3D code (with Three.js) is a separate download, fetched only the first time 3D or the gallery is opened (`loader.ts`)

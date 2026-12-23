@@ -60,3 +60,44 @@ export function fanAngles(aim: number, n: number, arc: number, volley: number): 
   const shift = volley % 2 ? gap / 2 : 0;
   return Array.from({ length: volley % 2 ? n - 1 : n }, (_, i) => aim - arc / 2 + shift + i * gap);
 }
+
+export interface VentTimes {
+  hotMs: number;
+  coolMs: number;
+}
+
+/** A geyser between the first bubble (`warnFrom`) and quiet water again; it goes off at `at`. */
+export function ventAt(now: number, v: { warnFrom: number; at: number }, c: VentTimes): { state: 'quiet' | 'warning' | 'hot' | 'cooling' | 'over'; heat: number } {
+  if (now < v.warnFrom) return { state: 'quiet', heat: 0 };
+  if (now < v.at) return { state: 'warning', heat: 0.12 + 0.38 * ((now - v.warnFrom) / (v.at - v.warnFrom)) };
+  if (now < v.at + c.hotMs) return { state: 'hot', heat: 1 };
+  const cooled = (now - v.at - c.hotMs) / c.coolMs;
+  return cooled < 1 ? { state: 'cooling', heat: 0.5 * (1 - cooled) } : { state: 'over', heat: 0 };
+}
+
+/** The first turn at or after `after` for something that happens once per cycle. */
+export function nextTurn(after: number, offset: number, cycleMs: number): number {
+  return offset + Math.ceil((after - offset) / cycleMs) * cycleMs;
+}
+
+/** Where someone thrown from `from` comes down: as near to `px` along `angle` as there is room. */
+export function landingSpot(from: Vec2, angle: number, px: number, open: (x: number, y: number) => boolean): Vec2 {
+  for (const d of [px, px * 0.75, px * 0.5])
+    for (const turn of [0, 0.5, -0.5, 1, -1, 1.7, -1.7, Math.PI]) {
+      const p = { x: from.x + Math.cos(angle + turn) * d, y: from.y + Math.sin(angle + turn) * d };
+      if (open(p.x, p.y)) return p;
+    }
+  return { x: from.x, y: from.y };
+}
+
+/** `n` directions evenly round the circle, starting with `first`. */
+export function evenGaps(first: number, n: number): number[] {
+  return Array.from({ length: n }, (_, i) => first + (i / n) * Math.PI * 2);
+}
+
+/** Is `p` in the water of a ring wave, and not in one of its gaps? */
+export function waveHits(p: Vec2, centre: Vec2, r: number, gaps: readonly number[], gap: number, reach: number): boolean {
+  if (Math.abs(Math.hypot(p.x - centre.x, p.y - centre.y) - r) > reach) return false;
+  const a = Math.atan2(p.y - centre.y, p.x - centre.x);
+  return !gaps.some((g) => Math.abs(Math.atan2(Math.sin(a - g), Math.cos(a - g))) < gap / 2);
+}

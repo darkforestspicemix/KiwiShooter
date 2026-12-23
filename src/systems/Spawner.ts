@@ -11,6 +11,8 @@ import { Matriarch } from '../entities/Matriarch';
 import { Hedgehog } from '../entities/Hedgehog';
 import { Bighog } from '../entities/Bighog';
 import { Goat } from '../entities/Goat';
+import { Ferret } from '../entities/Ferret';
+import { Wallaby } from '../entities/Wallaby';
 import { Stag } from '../entities/Stag';
 import { WhitePossum } from '../entities/WhitePossum';
 import type { Vec2 } from './movement';
@@ -31,6 +33,8 @@ const FACTORIES: Record<EnemyKind, (scene: Phaser.Scene) => Enemy> = {
   stag: (s) => new Stag(s),
   whitepossum: (s) => new WhitePossum(s),
   goat: (s) => new Goat(s),
+  ferret: (s) => new Ferret(s),
+  wallaby: (s) => new Wallaby(s),
 };
 
 /** Places enemies away from the kiwi and clear of obstacles, reusing pooled ones per kind. */

@@ -19,7 +19,7 @@ export interface Errand {
 const WANTED_SIZE: Partial<Record<EnemyKind, number>> = { rat: 1.75, stoat: 1.7, hedgehog: 1.65, cat: 1.5, dog: 1.35 };
 
 const WARN: Partial<Record<EnemyKind, [SfxName, number]>> = {
-  cat: ['warn-cat', 1], dog: ['warn-dog', 1], boar: ['roar-boar', 0.45], matriarch: ['roar-matriarch', 0.4], bighog: ['roar-bighog', 0.45], stag: ['roar-stag', 0.4], whitepossum: ['roar-whitepossum', 0.4], goat: ['roar-goat', 0.45],
+  cat: ['warn-cat', 1], dog: ['warn-dog', 1], boar: ['roar-boar', 0.45], matriarch: ['roar-matriarch', 0.4], bighog: ['roar-bighog', 0.45], stag: ['roar-stag', 0.4], whitepossum: ['roar-whitepossum', 0.4], goat: ['roar-goat', 0.45], ferret: ['roar-ferret', 0.4], wallaby: ['roar-wallaby', 0.45],
 };
 
 /** What enemies may ask of the game scene. */
@@ -37,6 +37,12 @@ export interface EnemyHost {
   dropRocks(count: number): void;
   /** The light shrinks back for a while (only where it is dark). */
   dimLights(ms: number): void;
+  /** The geyser closest to a point, if this map has any. */
+  nearestVent(to: Target): Target | null;
+  /** The `n` geysers around the kiwi start to bubble and go off in `ms`; returns where they are. */
+  wakeVents(n: number, ms: number): Target[];
+  /** A ring of water rolls out from here. */
+  ringWave(x: number, y: number): void;
   /** How many of `kind` (rats by default) are on the map right now. */
   ratsAlive(kind?: EnemyKind): number;
   /** Plays a sound where the enemy is. */
@@ -75,6 +81,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   leaving = false;
   /** Height above the ground, in 3D units: leaping, climbing. */
   lift = 0;
+  /** Thrown into the air: where from and to, and since when. */
+  private flight: { from: Target; to: Target; start: number; end: number; dazeMs: number; spin: number } | null = null;
   /** Waiting out of sight in a pile of leaves. */
   stowed = false;
   /** On fire: hurt by this much every BURN_TICK_MS. */
@@ -123,6 +131,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.detour.reset();
     this.untargetable = false;
     this.lift = 0;
+    this.flight = null;
     this.stowed = false;
     this.burn.until = 0;
     this.errand = null;
@@ -172,9 +181,41 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       this.statusIcon.setPosition(this.x, this.y - this.stats.radius - 16);
       if (this.dazedUntil) this.statusIcon.setRotation(now / 150);
     }
+    if (this.flight) return this.fly(this.flight, now);
     if (now < this.stunnedUntil) return; // keep sliding from the knockback
     if (this.errand) this.runErrand(this.errand, now);
     else this.think(target, now);
+  }
+
+  /** A geyser throws it: up, over everything, and down at `to`, where it needs a moment. */
+  launch(to: Target, ms: number, dazeMs: number, now: number): void {
+    if (!this.active || this.leaving || this.flight) return;
+    this.onKnocked(now);
+    this.flight = { from: { x: this.x, y: this.y }, to, start: now, end: now + ms, dazeMs, spin: this.rotation };
+    this.untargetable = true;
+    (this.body as Phaser.Physics.Arcade.Body).checkCollision.none = true;
+  }
+
+  private fly(f: NonNullable<typeof this.flight>, now: number): void {
+    this.halt();
+    const t = Math.min(1, (now - f.start) / (f.end - f.start));
+    const up = Math.sin(t * Math.PI);
+    this.setPosition(f.from.x + (f.to.x - f.from.x) * t, f.from.y + (f.to.y - f.from.y) * t);
+    this.lift = up * 5;
+    this.setScale(1 + up * 0.3);
+    this.setRotation(f.spin + t * Math.PI * 2);
+    if (t < 1) return;
+    this.flight = null;
+    this.lift = 0;
+    this.setScale(1);
+    this.untargetable = this.leaving;
+    (this.body as Phaser.Physics.Arcade.Body).checkCollision.none = false;
+    this.daze(f.dazeMs, now);
+  }
+
+  /** Struck by lightning. */
+  shock(ms: number, now: number): void {
+    this.daze(ms, now);
   }
 
   /** Sends it somewhere else, or back to hunting (null). */

@@ -15,6 +15,8 @@ const FUR: Record<EnemyKind, number> = {
   stag: 0x8a4a22,
   whitepossum: 0xd8d4d0,
   goat: 0x2a2422,
+  ferret: 0xe6d8b8,
+  wallaby: 0x8a6248,
 };
 
 /** Particles, the hurt flash and scorch marks. Purely visual: nothing here affects gameplay. */
@@ -111,6 +113,15 @@ export class Effects {
   flame(x: number, y: number): void {
     this.sparks.particleTint = 0xff7a26;
     this.sparks.emitParticleAt(x, y, 3);
+  }
+
+  /** A ball of mud bursting. */
+  splat(x: number, y: number, radius: number): void {
+    this.bus.emit({ type: 'splat', x, y, radius });
+    this.sparks.particleTint = 0x7a4e2c;
+    this.sparks.emitParticleAt(x, y, 12);
+    const mark = this.scene.add.circle(x, y, radius, 0x6e4322, 0.55).setDepth(2);
+    this.scene.tweens.add({ targets: mark, alpha: 0, scale: { from: 0.6, to: 1 }, duration: 500, ease: 'Cubic.Out', onComplete: () => mark.destroy() });
   }
 
   /** A snowdrift bursting. */

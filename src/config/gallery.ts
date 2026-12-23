@@ -87,6 +87,18 @@ export const GALLERY: GalleryEntry[] = [
     tip: 'Make it ram a rock: it is stunned and takes 1.5× damage. It is short of breath after every leap, too.',
   },
   {
+    id: 'ferret', name: 'The Ferret', sprite: 'ferret', role: 'Boss',
+    description: 'Boss of the Geyser Fields. Knows every pipe under the ground and has never once walked when it could be fired out of something.',
+    attacks: 'Dives into one geyser and shoots out of another; zigzag dashes; "Dook dook!" brings rats.',
+    tip: 'When several geysers bubble at once, it is in one of them. It lands on its nose and takes 1.5× damage. A geyser going off beneath it does the same.',
+  },
+  {
+    id: 'wallaby', name: 'Furious Wallaby', sprite: 'wallaby', role: 'Boss',
+    description: 'Boss of the Stormy Fiord. Somebody woke it up, and it blames everyone.',
+    attacks: 'Three great hops onto red circles; stomps out rings of water; drums until lightning comes.',
+    tip: 'Slip through the gaps in the rings, then hit it while it catches its breath (1.5× damage). Lightning hurts it, too.',
+  },
+  {
     id: 'bighog', name: 'Giant Hedgehog', sprite: 'bighog', role: 'Boss',
     description: 'Boss of the Coast. Its spines take most of the sting out of shots to the face.',
     attacks: 'Rolls at you bouncing off rocks; fires a ring of quills; calls hedgehogs.',

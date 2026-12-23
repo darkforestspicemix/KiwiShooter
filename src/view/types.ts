@@ -23,6 +23,10 @@ export interface MapDescription {
   piles: { x: number; y: number; r: number }[];
   /** Caves only: lantern mushrooms. */
   lamps: { x: number; y: number }[];
+  /** Geyser Fields only: the geysers' mouths. */
+  vents: { x: number; y: number }[];
+  /** Geyser Fields: hot pools and mud. Stormy Fiord: puddles. */
+  pools: { x: number; y: number; r: number; kind: 'hot' | 'mud' | 'puddle' }[];
   /** Coast only: how far the sea floods from the bottom edge at high tide. */
   floodDepth: number;
 }
@@ -31,9 +35,22 @@ export interface MapDescription {
 export interface TerrainView {
   /** Each crack, 0 cold to 1 full of lava. */
   heat?: number[];
+  /** Each geyser: 0 quiet, up to 0.5 bubbling, 1 going off. */
+  vents?: number[];
   piles?: { up: boolean; shake: number }[];
   /** Caves: how far the kiwi's lamp reaches, 1 as usual. Set means the map is dark. */
   light?: number;
+}
+
+/** A ring of water rolling outward, with gaps to slip through (radians). */
+export interface RingWaveView {
+  id: number;
+  x: number;
+  y: number;
+  r: number;
+  gaps: number[];
+  gap: number;
+  alpha: number;
 }
 
 /** A way on to the next map. */
@@ -59,6 +76,8 @@ export interface ActorView {
   status: StatusIcon;
   /** Hit flash, frost tint, etc. null when untinted. */
   tint: number | null;
+  /** Height above the ground (3D units). */
+  lift: number;
 }
 
 export interface EnemyView extends ActorView {
@@ -67,8 +86,6 @@ export interface EnemyView extends ActorView {
   /** Bigger than its kind (a wanted one); 1 for most. The scales above don't include it. */
   size: number;
   untargetable: boolean;
-  /** Height above the ground (3D units). */
-  lift: number;
   burning: boolean;
 }
 
@@ -130,6 +147,7 @@ export interface WorldSnapshot {
   /** 0 by day, 1 at night (foraging). Views ease into it. */
   night: number;
   terrain: TerrainView;
+  waves: RingWaveView[];
   portals: PortalView[];
   /** Obstacles destroyed so far (snowdrifts), and those cracked. */
   removedObstacles: number[];
@@ -151,6 +169,10 @@ export type ViewEvent =
   | { type: 'leaves'; x: number; y: number; n: number }
   /** A rock on its way down, to land at `landsAt` (game time). */
   | { type: 'drop'; x: number; y: number; look: 'boulder' | 'stalactite'; landsAt: number; radius: number }
+  /** Lightning, just now; `puddle`: into water, which lights up all over. */
+  | { type: 'bolt'; x: number; y: number; radius: number; puddle: boolean }
+  /** A ball of mud bursting. */
+  | { type: 'splat'; x: number; y: number; radius: number }
   /** A spark jumping from one enemy to the next. */
   | { type: 'spark'; path: { x: number; y: number }[] }
   | { type: 'kiwiHurt' }

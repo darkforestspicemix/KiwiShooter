@@ -1,6 +1,6 @@
-import { AUTUMN_MIX, BUSH_MIX, CAVES_MIX, COAST_MIX, VOLCANO_MIX, WAVES, WEAPONS, WINTER_MIX, type BulletWeaponStats, type EnemyKind, type EnemyMixEntry } from './balance';
+import { AUTUMN_MIX, BUSH_MIX, CAVES_MIX, COAST_MIX, FIORD_MIX, GEYSER_MIX, VOLCANO_MIX, WAVES, WEAPONS, WINTER_MIX, type BulletWeaponStats, type EnemyKind, type EnemyMixEntry } from './balance';
 
-export type Biome = 'bush' | 'winter' | 'coast' | 'autumn' | 'caves' | 'volcano';
+export type Biome = 'bush' | 'winter' | 'coast' | 'autumn' | 'caves' | 'volcano' | 'geysers' | 'fiord';
 
 /** One map: five waves ending in a boss. Data only; the game scene reads it. */
 export interface ChapterDef {
@@ -8,7 +8,7 @@ export interface ChapterDef {
   name: string;
   /** How far into a run it comes, from 0: sets its waves, and with them how hard it is. */
   stage: number;
-  /** Where its portals lead (indices in CHAPTERS). None: the run ends here. */
+  /** Where its portals can lead (indices in CHAPTERS); two of them open, see systems/worlds. None: the run ends here. */
   next: number[];
   subtitle: string;
   mapSeed: number;
@@ -27,15 +27,16 @@ export interface ChapterDef {
 
 /**
  * The worlds. A run goes through one of each stage, and the player picks the way at the portals:
- *   Native Bush → Winter Alps   → The Coast or the Volcano
- *               → Autumn Forest → Glow-worm Caves or the Volcano
+ *   Native Bush → Winter Alps   → The Coast, the Volcano or the Stormy Fiord
+ *               → Autumn Forest → Glow-worm Caves, the Volcano or the Stormy Fiord
+ *               → Geyser Fields → The Coast, Glow-worm Caves or the Volcano
  */
 export const CHAPTERS: ChapterDef[] = [
   {
     id: 'bush',
     name: 'Native Bush',
     stage: 0,
-    next: [1, 3],
+    next: [1, 3, 6],
     subtitle: 'Waves 1–5',
     mapSeed: 2026,
     mainWeapon: WEAPONS.fernFlinger,
@@ -50,7 +51,7 @@ export const CHAPTERS: ChapterDef[] = [
     id: 'winter',
     name: 'Winter Alps',
     stage: 1,
-    next: [2, 5],
+    next: [2, 5, 7],
     subtitle: 'Waves 6–10 · ice, snowdrifts and stoats',
     mapSeed: 7331,
     mainWeapon: WEAPONS.frostFlinger,
@@ -80,7 +81,7 @@ export const CHAPTERS: ChapterDef[] = [
     id: 'autumn',
     name: 'Autumn Forest',
     stage: 1,
-    next: [4, 5],
+    next: [4, 5, 7],
     subtitle: 'Waves 6–10 · golden leaves, and who hides in them',
     mapSeed: 4242,
     mainWeapon: WEAPONS.leafBlades,
@@ -120,6 +121,36 @@ export const CHAPTERS: ChapterDef[] = [
     mix: VOLCANO_MIX,
     bossHint: 'The Goat! Stay out of the red circles, and make it ram a rock.',
     mainWeaponHint: 'Sets enemies on fire',
+  },
+  {
+    id: 'geysers',
+    name: 'Geyser Fields',
+    stage: 1,
+    next: [2, 4, 5],
+    subtitle: 'Waves 6–10 · bubbling mud and geysers like clockwork',
+    mapSeed: 5177,
+    mainWeapon: WEAPONS.mudPopper,
+    boss: 'ferret',
+    biome: 'geysers',
+    portalColor: 0xf6ee4e,
+    mix: GEYSER_MIX,
+    bossHint: 'The Ferret! It dives into the geysers. Keep off the bubbling ones, and hit it when it lands on its nose.',
+    mainWeaponHint: 'Mud balls burst and splash everyone nearby',
+  },
+  {
+    id: 'fiord',
+    name: 'Stormy Fiord',
+    stage: 2,
+    next: [],
+    subtitle: 'Waves 11–15 · pouring rain and lightning',
+    mapSeed: 3364,
+    mainWeapon: WEAPONS.surgeCannon,
+    boss: 'wallaby',
+    biome: 'fiord',
+    portalColor: 0xa06bff,
+    mix: FIORD_MIX,
+    bossHint: 'Furious Wallaby! Slip through the gaps in its waves, then hit it while it is out of breath.',
+    mainWeaponHint: 'A wave that rolls over several at once and pushes them back',
   },
 ];
 

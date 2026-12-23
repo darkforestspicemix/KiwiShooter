@@ -114,7 +114,7 @@ def build(detail=1.0, res=0.035, seed=7):
         r0 = 0.172 - 0.03 * t
         parts['armL'].append(plate('wrap', c, ax, r0, r0 * 0.98, 0.105, 0, 2 * math.pi, M.cloth((0.085, 0.065, 0.045), 90.0), thick=0.018, nu=22, nv=2, bulge=0.05))
 
-    # --- right gauntlet: overlapping rusted plates, straps, a blade and three bolt barrels ---
+    # --- right gauntlet: overlapping rusted plates, straps and three bolt barrels ---
     d = haR - elR
     L = np.linalg.norm(d)
     ax = d / L
@@ -139,19 +139,6 @@ def build(detail=1.0, res=0.035, seed=7):
     G.append(plate('knuckle', kc, (1, 0.08, 0), 0.275, 0.235, 0.30, 0.15, math.pi - 0.05, rust, thick=0.035, bulge=0.12))
     for yy in (-0.14, 0.0, 0.14):
         G.append(rivet(kc + np.array([0.02, yy, 0.275 - abs(yy) * 0.45]), (0, yy, 1), 0.026, steel))
-    # Blade: a broad ground edge rising from the elbow.
-    bl = np.array([(-0.02, 0.10), (0.25, 0.10), (0.50, 0.09), (0.98, -0.02), (0.74, -0.17), (0.50, -0.21), (0.25, -0.19), (-0.02, -0.14)])
-    base, u1, u2 = elR + np.array([0.10, -0.12, 0.27]), np.array([-0.30, -0.25, 0.92]), np.array([-0.80, -0.62, -0.10])
-    u1 /= np.linalg.norm(u1)
-    u2 -= (u2 @ u1) * u1
-    u2 /= np.linalg.norm(u2)
-    w = np.cross(u1, u2)
-    ctr = np.array([(-0.02, 0.06), (0.25, 0.06), (0.48, 0.04), (0.82, -0.05), (0.68, -0.09), (0.48, -0.11), (0.25, -0.10), (-0.02, -0.08)])
-    V = [base + u1 * p[0] * 1.05 + u2 * p[1] * 1.35 for p in bl] + [base + u1 * p[0] * 1.05 + u2 * p[1] * 1.35 + w * 0.028 for p in ctr] + [base + u1 * p[0] * 1.05 + u2 * p[1] * 1.35 - w * 0.028 for p in ctr]
-    F = [[i, (i + 1) % 8, 8 + (i + 1) % 8, 8 + i] for i in range(8)] + [[(i + 1) % 8, i, 16 + i, 16 + (i + 1) % 8] for i in range(8)]
-    F += [[8, 9, 14, 15], [9, 10, 13, 14], [10, 11, 12, 13], [16, 23, 22, 17], [17, 22, 21, 18], [18, 21, 20, 19]]
-    G.append(bevelled(mesh_obj('blade', V, F, steel, smooth=False), 0.006, 2))
-    G.append(box('bladebase', base + u1 * 0.05 - u2 * 0.08, (0.17, 0.34, 0.11), rust, rot=tuple(Matrix(np.stack([u1, u2, w], 1)).to_euler()), bevel=0.02))
     # Barrels with drill-tip bolts along the outside.
     for i, (dy, dz) in enumerate(((-0.36, 0.10), (-0.38, -0.08), (-0.30, -0.24))):
         o0 = elR + d * 0.35 + np.array([0, dy, dz])

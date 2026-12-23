@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_RIG, PX_PER_UNIT, cameraPosition, groundHit, headingToYaw, toScene, toWorld } from '../src/view3d/coords';
+import { HURT_MS, hurtAmount } from '../src/view3d/fxTime';
 import { loadViewMode, otherMode, saveViewMode } from '../src/view/viewMode';
 
 describe('coordinates', () => {
@@ -54,5 +55,16 @@ describe('view mode', () => {
     const broken = { getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('no'); } };
     expect(loadViewMode(broken)).toBe('3d');
     expect(() => saveViewMode('3d', broken)).not.toThrow();
+  });
+});
+
+describe('hurt effect', () => {
+  it('fades from 1 to 0 after a hit', () => {
+    expect(hurtAmount(0)).toBe(1);
+    expect(hurtAmount(HURT_MS / 2)).toBeCloseTo(0.5);
+    expect(hurtAmount(HURT_MS * 5)).toBe(0);
+  });
+  it('is off when the hit is "in the future": the game clock restarts at 0 with every map', () => {
+    expect(hurtAmount(-60_000)).toBe(0);
   });
 });

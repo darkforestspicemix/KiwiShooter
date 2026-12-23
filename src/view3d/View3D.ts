@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { hurtAmount } from './fxTime';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ActorView, MapDescription, ViewEvent, WorldSnapshot } from '../view/types';
 import { PX_PER_UNIT, cameraPosition, DEFAULT_RIG, groundHit, headingToYaw, toScene, toWorld } from './coords';
 import { geo } from './materials';
 import { buildPickup, buildPortal, buildProjectile, shotColor } from './models';
-import { buildCharacter, type CharacterId, type CharacterRig } from './characters';
+import { buildCharacter, CHARACTERS, type CharacterId, type CharacterRig } from './characters';
 import { bodyScale, motion } from './anim';
 import { buildScenery, sculptedObstacle, type Scenery } from './scenery';
 import { Air, environment, Lens, MOOD, type Mood } from './atmosphere';
@@ -67,6 +68,8 @@ export class View3D {
   private mood: Mood = MOOD.bush;
   private hurtAt = -1e9;
   private kiwiRig: CharacterRig | null = null;
+  /** Quality and map combinations already drawn once in full; see warmUp. */
+  private warm = new Set<string>();
 
   constructor(parent: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -170,6 +173,10 @@ export class View3D {
     this.portal = null;
     this.kiwiRig = null;
     this.focus = null; // snap to the kiwi on the first frame of a chapter
+    // The game clock restarts at 0 with each map, so times from the last one would lie in the future:
+    // the hurt effect, screen shake and flash would run wild until the clock caught up.
+    this.now = this.lastFrame = this.shakeUntil = this.flashUntil = 0;
+    this.hurtAt = -1e9;
 
     const mood = (this.mood = MOOD[map.biome]);
     this.scene.background = new THREE.Color(mood.fog);
@@ -278,7 +285,7 @@ export class View3D {
         break;
       }
       case 'lob': {
-        const m = new THREE.Mesh(geo('fxEgg', () => new THREE.SphereGeometry(0.35, 12, 8)), new THREE.MeshStandardMaterial({ color: 0xf1e6cc, roughness: 0.35 }));
+        const m = new THREE.Mesh(geo('fxEgg', eggShape), eggMaterial());
         m.scale.set(0.9, 1.2, 0.9);
         m.castShadow = true;
         const from = at(e.fromX, e.fromY);
@@ -479,8 +486,55 @@ export class View3D {
     this.back.target.position.set(target.x, 0, target.z);
     this.air?.update(s.time / 1000, this.focus, viewHeight);
 
-    if (this.quality === 'high') this.lens.render(s.time / 1000, Math.max(0, 1 - (s.time - this.hurtAt) / 350));
+    this.warmUp();
+    this.draw();
+  }
+
+  private draw(): void {
+    if (this.quality === 'high') this.lens.render(this.now / 1000, hurtAmount(this.now - this.hurtAt));
     else this.renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * Draws everything that can appear later once, out of sight, so the graphics card prepares it while the
+   * map loads. Otherwise the first shot, blast, new predator or faded tree would freeze the game for a moment.
+   */
+  private warmUp(): void {
+    const key = `${this.quality}:${this.mood.fog}`;
+    if (this.warm.has(key) || !this.focus) return;
+    this.warm.add(key);
+    const g = new THREE.Group();
+    for (const id of Object.keys(CHARACTERS) as CharacterId[]) {
+      const rig = buildCharacter(id);
+      rig.root.add(contactShadow(rig, id));
+      g.add(rig.root);
+    }
+    for (const t of ['seed', 'kauri']) g.add(buildProjectile(t), buildProjectile(t, true));
+    for (const k of ['honey', 'feather', 'crate'] as const) g.add(buildPickup(k));
+    g.add(buildPortal(), textSprite('!', '#ffffff', 20));
+    const egg = new THREE.Mesh(geo('fxEgg', eggShape), eggMaterial());
+    egg.castShadow = true;
+    const plain = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
+    const scorch = new THREE.MeshBasicMaterial({ map: scorchTexture(), transparent: true, depthWrite: false });
+    const quad = geo('scorch', () => new THREE.PlaneGeometry(2, 2));
+    g.add(egg, new THREE.Mesh(quad, plain), new THREE.Mesh(quad, scorch));
+    g.traverse((o) => (o.frustumCulled = false));
+    g.position.copy(this.focus);
+    this.scene.add(g);
+
+    // One tree of each kind, faded, next to the kiwi.
+    const kinds = new Map(this.canopies.map((c) => [c.userData.leaves ? 'sculpted' : c.id, c]));
+    const trees = [...kinds.values()].slice(0, 3).map((tree) => ({ tree, at: tree.position.clone() }));
+    for (const { tree } of trees) {
+      tree.position.copy(this.focus);
+      fadeLeaves(tree, 0.5);
+    }
+    this.draw();
+    for (const { tree, at } of trees) {
+      tree.position.copy(at);
+      for (let i = 0; i < 40; i++) fadeLeaves(tree, 1); // eases back to solid
+    }
+    this.scene.remove(g);
   }
 
   /** World point (pixels) under a screen point (pixels), for aiming. */
@@ -565,6 +619,9 @@ export class View3D {
     return obj;
   }
 }
+
+const eggShape = () => new THREE.SphereGeometry(0.35, 12, 8);
+const eggMaterial = () => new THREE.MeshStandardMaterial({ color: 0xf1e6cc, roughness: 0.35 });
 
 /** Eases a tree's crown toward an opacity. The cut-out threshold follows, or faint leaves would vanish entirely. */
 function fadeLeaves(tree: THREE.Object3D, target: number): void {

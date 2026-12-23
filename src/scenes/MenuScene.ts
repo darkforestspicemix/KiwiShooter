@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
 import { readBest } from '../systems/bestScore';
+import { DIFFICULTIES, nextDifficulty } from '../config/difficulty';
+import { loadDifficulty, saveDifficulty } from '../systems/difficulty';
 import { FRESH_RUN } from '../systems/run';
 import { loadViewMode, otherMode, saveViewMode } from '../view/viewMode';
 import { loadView3D, view3dIfLoaded, view3dProgress, view3dSettled } from '../view3d/loader';
@@ -28,6 +30,9 @@ export class MenuScene extends Phaser.Scene {
     const { width, height } = this.scale;
     this.input.setDefaultCursor('default');
     view3dIfLoaded()?.hide(); // the menu has its own picture
+    sfx.preload();
+    sfx.setBiome('bush'); // heard after the first click
+    sfx.hush(false);
 
     // The key art, drifting very slowly, with embers in front of it.
     const art = backdrop(this);
@@ -78,6 +83,18 @@ export class MenuScene extends Phaser.Scene {
     const play = button(this, left, y, w, Math.round(62 * k), 'PLAY', 'ENTER', begin, true);
     y += Math.round(62 * k) + gap;
 
+    // Difficulty: what it means is spelled out under the button.
+    const levelText = () => `DIFFICULTY   ${DIFFICULTIES[loadDifficulty()].label}`;
+    const nextLevel = click(() => {
+      saveDifficulty(nextDifficulty(loadDifficulty()));
+      level.setLabel(levelText());
+      blurb.setText(DIFFICULTIES[loadDifficulty()].blurb);
+      showBest();
+    });
+    const level = button(this, left, y, w, h, levelText(), 'D', nextLevel);
+    const blurb = body(this, left + 4, y + h + 5 * k, DIFFICULTIES[loadDifficulty()].blurb, 17 * k, C.bone);
+    y += h + gap + 24 * k;
+
     const met = loadMet();
     const openGallery = click(() => this.scene.start('Gallery'));
     button(this, left, y, w, h, `CHARACTERS   ${GALLERY.filter((g) => met.has(g.id)).length} / ${GALLERY.length}`, 'G', openGallery);
@@ -109,17 +126,22 @@ export class MenuScene extends Phaser.Scene {
     };
     const sound = button(this, left, y, w, h, soundText(), 'M', toggleSound);
 
-    const best = readBest();
-    if (best > 0) {
-      heading(this, width - left, height * 0.085, 'BEST SCORE', 20 * k, C.dim, { letterSpacing: 2 }).setOrigin(1, 0);
-      heading(this, width - left, height * 0.085 + 20 * k, best.toLocaleString('en'), 46 * k, C.gold).setOrigin(1, 0);
-    }
+    // One best score per difficulty.
+    const bestLabel = heading(this, width - left, height * 0.085, '', 20 * k, C.dim, { letterSpacing: 2 }).setOrigin(1, 0);
+    const bestValue = heading(this, width - left, height * 0.085 + 20 * k, '', 46 * k, C.gold).setOrigin(1, 0);
+    const showBest = () => {
+      const best = readBest(loadDifficulty());
+      bestLabel.setText(best > 0 ? `BEST SCORE  ·  ${DIFFICULTIES[loadDifficulty()].label}` : '');
+      bestValue.setText(best > 0 ? best.toLocaleString('en') : '');
+    };
+    showBest();
 
     let x = left;
     for (const [key, what] of CONTROLS) x += keyHint(this, x, height - 34, key, what, Math.max(13, Math.round(15 * k))) + 20 * k;
 
     const kb = this.input.keyboard;
     kb?.on('keydown-ENTER', begin);
+    kb?.on('keydown-D', nextLevel);
     kb?.on('keydown-G', openGallery);
     kb?.on('keydown-V', toggleView);
     kb?.on('keydown-Q', toggleQuality);

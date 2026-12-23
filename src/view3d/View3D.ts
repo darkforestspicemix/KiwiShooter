@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { hurtAmount } from './fxTime';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ActorView, MapDescription, ViewEvent, WorldSnapshot } from '../view/types';
 import { PX_PER_UNIT, cameraPosition, DEFAULT_RIG, groundHit, headingToYaw, toScene, toWorld } from './coords';
 import { geo } from './materials';
@@ -13,7 +12,7 @@ import { Particles } from './particles';
 import { SHARED } from './pbr';
 import { glow, glowMap, scorchTexture } from './glow';
 import { createRng } from '../systems/rng';
-import type { Quality } from '../view/quality';
+import { pixelRatio, ResolutionScaler, type Quality } from '../view/quality';
 
 const u = (px: number) => px / PX_PER_UNIT;
 
@@ -46,7 +45,6 @@ export class View3D {
   private fx: Fx[] = [];
   private rings = new Map<number, Fx>();
   private scenery: Scenery | null = null;
-  private crosshair: THREE.Mesh;
   private portal: THREE.Object3D | null = null;
   private now = 0;
   private lastFrame = 0;
@@ -56,6 +54,9 @@ export class View3D {
   /** Where the camera looks (scene units): follows the kiwi with a little lag, like the 2D camera. */
   private focus: THREE.Vector3 | null = null;
   private quality: Quality = 'high';
+  private scaler = new ResolutionScaler();
+  /** Resizing clears the canvas, so it waits until just before the next frame is drawn. */
+  private resizeDue = false;
   private back: THREE.DirectionalLight;
   private flash: THREE.PointLight;
   /** Follows the kiwi, so its face reads even in deep shade. */
@@ -101,18 +102,6 @@ export class View3D {
     this.scene.add(this.hemi, this.sun, this.sun.target, this.back, this.back.target, this.flash, this.lantern, this.mapGroup, this.actorGroup, this.smoke.points, this.sparks.points);
     this.lens = new Lens(this.renderer, this.scene, this.camera);
 
-    this.crosshair = new THREE.Mesh(
-      geo('crosshair', () => crosshairShape()),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.25, 0.8), transparent: true, opacity: 0.95, depthTest: false, fog: false }),
-    );
-    this.crosshair.rotation.x = -Math.PI / 2;
-    this.crosshair.renderOrder = 10;
-    // Dark edge, so it also shows on snow and sand.
-    const edge = new THREE.Mesh(geo('crosshairEdge', () => crosshairShape(0.055)), new THREE.MeshBasicMaterial({ color: 0x0b0f0e, transparent: true, opacity: 0.6, depthTest: false, fog: false }));
-    edge.renderOrder = 9;
-    this.crosshair.add(edge);
-    this.scene.add(this.crosshair);
-
     const resize = () => this.resize();
     window.addEventListener('resize', resize);
     this.resize();
@@ -135,7 +124,13 @@ export class View3D {
 
   /** Pixels per CSS pixel: sharp on High without drowning 4K screens. */
   private ratio(): number {
-    return this.quality === 'high' ? Math.min(window.devicePixelRatio, 1.5) : 0.75;
+    if (this.quality === 'low') return 0.75;
+    return pixelRatio(window.innerWidth, window.innerHeight, window.devicePixelRatio, 1.5) * this.scaler.scale;
+  }
+
+  /** Call every frame with its real duration: lowers the resolution on High if the graphics card can't keep up. */
+  adaptResolution(frameMs: number): void {
+    if (this.quality === 'high' && this.scaler.push(frameMs)) this.resizeDue = true;
   }
 
   show(): void {
@@ -345,6 +340,10 @@ export class View3D {
 
   /** Draws one frame from the game's snapshot. */
   render(s: WorldSnapshot): void {
+    if (this.resizeDue) {
+      this.resizeDue = false;
+      this.resize();
+    }
     const dtMs = this.lastFrame ? Math.min(100, Math.max(0, s.time - this.lastFrame)) : 16;
     this.lastFrame = s.time;
     this.now = s.time;
@@ -455,10 +454,7 @@ export class View3D {
     const f = this.flash.userData as { power?: number; ms?: number };
     this.flash.intensity = left > 0 ? (f.power ?? 0) * (left / (f.ms ?? 1)) : 0;
 
-    // Crosshair on the ground.
     const aim = toScene(s.aim.x, s.aim.y);
-    this.crosshair.position.set(aim.x, 0.06, aim.z);
-    this.crosshair.rotation.z = s.time / 1400;
 
     // Camera: angled, following the kiwi with a little lag (the 2D camera is switched off in 3D, so it
     // doesn't update and can't be used); plus shake.
@@ -662,14 +658,6 @@ function contactShadow(rig: CharacterRig, id: CharacterId): THREE.Mesh {
   m.position.y = 0.025;
   m.userData.contact = true;
   return m;
-}
-
-/** Four ticks and a dot: easy to see on any ground without hiding what's under it. */
-function crosshairShape(grow = 0): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [new THREE.CircleGeometry(0.075 + grow, 12)];
-  const a = 0.35 - grow * 1.6;
-  for (let i = 0; i < 4; i++) parts.push(new THREE.RingGeometry(0.5 - grow, 0.6 + grow, 8, 1, i * (Math.PI / 2) + a, Math.PI / 2 - 2 * a));
-  return mergeGeometries(parts)!;
 }
 
 const textCache = new Map<string, THREE.SpriteMaterial>();

@@ -6,7 +6,7 @@ import { Enemy, type Target } from './Enemy';
 
 /** Keeps its distance, strafes, and throws. Trees and logs block its shots. */
 export class Possum extends Enemy {
-  private throwCooldown = new Cooldown(POSSUM.throwIntervalMs);
+  private throwCooldown = new Cooldown(POSSUM.throwIntervalMs * this.host.difficulty.rest);
   private throwAt = 0; // > 0 while winding up a throw
   private strafeDir = 1;
   private nextFlip = 0;
@@ -43,8 +43,9 @@ export class Possum extends Enemy {
     }
 
     if (dist <= POSSUM.throwRange && this.throwCooldown.tryUse(now)) {
-      this.throwAt = now + POSSUM.throwWindupMs;
+      this.throwAt = now + POSSUM.throwWindupMs * this.host.difficulty.warn;
       this.setScale(1.15); // rears up
+      this.host.playAt('warn-possum', this.x, this.y);
       this.halt();
       return;
     }

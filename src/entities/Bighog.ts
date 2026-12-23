@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import { BIGHOG, ENEMIES, type BighogAttack } from '../config/balance';
+import { easeBoss } from '../config/difficulty';
 import { BossBrain, weightedPick, type BossPhase } from '../systems/boss';
 import { bighogWeights, isFrontalHit, reflectAngle } from '../systems/coast';
 import { Enemy, type Target } from './Enemy';
 
+const TURN_RATE = Phaser.Math.DegToRad(BIGHOG.turnDegPerSec);
 const FRONT_ARC = Phaser.Math.DegToRad(BIGHOG.frontArcDeg);
 
 /**
@@ -14,7 +16,7 @@ const FRONT_ARC = Phaser.Math.DegToRad(BIGHOG.frontArcDeg);
  * - call: brings in hedgehogs
  */
 export class Bighog extends Enemy {
-  private brain = new BossBrain<BighogAttack>(BIGHOG, (ctx, last, rng) => weightedPick(bighogWeights(ctx.distance, ctx.canSummon), last, rng, 'roll'));
+  private brain = new BossBrain<BighogAttack>(easeBoss<BighogAttack, typeof BIGHOG>(BIGHOG, this.host.difficulty), (ctx, last, rng) => weightedPick(bighogWeights(ctx.distance, ctx.canSummon), last, rng, 'roll'));
   private rolling = false;
   private rollAngle = 0;
   private rollUntil = 0;
@@ -22,6 +24,8 @@ export class Bighog extends Enemy {
   private lastBounceAt = 0;
   private bounces = 0;
   private rollHit = false;
+  private lastThinkAt = 0;
+  private thinkMs = 0;
   onEnrage?: () => void;
 
   constructor(scene: Phaser.Scene) {
@@ -79,8 +83,8 @@ export class Bighog extends Enemy {
     if (this.rolling) mul = BIGHOG.rollDamageTakenMul;
     else if (now < this.dizzyUntil) mul = BIGHOG.dizzyDamageMul;
     else if (fromAngle !== undefined && isFrontalHit(this.rotation, fromAngle, FRONT_ARC)) {
-      mul = BIGHOG.frontDamageMul;
-      this.host.blocked(this.x + Math.cos(this.rotation) * this.stats.radius, this.y + Math.sin(this.rotation) * this.stats.radius);
+      mul = this.host.difficulty.throughSpines;
+      if (mul < 1) this.host.blocked(this.x + Math.cos(this.rotation) * this.stats.radius, this.y + Math.sin(this.rotation) * this.stats.radius);
     }
     const died = super.takeHit(damage * mul, now, fromAngle);
     if (!died && !this.brain.enraged && this.health.fraction < BIGHOG.enrageAt) {
@@ -104,7 +108,19 @@ export class Bighog extends Enemy {
     super.onHitObstacle(now, obstacle);
   }
 
+  /** It turns slowly, so a kiwi that circles it can get past the spines on its face. */
+  private turnTo(angle: number): void {
+    this.setRotation(Phaser.Math.Angle.RotateTo(this.rotation, angle, (TURN_RATE * this.thinkMs) / 1000));
+  }
+
+  protected moveAt(angle: number, speed: number, face = true): void {
+    super.moveAt(angle, speed, false);
+    if (face) this.turnTo(angle);
+  }
+
   protected think(target: Target, now: number): void {
+    this.thinkMs = Math.min(100, now - this.lastThinkAt); // after a daze it doesn't catch up in one go
+    this.lastThinkAt = now;
     const dist = this.distanceTo(target);
     const canSummon = this.brain.summonReady(now) && this.host.ratsAlive('hedgehog') < BIGHOG.maxHedgehogsForCall;
     const changed = this.brain.update(now, { distance: dist, canSummon }, Math.random);
@@ -116,7 +132,7 @@ export class Bighog extends Enemy {
         break;
       case 'windup':
         this.halt();
-        if (this.brain.attack !== 'roll') this.setRotation(this.angleTo(target));
+        if (this.brain.attack !== 'roll') this.turnTo(this.angleTo(target));
         break;
       case 'act':
         if (this.rolling) this.roll(now);
@@ -146,8 +162,9 @@ export class Bighog extends Enemy {
       this.stopRolling();
       this.brain.endAct(now);
       // Dizzy and exposed: full-length daze (skips the boss reduction).
-      this.dizzyUntil = now + BIGHOG.dizzyMs;
-      super.daze(BIGHOG.dizzyMs, now);
+      const ms = BIGHOG.dizzyMs * this.host.difficulty.rest;
+      this.dizzyUntil = now + ms;
+      super.daze(ms, now);
     }
   }
 
@@ -169,6 +186,7 @@ export class Bighog extends Enemy {
     if (phase !== 'act') return;
     if (attack === 'roll') {
       this.rolling = true;
+      this.host.playAt('roll', this.x, this.y);
       this.rollUntil = now + BIGHOG.rollMs;
       this.bounces = 0;
       this.rollHit = false;

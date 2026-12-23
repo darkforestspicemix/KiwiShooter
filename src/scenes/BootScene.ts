@@ -172,12 +172,6 @@ export class BootScene extends Phaser.Scene {
     }
     g.generateTexture('ground', 64, 64);
 
-    // Crosshair.
-    g.clear();
-    g.lineStyle(2, 0xffffff, 0.9).strokeCircle(12, 12, 9);
-    g.fillStyle(0xffffff).fillCircle(12, 12, 2);
-    g.generateTexture('crosshair', 24, 24);
-
     // Collectibles: a glowing disc behind each so they stand out from the ground.
     const glow = (c: number) => {
       g.fillStyle(c, 0.25).fillCircle(24, 24, 23);

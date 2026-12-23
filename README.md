@@ -23,11 +23,27 @@ npm run build    # production build into dist/
 - **E** or **right click**: Kiwi Call, once its meter is full
 - **Esc** or **P**: pause (Q in the pause screen quits to the menu). The game also pauses when the window loses focus
 - **M**: sound on/off (remembered)
+- **D** in the menu: difficulty (remembered, see below)
 - **V** (or the View option in the menu): switch between the 3D view (the default) and the simple classic 2D view (remembered)
 - **F** in game: show the frame rate
-- **3D quality** (menu): High (shadows, bloom, film grade, sharper) or Low (smoother on slower computers). If 3D on High stays below 30 fps for 5 s, it switches to Low by itself
+- **3D quality** (menu): High (shadows, bloom, film grade, sharper) or Low (smoother on slower computers). On very large screens (4K) High lowers its resolution when the frame rate drops, and only if that helps. If it still stays below 26 fps for 5 s, it switches to Low by itself
 - **G** in the menu: the **character gallery**: everyone you've met, as a 2D sprite and a 3D model you can turn (drag) and zoom (wheel), with stats, attacks, tips and where they first appear. Characters you haven't met yet are silhouettes
-- **R or click** on the game-over screen: restart
+- **R** on the game-over screen: try again; **E**: carry on at an easier difficulty
+
+If the game is stuck at exactly 30 fps, check the browser first: Chrome's Energy Saver (a leaf icon in the toolbar, on battery) limits every page to 30.
+
+## Difficulty
+
+| | Easy | Medium (default) | Hard |
+|---|---|---|---|
+| Damage taken | 40% | 65% | 85% |
+| Predators per wave | 60% | 75% | 85% |
+| Boss health | 35% | 55% | 75% |
+| Warning before an attack | 1.5× longer | 1.25× longer | normal |
+| Health after a wave | +50 | +35 | +25 |
+| If you fall | same wave again | start of the same map | from the very beginning |
+
+The best score is kept separately for each. All the numbers are in `src/config/difficulty.ts`; the percentages are of the base values in `src/config/balance.ts`.
 
 ## Weapons
 
@@ -53,7 +69,7 @@ Each weapon keeps its own cooldown, so switching never resets it.
 
 | **Stoat Matriarch** (boss) | 10 | Burrows under the snow (a bump tunnels toward you, a red ring shows where she bursts out), triple lunge, calls stoat packs. Enraged below 40% | Step out of the ring, then hit her while she's dazed after bursting out (1.5× damage). A Kiwi Call digs her out |
 
-| **Giant Hedgehog** (boss) | 15 | Spines block half the damage from shots hitting its face (±45°). Rolls at you, bouncing off rocks up to twice and hitting at most once per roll (barely hurt meanwhile), fires a ring of quills, calls hedgehogs. Enraged below 40% | Hit it from the side or behind, or right after a roll while it's dizzy (1.6× damage) |
+| **Giant Hedgehog** (boss) | 15 | Spines weaken shots hitting its face (±45°): half damage on Hard, three quarters on Medium, full on Easy. It turns slowly. Rolls at you, bouncing off rocks up to twice and hitting at most once per roll (barely hurt meanwhile), fires a ring of quills, calls hedgehogs. Enraged below 40% | Hit it from the side or behind, or right after a roll while it's dizzy (1.6× damage) |
 
 Enemies that attack show **!** first, so every hit can be avoided.
 
@@ -97,6 +113,8 @@ When 3 or fewer predators are left in a wave, arrows at the screen edge point to
 
 Predators come in waves. Each wave has more of them, arriving faster and in bigger packs; every 3 waves they get tougher. Clearing a wave gives a score bonus and some health back. Your best score is saved in the browser.
 
+Best with headphones: every sound comes from where it happens, so a growl on the left means a dog winding up on the left.
+
 ## Status
 
 | Milestone | Status |
@@ -116,6 +134,7 @@ Predators come in waves. Each wave has more of them, arriving faster and in bigg
 | M12 The Coast: tide, boulders, hedgehogs, Giant Hedgehog, Pāua Disc | ✅ |
 | G1–G6 3D view, character gallery, 3D maps, performance | ✅ |
 | G7 Cinematic overhaul: sculpted models, new light and atmosphere, key art, new UI | ✅ |
+| Difficulty levels, spatial sound, 4K performance | ✅ |
 
 What's next, and the decisions behind it: [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -128,7 +147,9 @@ What's next, and the decisions behind it: [docs/ROADMAP.md](docs/ROADMAP.md).
 - `src/view/`: the view layer. `GameScene.snapshot()` describes each frame as plain data, `mapDescription` the static map, and `viewBus` announces short-lived effects (hits, deaths, blasts, warning rings, mortar lobs, shockwaves). `WorldHudCameras` draws the world and the HUD with separate cameras, so another renderer (the 3D view) can take over the world while the HUD and physics stay in Phaser
 - `src/view3d/`: the 3D view (Three.js): angled camera following the kiwi, physically based materials, shadows, per-map light. It draws only from the snapshot, the map description and the effect events, so it cannot change gameplay. `assets.ts` downloads the models and textures in `public/art/`; `sculpted.ts` turns a character model into an animated rig (the simple code-built ones in `characters.ts` stand in if a download fails); `pbr.ts` holds the materials (fur, feathers, leaves, ground), `atmosphere.ts` each map's mood (light, mist, shafts, bloom, colour grade), `scenery.ts` the ground, undergrowth, surrounding forest, ice and water (`water.ts`), and `particles.ts` sparks and smoke. Its canvas sits behind Phaser's transparent canvas; aiming casts a ray from the 3D camera to the ground. The 3D code (with Three.js) is a separate download, fetched only the first time 3D or the gallery is opened (`loader.ts`)
 - `src/ui/theme.ts`: the look of everything on screen: type, colours, panels, buttons
+- `src/audio/`: `sfx.ts` plays the recordings in `public/audio/` around the kiwi (direction, distance, each map's echo and background), `space.ts` holds the maths
+- `tools/audio/`: makes every file in `public/audio/` (`python make.py [names…]`, needs numpy, scipy and ffmpeg). Not needed to run or build the game
 - `tools/art/`: how the art is made, see its [README](tools/art/README.md). Not needed to run or build the game
 - `tests/`: Vitest tests for pure logic
 
-All art is original and generated by the scripts in `tools/art/`, and all sound effects are synthesised in code with the Web Audio API (`src/audio/sfx.ts`), so there are no asset files to license. Fonts: Alfa Slab One, Bebas Neue and Barlow Condensed, all under the SIL Open Font License.
+All art is original and generated by the scripts in `tools/art/`, and every sound is synthesised by the scripts in `tools/audio/`, with no third-party recordings, so there is nothing to license. Fonts: Alfa Slab One, Bebas Neue and Barlow Condensed, all under the SIL Open Font License.

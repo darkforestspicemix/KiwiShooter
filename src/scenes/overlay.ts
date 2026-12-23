@@ -1,12 +1,12 @@
 import type Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
-import { FRESH_RUN } from '../systems/run';
+import { FRESH_RUN, type RunState } from '../systems/run';
 import { button } from '../ui/theme';
 
-/** Starts a new run from an overlay on top of the frozen game. */
-export function playAgain(s: Phaser.Scene): void {
+/** Starts again from an overlay on top of the frozen game: a new run, or the one given. */
+export function playAgain(s: Phaser.Scene, run: RunState | typeof FRESH_RUN = FRESH_RUN): void {
   s.scene.stop();
-  s.scene.get('Game').scene.restart(FRESH_RUN);
+  s.scene.get('Game').scene.restart(run);
 }
 
 export function toMenu(s: Phaser.Scene): void {
@@ -20,7 +20,7 @@ export function choices(s: Phaser.Scene, y: number, items: { label: string; key:
   // Real time (Date.now), not scene time, so it is the same at any frame rate.
   const readyAt = Date.now() + readyInMs;
   const gap = 16;
-  const w = Math.min(230, (s.scale.width - 32) / items.length - gap);
+  const w = Math.min(250, (s.scale.width - 32) / items.length - gap);
   const x0 = s.scale.width / 2 - (items.length * w + (items.length - 1) * gap) / 2;
   items.forEach((it, i) => {
     const run = () => {

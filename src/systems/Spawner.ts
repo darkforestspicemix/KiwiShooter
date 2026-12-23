@@ -68,7 +68,7 @@ export class Spawner {
   }
 
   /** Places the wave's boss well away from the kiwi, with extra room around it. Returns it, or null to retry. */
-  spawnBoss(spec: WaveSpec, kiwi: Vec2, kind: EnemyKind = 'boar'): Enemy | null {
+  spawnBoss(spec: WaveSpec, kiwi: Vec2, kind: EnemyKind = 'boar', bossSpeed = 1): Enemy | null {
     const p = pickSpawnPoint(
       this.rng,
       { width: WORLD.width, height: WORLD.height, margin: 80 },
@@ -78,7 +78,7 @@ export class Spawner {
     );
     if (!p) return null;
     const boss = this.obtain(kind);
-    boss.spawn(p.x, p.y, spec.healthMul, 1, this.clock());
+    boss.spawn(p.x, p.y, spec.bossHealthMul, bossSpeed, this.clock());
     return boss;
   }
 

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { BOAR, ENEMIES } from '../config/balance';
+import { easeBoss } from '../config/difficulty';
 import { BossBrain, boarChooser, type BossPhase } from '../systems/boss';
 import type { BoarAttack } from '../config/balance';
 import { Enemy, type Target } from './Enemy';
@@ -11,7 +12,7 @@ import { idOf } from '../view/ids';
  * Below 40% health it enrages: faster, quicker attacks, more rats.
  */
 export class Boar extends Enemy {
-  private brain = new BossBrain<BoarAttack>(BOAR, boarChooser);
+  private brain = new BossBrain<BoarAttack>(easeBoss<BoarAttack, typeof BOAR>(BOAR, this.host.difficulty), boarChooser);
   private chargeAngle = 0;
   private chargeFrom = { x: 0, y: 0 };
   private chargeGoalPx = 0;
@@ -74,10 +75,11 @@ export class Boar extends Enemy {
   onHitObstacle(now: number): void {
     if (this.brain.phase === 'act' && this.brain.attack === 'charge') {
       // Charged into a tree: stunned and vulnerable.
-      this.cancelAttack(now, BOAR.wallStunMs);
+      const ms = BOAR.wallStunMs * this.host.difficulty.rest;
+      this.cancelAttack(now, ms);
       this.velocity.set(0, 0);
-      this.wallStunnedUntil = now + BOAR.wallStunMs;
-      super.daze(BOAR.wallStunMs, now); // full length: skip the boss daze reduction
+      this.wallStunnedUntil = now + ms;
+      super.daze(ms, now); // full length: skip the boss daze reduction
       this.scene.cameras.main.shake(150, 0.008);
       return;
     }
@@ -157,7 +159,7 @@ export class Boar extends Enemy {
     this.clearTelegraph();
     const ring = this.scene.add.circle(this.x, this.y, 10, 0xe0583a, 0.18).setStrokeStyle(3, 0xe0583a, 0.9).setDepth(6);
     this.telegraph = ring;
-    const windup = BOAR.windupMs.stomp * (this.enraged ? BOAR.enrageWindupMul : 1);
+    const windup = BOAR.windupMs.stomp * this.host.difficulty.warn * (this.enraged ? BOAR.enrageWindupMul : 1);
     this.scene.tweens.add({ targets: ring, radius: BOAR.stompRadius, duration: windup, ease: 'Sine.Out' });
     this.host.emitView({ type: 'ring', id: idOf(ring), x: this.x, y: this.y, radius: BOAR.stompRadius, color: 0xe0583a, grow: true, untilMs: now + windup });
   }

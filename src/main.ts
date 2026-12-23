@@ -25,6 +25,9 @@ const game = new Phaser.Game({
   backgroundColor: '#12200f',
   transparent: true, // lets the 3D view show through where the world camera is off
   scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
+  // Phaser counts every frame as 1/60 s for a while after a start or a return to the window (its "panic" mode).
+  // On a 30 fps screen that is four seconds of slow motion each time.
+  fps: { panicMax: 0 },
   physics: { default: 'arcade', arcade: { debug: false } },
   scene: [BootScene, MenuScene, GalleryScene, GameScene, PauseScene, UpgradeScene, GameOverScene, PrizeScene],
 });

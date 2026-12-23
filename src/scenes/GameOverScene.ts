@@ -1,5 +1,9 @@
 import Phaser from 'phaser';
 import { body, C, heading, rule } from '../ui/theme';
+import { DIFFICULTIES, easierThan, type RetryFrom } from '../config/difficulty';
+import { saveDifficulty } from '../systems/difficulty';
+import { retryRun, type RunState, type WaveCheckpoint } from '../systems/run';
+import { CHAPTERS } from '../config/chapters';
 import { choices, playAgain, toMenu } from './overlay';
 
 export interface GameOverData {
@@ -8,6 +12,9 @@ export interface GameOverData {
   wave: number;
   best: number;
   newBest: boolean;
+  /** The state the map was entered with, and the state when this wave began: a retry starts from one of them. */
+  run: RunState;
+  checkpoint: WaveCheckpoint;
 }
 
 /** Overlay shown on top of the frozen Game scene. */
@@ -21,6 +28,12 @@ export class GameOverScene extends Phaser.Scene {
     const cx = width / 2;
     const cy = height / 2;
     this.input.setDefaultCursor('default');
+    const d = DIFFICULTIES[data.run.difficulty];
+    const from: Record<RetryFrom, string> = {
+      wave: `try again from wave ${data.checkpoint.wave}.`,
+      map: `try again from the start of ${CHAPTERS[data.run.chapter].name}.`,
+      start: 'try again from the very beginning.',
+    };
     const shade = this.add.graphics();
     shade.fillGradientStyle(0x1a0705, 0x1a0705, 0x050c0c, 0x050c0c, 0.72, 0.72, 0.94, 0.94).fillRect(0, 0, width, height);
 
@@ -34,9 +47,21 @@ export class GameOverScene extends Phaser.Scene {
       ['PREDATORS STOPPED', `${data.kills}`],
     ]);
     rule(this, cx, cy + 52, 620, 'centre');
-    body(this, cx, cy + 78, 'Every predator stopped is a nest that made it through the night.', 20, C.dim).setOrigin(0.5);
+    body(this, cx, cy + 78, `${d.label}: ${from[d.retry]}`, 20, C.dim).setOrigin(0.5);
+    const easier = easierThan(d.id);
     choices(this, cy + 112, [
-      { label: 'TRY AGAIN', key: 'R', code: 'R', run: () => playAgain(this) },
+      { label: 'TRY AGAIN', key: 'R', code: 'R', run: () => playAgain(this, retryRun(data.run, data.checkpoint)) },
+      ...(easier
+        ? [{
+            label: `SWITCH TO ${DIFFICULTIES[easier].label}`,
+            key: 'E',
+            code: 'E',
+            run: () => {
+              saveDifficulty(easier);
+              playAgain(this, retryRun(data.run, data.checkpoint, easier)); // carries on from here, not from the beginning
+            },
+          }]
+        : []),
       { label: 'MENU', key: 'ESC', code: 'ESC', run: () => toMenu(this) },
     ], 400);
     this.cameras.main.fadeIn(350, 20, 6, 4);

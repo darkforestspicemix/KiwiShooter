@@ -18,7 +18,7 @@ describe('chapters', () => {
 
 describe('run state', () => {
   it('starts fresh', () => {
-    expect(newRun()).toEqual({ chapter: 0, firstWave: 1, score: 0, kills: 0, health: null, callCharge: 0, upgrades: [] });
+    expect(newRun()).toEqual({ difficulty: 'medium', chapter: 0, firstWave: 1, score: 0, kills: 0, health: null, callCharge: 0, upgrades: [] });
   });
   it('carries what was earned into the next chapter, without sharing the upgrade list', () => {
     const run = { ...newRun(), upgrades: ['mainDamage'] as UpgradeId[] };

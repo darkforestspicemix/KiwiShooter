@@ -9,6 +9,8 @@ export interface PrizeData {
   kills: number;
   wave: number;
   upgrades: number;
+  /** Label of the difficulty it was won on. */
+  difficulty: string;
   best: number;
   newBest: boolean;
 }
@@ -33,7 +35,7 @@ export class PrizeScene extends Phaser.Scene {
     const real = this.textures.exists('icon-trophy');
     const trophy = this.add.image(cx, y - 215, real ? 'icon-trophy' : 'trophy').setScale(0);
     this.tweens.add({ targets: trophy, scale: real ? 230 / trophy.height : 1.25, duration: 700, ease: 'Back.Out' });
-    heading(this, cx, y - 92, 'AWARDED: THE GOLDEN KIWI', 26, C.gold, { letterSpacing: 5 }).setOrigin(0.5);
+    heading(this, cx, y - 92, `AWARDED: THE GOLDEN KIWI  ·  ${data.difficulty}`, 26, C.gold, { letterSpacing: 5 }).setOrigin(0.5);
     const size = Math.round(Math.min(84, width / 14));
     gild(this.add.text(cx, y - 28, 'YOU SAVED THE BUSH', { fontFamily: FONT.title, fontSize: `${size}px`, padding: { x: 10, y: 8 } }).setOrigin(0.5));
     rule(this, cx, y + 34, 760, 'centre');
@@ -45,7 +47,7 @@ export class PrizeScene extends Phaser.Scene {
       ['UPGRADES', `${data.upgrades}`],
     ]);
     rule(this, cx, y + 146, 760, 'centre');
-    body(this, cx, y + 170, 'The forest is loud again tonight.', 21, C.dim).setOrigin(0.5);
+    body(this, cx, y + 170, data.difficulty === 'HARD' ? 'The forest is loud again tonight.' : 'The forest is loud again tonight. Ready for a harder one?', 21, C.dim).setOrigin(0.5);
     choices(this, y + 206, [
       { label: 'PLAY AGAIN', key: 'R', code: 'R', run: () => playAgain(this) },
       { label: 'MENU', key: 'ESC', code: 'ESC', run: () => toMenu(this) },

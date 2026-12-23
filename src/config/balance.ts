@@ -442,7 +442,8 @@ export const BIGHOG = {
   enrageSpeedMul: 1.25,
 
   frontArcDeg: 45, // shots arriving within ±45° of its face...
-  frontDamageMul: 0.5, // ...only do half: hit it from the side or behind
+  // ...lose part of their damage (Difficulty.throughSpines): hit it from the side or behind
+  turnDegPerSec: 50, // slower than a kiwi circling it, so its sides can be reached
 
   rollSpeed: 460,
   rollMs: 2000,
@@ -554,7 +555,6 @@ export const WAVES = {
   healthStepEveryWaves: 3,
   healthStepMul: 0.5, // waves 1-3: 1x, 4-6: 1.5x, 7-9: 2x ...
   clearBonusPerWave: 50,
-  healOnClear: 20,
 };
 
 /** Space: a short dash with brief invulnerability. */

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { ENEMIES, MATRIARCH, type MatriarchAttack } from '../config/balance';
+import { easeBoss } from '../config/difficulty';
 import { BossBrain, weightedPick, type BossPhase } from '../systems/boss';
 import { matriarchWeights } from '../systems/terrain';
 import { Enemy, type Target } from './Enemy';
@@ -16,7 +17,7 @@ type Sub = 'none' | 'tunnel' | 'surfacing' | 'aim' | 'pounce';
  * Below 40% health she enrages: quicker, faster, bigger packs.
  */
 export class Matriarch extends Enemy {
-  private brain = new BossBrain<MatriarchAttack>(MATRIARCH, (ctx, last, rng) =>
+  private brain = new BossBrain<MatriarchAttack>(easeBoss<MatriarchAttack, typeof MATRIARCH>(MATRIARCH, this.host.difficulty), (ctx, last, rng) =>
     weightedPick(matriarchWeights(ctx.distance, ctx.canSummon, MATRIARCH.lungeMaxRange), last, rng, 'burrow'),
   );
   private sub: Sub = 'none';
@@ -126,6 +127,7 @@ export class Matriarch extends Enemy {
     if (phase !== 'act') return;
     if (attack === 'burrow') {
       this.sub = 'tunnel';
+      this.host.playAt('burrow', this.x, this.y);
       this.subUntil = now + MATRIARCH.burrowMaxMs;
       this.untargetable = true;
       this.setVisible(false);
@@ -149,7 +151,7 @@ export class Matriarch extends Enemy {
           // Stop and warn where she'll come up.
           this.halt();
           this.sub = 'surfacing';
-          this.subUntil = now + MATRIARCH.surfaceWarnMs * (this.enraged ? MATRIARCH.enrageWindupMul : 1);
+          this.subUntil = now + MATRIARCH.surfaceWarnMs * this.host.difficulty.warn * (this.enraged ? MATRIARCH.enrageWindupMul : 1);
           this.ring = this.scene.add.circle(this.x, this.y, MATRIARCH.surfaceRadius, 0xe0583a, 0.18).setStrokeStyle(3, 0xe0583a, 0.9).setDepth(6);
           this.host.emitView({ type: 'ring', id: idOf(this.ring), x: this.x, y: this.y, radius: MATRIARCH.surfaceRadius, color: 0xe0583a, grow: false, untilMs: this.subUntil });
           this.showAlert(true);
@@ -165,9 +167,10 @@ export class Matriarch extends Enemy {
           this.sub = 'none';
           this.brain.endAct(now);
           // Dazed after bursting out (full length: skips the boss daze reduction), and vulnerable.
-          this.brain.interrupt(now, MATRIARCH.surfaceDazeMs);
-          super.daze(MATRIARCH.surfaceDazeMs, now);
-          this.vulnerableUntil = now + MATRIARCH.surfaceDazeMs;
+          const ms = MATRIARCH.surfaceDazeMs * this.host.difficulty.rest;
+          this.brain.interrupt(now, ms);
+          super.daze(ms, now);
+          this.vulnerableUntil = now + ms;
         }
         break;
       case 'aim':
@@ -200,7 +203,7 @@ export class Matriarch extends Enemy {
   private startAim(target: Target, now: number): void {
     this.sub = 'aim';
     this.lungeAngle = this.angleTo(target);
-    this.subUntil = now + MATRIARCH.lungeWindupMs * (this.enraged ? MATRIARCH.enrageWindupMul : 1);
+    this.subUntil = now + MATRIARCH.lungeWindupMs * this.host.difficulty.warn * (this.enraged ? MATRIARCH.enrageWindupMul : 1);
     this.setScale(0.85, 1.15);
     this.showAlert(true);
   }

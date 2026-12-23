@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FpsMonitor, loadQuality, saveQuality } from '../src/view/quality';
+import { FpsMonitor, loadQuality, saveQuality, MAX_PIXELS, pixelRatio, ResolutionScaler } from '../src/view/quality';
 
 const mem = () => {
   const m = new Map<string, string>();
@@ -42,4 +42,44 @@ describe('FpsMonitor', () => {
     m.push(10000);
     expect(m.tooSlow).toBe(false);
   });
+});
+
+describe('pixelRatio', () => {
+  it('stays within the pixel budget on a 4K window, and is sharp on smaller ones', () => {
+    const r = pixelRatio(3840, 2160, 1, 1.5);
+    expect(3840 * 2160 * r * r).toBeLessThanOrEqual(MAX_PIXELS * 1.001);
+    expect(pixelRatio(1280, 720, 2, 1.5)).toBe(1.5);
+    expect(pixelRatio(1280, 720, 1, 1.5)).toBe(1);
+  });
+});
+
+describe('ResolutionScaler', () => {
+  const run = (s: ResolutionScaler, fps: () => number, seconds: number) => {
+    for (let t = 0; t < seconds * 1000; ) {
+      const ms = 1000 / fps();
+      s.push(ms);
+      t += ms;
+    }
+  };
+  it('leaves a fast machine alone', () => {
+    const s = new ResolutionScaler();
+    run(s, () => 60, 30);
+    expect(s.scale).toBe(1);
+  });
+  it('goes down while that makes the game faster', () => {
+    const s = new ResolutionScaler();
+    run(s, () => 30 / (s.scale * s.scale), 40); // limited by pixels
+    expect(s.scale).toBeLessThan(1);
+  });
+  it('goes back to sharp, for good, when the browser caps the frame rate', () => {
+    const s = new ResolutionScaler();
+    run(s, () => 30, 40);
+    expect(s.scale).toBe(1);
+  });
+});
+
+it('a browser capped at 30 fps does not count as too slow', () => {
+  const m = new FpsMonitor();
+  for (let i = 0; i < 600; i++) m.push(i % 2 ? 32 : 36);
+  expect(m.tooSlow).toBe(false);
 });

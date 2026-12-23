@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { FEEL, WORLD, type EnemyKind, type EnemyStats } from '../config/balance';
+import type { Difficulty } from '../config/difficulty';
+import type { SfxName } from '../audio/sfx';
 import { Health } from '../systems/health';
 import { Cooldown } from '../systems/cooldown';
 import { Detour } from '../systems/detour';
@@ -7,8 +9,14 @@ import type { StatusIcon, ViewEvent } from '../view/types';
 
 export type Target = { x: number; y: number };
 
+const WARN: Partial<Record<EnemyKind, [SfxName, number]>> = {
+  cat: ['warn-cat', 1], dog: ['warn-dog', 1], boar: ['roar-boar', 0.45], matriarch: ['roar-matriarch', 0.4], bighog: ['roar-bighog', 0.45],
+};
+
 /** What enemies may ask of the game scene. */
 export interface EnemyHost {
+  /** How hard this run is. Fixed for as long as the scene lives. */
+  readonly difficulty: Difficulty;
   fireEnemyShot(x: number, y: number, angle: number, speed: number, range: number, damage: number, texture?: string): void;
   /** A hit was mostly blocked (spines): show it. */
   blocked(x: number, y: number): void;
@@ -18,6 +26,8 @@ export interface EnemyHost {
   bossSummon(x: number, y: number, count: number, kind?: EnemyKind): number;
   /** How many of `kind` (rats by default) are on the map right now. */
   ratsAlive(kind?: EnemyKind): number;
+  /** Plays a sound where the enemy is. */
+  playAt(name: SfxName, x: number, y: number, gain?: number): void;
   /** Announces a visual effect (warning rings) so every view can show it. */
   emitView(e: ViewEvent): void;
 }
@@ -213,7 +223,14 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   protected showAlert(on: boolean): void {
     if (this.dazedUntil) return; // stars win over "!"
+    if (on && !this.statusIcon.visible) this.warnSound();
     this.statusIcon.setTexture('alert').setRotation(0).setVisible(on).setPosition(this.x, this.y - this.stats.radius - 16);
+  }
+
+  /** Heard when the "!" appears, so an attack from off the screen gives itself away. */
+  protected warnSound(): void {
+    const name = WARN[this.kind];
+    if (name) this.host.playAt(name[0], this.x, this.y, name[1]);
   }
 
   protected get host(): EnemyHost {

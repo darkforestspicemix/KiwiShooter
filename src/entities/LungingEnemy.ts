@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { EnemyStats, LungeConfig } from '../config/balance';
 import { Lunge, lungeDistance, type LungeState } from '../systems/behaviours';
+import { easeLunge } from '../config/difficulty';
 import { Enemy, type Target } from './Enemy';
 
 /**
@@ -9,6 +10,7 @@ import { Enemy, type Target } from './Enemy';
  */
 export abstract class LungingEnemy extends Enemy {
   protected lunge: Lunge;
+  private lungeCfg: LungeConfig;
   private lockedAngle = 0;
   private lungeGoalPx = 0;
   private lungeFrom = { x: 0, y: 0 };
@@ -17,12 +19,13 @@ export abstract class LungingEnemy extends Enemy {
     scene: Phaser.Scene,
     texture: string,
     stats: EnemyStats,
-    private lungeCfg: LungeConfig,
+    lungeCfg: LungeConfig,
     private lungeSpeed: number,
     private lungeDamage: number,
   ) {
     super(scene, texture, stats);
-    this.lunge = new Lunge(lungeCfg);
+    this.lungeCfg = easeLunge(lungeCfg, this.host.difficulty);
+    this.lunge = new Lunge(this.lungeCfg);
   }
 
   get isLunging(): boolean {

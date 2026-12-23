@@ -1,4 +1,5 @@
 import { WAVES } from '../config/balance';
+import { BASELINE, type Difficulty } from '../config/difficulty';
 
 export interface WaveSpec {
   wave: number;
@@ -8,22 +9,25 @@ export interface WaveSpec {
   maxAlive: number; // never more than this on the map at once
   speedMul: number;
   healthMul: number;
+  bossHealthMul: number;
   boss: boolean; // a boss wave: just the boss (it calls in its own rats)
 }
 
 /** Difficulty curve: everything a wave needs, from its number (1-based). */
-export function waveSpec(wave: number, cfg = WAVES): WaveSpec {
+export function waveSpec(wave: number, cfg = WAVES, d: Difficulty = BASELINE): WaveSpec {
   const i = Math.max(0, wave - 1);
   const boss = wave > 0 && wave % cfg.bossEvery === 0;
+  const steps = cfg.healthStepMul * Math.floor(i / cfg.healthStepEveryWaves);
   return {
     wave,
     boss,
-    count: boss ? 1 : cfg.baseCount + cfg.countPerWave * i,
+    count: boss ? 1 : Math.max(3, Math.round((cfg.baseCount + cfg.countPerWave * i) * d.count)),
     spawnIntervalMs: Math.max(cfg.minSpawnIntervalMs, cfg.baseSpawnIntervalMs - cfg.spawnIntervalStepMs * i),
     packSize: Math.min(cfg.maxPackSize, 1 + Math.floor(i / 2)),
-    maxAlive: Math.min(cfg.maxAliveCap, cfg.baseMaxAlive + cfg.maxAlivePerWave * i),
-    speedMul: Math.min(cfg.maxSpeedMul, 1 + cfg.speedPerWave * i),
-    healthMul: 1 + cfg.healthStepMul * Math.floor(i / cfg.healthStepEveryWaves),
+    maxAlive: Math.max(6, Math.round(Math.min(cfg.maxAliveCap, cfg.baseMaxAlive + cfg.maxAlivePerWave * i) * d.count)),
+    speedMul: Math.min(cfg.maxSpeedMul, 1 + cfg.speedPerWave * i) * d.speed,
+    healthMul: 1 + steps * d.healthGrowth,
+    bossHealthMul: (1 + steps) * d.bossHealth,
   };
 }
 
@@ -55,6 +59,7 @@ export class WaveManager {
   constructor(
     private hooks: WaveHooks,
     private cfg = WAVES,
+    private difficulty: Difficulty = BASELINE,
   ) {}
 
   /** Starts the loop; the first wave started is `firstWave` (chapters continue the numbering). */
@@ -83,7 +88,7 @@ export class WaveManager {
     const events: WaveEvent[] = [];
     if (this.state === 'intermission' && now >= this.nextWaveAt) {
       this.wave++;
-      this.spec = waveSpec(this.wave, this.cfg);
+      this.spec = waveSpec(this.wave, this.cfg, this.difficulty);
       this.toSpawn = this.spec.count;
       this.nextSpawnAt = now;
       this.state = 'active';

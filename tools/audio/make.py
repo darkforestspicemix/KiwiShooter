@@ -1,0 +1,473 @@
+"""Makes every sound in the game. python make.py [names…]  ->  public/audio/*.mp3 (needs numpy, scipy and ffmpeg)"""
+import json
+import os
+import subprocess
+import sys
+import wave
+
+import numpy as np
+
+import synth as S
+from synth import SR, air, curve, drive, drum, env, hall, highpass, horn, kalimba, lowpass, marimba, mix, note, strings, struck, thud, voice, wander
+
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../public/audio')
+R = S.rng
+
+
+def u(a, b):
+    return R.uniform(a, b)
+
+
+# --- weapons ---
+
+def fern(i):
+    """A leaf blade flicked off a springy stem."""
+    p = u(0.92, 1.1)
+    return mix(0.26,
+               (0, 0.9, air(0.2, [(0, 2100 * p), (0.25, 4300 * p), (1, 1500 * p)], [(0, 1.6), (1, 1.0)]) * env(int(0.2 * SR), 0.004, 0.13)),
+               (0, 0.2, struck(0.18, [310 * p, 640 * p, 1180 * p], [0.12, 0.07, 0.04], [1, 0.5, 0.3], 0.02, 0.5)),
+               (0.012, 0.35, air(0.1, 6500, 1.2) * env(int(0.1 * SR), 0.001, 0.05)))
+
+
+def frost(i):
+    p = u(0.94, 1.08)
+    glass = struck(0.5, [2350 * p, 3720 * p, 5480 * p, 7150 * p], [0.35, 0.25, 0.18, 0.12], [0.5, 0.45, 0.3, 0.2], 0.03)
+    return mix(0.5, (0, 0.85, air(0.22, [(0, 3000), (0.3, 6200), (1, 2600)], 1.3) * env(int(0.22 * SR), 0.003, 0.14)), (0.008, 0.22, glass),
+               (0, 0.4, struck(0.12, [420 * p, 900 * p], [0.07, 0.04], [1, 0.5], 0.02, 0.4)))
+
+
+def paua(i):
+    p = u(0.95, 1.06)
+    n = int(0.42 * SR)
+    whirr = air(0.42, [(0, 1500), (0.3, 2600), (1, 1700)], 1.1) * (0.55 + 0.45 * np.sin(2 * np.pi * np.cumsum(curve([(0, 38), (1, 24)], n)) / SR)) * env(n, 0.006, 0.34)
+    shell = struck(0.42, [1240 * p, 2710 * p, 4380 * p, 6100 * p], [0.3, 0.2, 0.12, 0.07], [0.8, 0.5, 0.35, 0.2], 0.015, 0.4)
+    return mix(0.42, (0, 0.9, whirr), (0, 0.16, shell))
+
+
+def scatter(i):
+    """A hollow wooden thump throwing a handful of cones."""
+    parts = [(0, 1.0, thud(0.4, 230, 72, 0.26, 0.03)), (0, 1.1, air(0.3, [(0, 2600), (0.2, 900), (1, 380)], 2.4) * env(int(0.3 * SR), 0.0015, 0.16))]
+    for _ in range(7):
+        f = u(480, 1150)
+        parts.append((u(0.004, 0.075), u(0.18, 0.34), struck(0.16, [f, f * 2.6, f * 4.8], [0.09, 0.05, 0.03], [1, 0.4, 0.2], 0.03, 0.3)))
+    return drive(mix(0.45, *parts), 1.5)
+
+
+def mortarLaunch(i):
+    tube = struck(0.5, [128, 262, 398, 540], [0.34, 0.22, 0.15, 0.1], [1, 0.55, 0.35, 0.2], 0.01)
+    return mix(0.55, (0, 0.9, thud(0.4, 260, 95, 0.28, 0.04)), (0, 0.6, tube), (0, 0.8, air(0.45, [(0, 700), (0.3, 1500), (1, 500)], 1.6) * env(int(0.45 * SR), 0.004, 0.3)))
+
+
+def boom(i):
+    """Crack, body, rumble, then dirt coming down."""
+    n = 1.9
+    N = int(n * SR)
+    parts = [
+        (0, 1.2, air(0.12, [(0, 4200), (1, 1500)], 3.0) * env(int(0.12 * SR), 0.0006, 0.05)),
+        (0, 1.5, thud(1.3, u(125, 150), 36, 0.95, 0.055)),
+        (0.004, 1.7, lowpass(air(n, [(0, 700), (0.12, 260), (1, 85)], 2.6), 1800) * env(N, 0.003, 1.25)),
+    ]
+    for _ in range(26):
+        at = 0.16 + abs(R.normal(0, 0.36))
+        parts.append((at, 0.16 * np.exp(-at * 1.7), air(0.06, u(900, 3800), 1.2) * env(int(0.06 * SR), 0.001, u(0.015, 0.05))))
+    return drive(mix(n, *parts), 2.0)
+
+
+def hit(i):
+    """A seed thumping into fur."""
+    return mix(0.16, (0, 0.8, thud(0.14, u(300, 380), u(120, 150), 0.09, 0.012)), (0, 0.8, air(0.12, [(0, 2400), (0.4, 900), (1, 600)], 1.8) * env(int(0.12 * SR), 0.001, 0.06)),
+               (0.002, 0.25, struck(0.06, [u(700, 950), u(1500, 1900)], [0.03, 0.02], [1, 0.5], 0.02)))
+
+
+def tink(i):
+    """A shot glancing off spines."""
+    f = u(1500, 1900)
+    return mix(0.22, *[(k * u(0.006, 0.014), 0.5 / (k + 1), struck(0.18, [f * u(0.9, 1.2), f * 2.4, f * 3.9], [0.07, 0.05, 0.03], [1, 0.5, 0.3], 0.03, 0.4)) for k in range(4)])
+
+
+def throw(i):
+    return air(0.2, [(0, 700), (0.5, 1700), (1, 900)], 1.1, [(0, 0), (0.35, 1), (1, 0)]) * u(0.9, 1.1)
+
+
+# --- the kiwi ---
+
+def step_bush(i):
+    parts = [(0, 0.2, thud(0.1, 130, 70, 0.06, 0.012))]
+    for _ in range(16):  # leaves crackling
+        parts.append((u(0, 0.09), u(0.3, 1.0), air(0.03, u(1600, 6000), 1.3) * env(int(0.03 * SR), 0.0006, u(0.006, 0.02))))
+    return mix(0.16, *parts)
+
+
+def step_winter(i):
+    """Dry snow: a creaking crunch of many small grains."""
+    n = int(0.2 * SR)
+    grain = np.zeros(n)
+    for _ in range(46):
+        at = int(min(n - 400, abs(R.normal(0.055, 0.03)) * SR))
+        g = R.normal(0, 1, 260) * np.exp(-np.arange(260) / u(20, 70))
+        grain[at:at + 260] += g * u(0.2, 1)
+    return mix(0.2, (0, 0.6, highpass(lowpass(grain, 5200), 600)), (0, 0.22, thud(0.12, 120, 62, 0.08, 0.015)))
+
+
+def step_coast(i):
+    return mix(0.2, (0, 0.8, air(0.17, [(0, 2600), (0.4, 1500), (1, 1100)], 1.7) * env(int(0.17 * SR), 0.012, 0.12)), (0, 0.2, thud(0.1, 105, 58, 0.07, 0.015)))
+
+
+def dash(i):
+    """Feathers beating once through the air."""
+    n = int(0.36 * SR)
+    flap = 0.6 + 0.4 * np.sin(2 * np.pi * np.cumsum(curve([(0, 34), (1, 20)], n)) / SR)
+    return mix(0.36, (0, 1.0, air(0.36, [(0, 500), (0.35, 1500), (1, 420)], 1.9, [(0, 0), (0.18, 1), (1, 0)]) * flap), (0.01, 0.35, air(0.3, [(0, 2500), (0.4, 5200), (1, 2400)], 1.0, [(0, 0), (0.25, 1), (1, 0)])))
+
+
+def kiwiHurt(i):
+    p = u(0.92, 1.1)
+    squawk = voice([(0, 620 * p), (0.2, 980 * p), (1, 430 * p)], [(1250, 420, 1), (2700, 600, 0.7), (4300, 900, 0.3)], 0.26, [(0, 0), (0.06, 1), (0.5, 0.7), (1, 0)], 0.22, 0.5, 0.03)
+    return mix(0.36, (0, 1.0, thud(0.2, 210, 78, 0.14, 0.02)), (0, 0.7, air(0.12, [(0, 1800), (1, 600)], 2) * env(int(0.12 * SR), 0.001, 0.07)), (0.012, 0.85, squawk))
+
+
+def whistle(f, dur):
+    """One note of a kiwi's call: a rising, slightly hoarse whistle."""
+    return voice([(0, f * 0.62), (0.35, f * 0.95), (0.8, f), (1, f * 0.86)], [(f, 900, 1), (f * 2, 900, 0.35)], dur, [(0, 0), (0.12, 0.7), (0.6, 1), (1, 0)], 0.10, 0.12, 0.012, 1.5)
+
+
+def kiwiCall(i):
+    n = int(1.3 * SR)
+    wave_ = mix(1.5, (0, 1.5, thud(1.0, 170, 40, 0.8, 0.07)), (0, 1.2, air(1.3, [(0, 300), (0.25, 1500), (1, 240)], 2.4) * env(n, 0.02, 0.9)))
+    return hall(mix(1.9, (0, 0.42, wave_), *[(0.02 + 0.25 * k, 1.3 + 0.1 * k, whistle(1900 + 230 * k, 0.24)) for k in range(4)]), 1.6, 0.4)
+
+
+# --- predators ---
+
+def die_rat(i):
+    p = u(0.9, 1.15)
+    return mix(0.34, (0, 0.8, voice([(0, 2300 * p), (0.25, 3500 * p), (1, 1500 * p)], [(3400, 900, 1), (6200, 1400, 0.5)], 0.24, [(0, 0), (0.08, 1), (0.6, 0.5), (1, 0)], 0.2, 0.25, 0.03)), (0.05, 0.7, poof(0.28)))
+
+
+def die_stoat(i):
+    p = u(0.92, 1.1)
+    chirps = [(0.075 * k, 0.8 - 0.18 * k, voice([(0, 2900 * p), (0.4, 2100 * p), (1, 1300 * p)], [(2600, 800, 1), (5200, 1200, 0.5)], 0.09, [(0, 0), (0.15, 1), (1, 0)], 0.25, 0.4, 0.03)) for k in range(3)]
+    return mix(0.42, *chirps, (0.1, 0.7, poof(0.3)))
+
+
+def die_cat(i):
+    p = u(0.92, 1.08)
+    return mix(0.62, (0, 0.95, voice([(0, 520 * p), (0.3, 880 * p), (1, 390 * p)], [([(0, 900), (0.4, 1500), (1, 750)], 330, 1), ([(0, 2300), (0.4, 2800), (1, 1900)], 500, 0.6), (4200, 800, 0.25)], 0.5, [(0, 0), (0.1, 1), (0.6, 0.6), (1, 0)], 0.2, 0.35, 0.02)), (0.16, 0.6, poof(0.34)))
+
+
+def die_possum(i):
+    return mix(0.6, (0, 0.95, voice([(0, 190), (0.3, 260), (1, 120)], [(900, 420, 1), (2100, 700, 0.8), (3900, 1100, 0.5)], 0.46, [(0, 0), (0.08, 1), (0.5, 0.65), (1, 0)], 0.55, 0.8, 0.06)), (0.14, 0.6, poof(0.34)))
+
+
+def die_dog(i):
+    p = u(0.92, 1.08)
+    yelp = [(0.15 * k, 0.95 - 0.3 * k, voice([(0, 700 * p), (0.25, 1150 * p), (1, 520 * p)], [(1100, 380, 1), (2500, 600, 0.6), (3900, 900, 0.25)], 0.17, [(0, 0), (0.1, 1), (1, 0)], 0.15, 0.2, 0.02)) for k in range(2)]
+    return mix(0.68, *yelp, (0.22, 0.75, poof(0.4)))
+
+
+def die_hedgehog(i):
+    huffs = [(0.09 * k, 0.8 - 0.15 * k, air(0.09, [(0, 900), (0.4, 1700), (1, 700)], 1.2, [(0, 0), (0.2, 1), (1, 0)])) for k in range(3)]
+    return mix(0.55, *huffs, (0.03, 0.4, voice([(0, 900), (1, 520)], [(1900, 600, 1)], 0.2, [(0, 0), (0.15, 1), (1, 0)], 0.3, 0.5, 0.03)), (0.15, 0.7, poof(0.34)))
+
+
+def poof(d):
+    """Fur and dust."""
+    return mix(d, (0, 0.9, air(d, [(0, 1500), (0.3, 700), (1, 380)], 2.0) * env(int(d * SR), 0.006, d * 0.8)), (0, 0.7, thud(min(d, 0.2), 170, 75, 0.12, 0.02)))
+
+
+def warn_dog(i):
+    return growl(0.55, 92, 0.9) * 0.9
+
+
+def warn_cat(i):
+    hiss = air(0.42, [(0, 3600), (0.4, 5200), (1, 4200)], 1.5, [(0, 0), (0.12, 1), (0.7, 0.7), (1, 0)])
+    return mix(0.46, (0, 0.85, hiss), (0, 0.45, voice([(0, 210), (0.4, 330), (1, 240)], [(850, 350, 1), (2300, 600, 0.6)], 0.42, [(0, 0), (0.15, 1), (1, 0)], 0.3, 0.8, 0.04)))
+
+
+def warn_possum(i):
+    rasp = air(0.36, [(0, 1500), (1, 2300)], 1.4, [(0, 0), (0.15, 1), (1, 0)])
+    n = len(rasp)
+    return rasp * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * np.cumsum(curve([(0, 32), (1, 46)], n)) / SR)) * 0.8)
+
+
+def growl(d, f, rough=1.0):
+    return voice([(0, f), (0.4, f * 1.25), (1, f * 0.85)], [([(0, 380), (0.5, 620), (1, 420)], 210, 1), (1250, 420, 0.5), (2600, 800, 0.22)], d, [(0, 0), (0.12, 1), (0.75, 0.8), (1, 0)], 0.25, rough, 0.06, 0.8)
+
+
+def roar_boar(i):
+    low = growl(1.25, 78, 1.0)
+    squeal = voice([(0, 480), (0.25, 1250), (0.6, 1500), (1, 620)], [(1500, 500, 1), (3000, 700, 0.8), (4700, 1000, 0.35)], 0.85, [(0, 0), (0.15, 1), (0.7, 0.8), (1, 0)], 0.25, 0.75, 0.04)
+    return drive(mix(1.4, (0, 1.4, low), (0.08, 0.7, squeal), (0, 0.6, thud(0.8, 90, 42, 0.6, 0.08))), 1.8)
+
+
+def roar_matriarch(i):
+    scream = voice([(0, 900), (0.2, 2300), (0.55, 2050), (1, 1050)], [(2300, 650, 1), (4400, 1000, 0.6), (6500, 1400, 0.25)], 0.95, [(0, 0), (0.1, 1), (0.6, 0.8), (1, 0)], 0.28, 0.75, 0.035)
+    return drive(mix(1.3, (0, 1.0, scream), (0.03, 0.85, growl(1.1, 150, 1.0)), (0.45, 0.4, air(0.7, [(0, 4800), (1, 3000)], 1.4, [(0, 0), (0.3, 1), (1, 0)]))), 1.6)
+
+
+def roar_bighog(i):
+    snort = [(0.16 * k, 1.1 - 0.15 * k, voice([(0, 105), (0.4, 150), (1, 90)], [(520, 230, 1), (1500, 500, 0.7), (3000, 900, 0.4)], 0.2, [(0, 0), (0.15, 1), (1, 0)], 0.5, 1.0, 0.08)) for k in range(5)]
+    rattle = [(u(0.15, 1.0), u(0.05, 0.14), struck(0.1, [u(1500, 3300), u(3500, 6000)], [0.05, 0.03], [1, 0.5], 0.04, 0.4)) for _ in range(34)]
+    return drive(mix(1.4, *snort, *rattle, (0, 0.8, thud(0.9, 80, 38, 0.7, 0.08))), 1.7)
+
+
+def roll(i):
+    """The Giant Hedgehog rolling past: a rumble with spines clattering."""
+    n = int(1.5 * SR)
+    r = lowpass(air(1.5, 130, 1.8), 600) * (0.7 + 0.3 * np.sin(2 * np.pi * 11 * np.arange(n) / SR))
+    parts = [(0, 2.0, r * curve([(0, 0), (0.12, 1), (0.8, 0.9), (1, 0)], n))]
+    for k in range(30):
+        parts.append((0.05 + k * 0.046 + u(0, 0.02), u(0.05, 0.16), struck(0.08, [u(900, 2600), u(2800, 5000)], [0.04, 0.02], [1, 0.5], 0.04, 0.4)))
+    return mix(1.5, *parts)
+
+
+def stomp(i):
+    n = 1.5
+    parts = [(0, 1.7, thud(1.2, 120, 31, 0.9, 0.05)), (0, 1.3, lowpass(air(n, [(0, 520), (0.15, 190), (1, 70)], 2.4), 1300) * env(int(n * SR), 0.003, 0.9))]
+    for _ in range(18):
+        at = 0.05 + abs(R.normal(0, 0.24))
+        parts.append((at, 0.2 * np.exp(-at * 2), air(0.07, u(500, 2200), 1.2) * env(int(0.07 * SR), 0.001, u(0.02, 0.06))))
+    return drive(mix(n, *parts), 2.0)
+
+
+def erupt(i):
+    """Bursting out of the snow."""
+    return drive(mix(1.5, (0, 0.9, stomp(0)), (0, 1.0, air(0.9, [(0, 900), (0.15, 3800), (1, 1400)], 2.0) * env(int(0.9 * SR), 0.01, 0.6))), 1.3)
+
+
+def burrow(i):
+    n = int(1.1 * SR)
+    dig = np.clip(np.sin(2 * np.pi * np.cumsum(curve([(0, 7), (1, 13)], n)) / SR), 0, 1) ** 0.6
+    return mix(1.1, (0, 1.2, air(1.1, [(0, 1700), (1, 480)], 1.9, [(0, 0.2), (0.15, 1), (1, 0)]) * (0.25 + 0.75 * dig)), (0, 0.8, lowpass(air(1.1, 110, 1.6), 400) * curve([(0, 0), (0.3, 1), (1, 0)], n)))
+
+
+# --- cues ---
+
+def bossIntro(i):
+    beats = [(0, 1.0), (0.42, 0.75), (0.62, 0.85), (1.05, 1.1)]
+    lo = mix(3.0, (0.1, 0.8, strings(note('D2'), 2.0, 1, 0.8)), (0.1, 0.55, strings(note('A2'), 2.0, 1, 0.9)), (1.05, 0.6, horn(note('D3'), 1.1, 1.0)), (1.05, 0.45, horn(note('Eb3'), 1.1, 0.9)))
+    return hall(mix(3.4, (0, 0.8, lo), *[(t, v, drum(v, 52)) for t, v in beats]), 2.2, 0.35)
+
+
+def waveStart(i):
+    return hall(mix(1.9, (0, 0.8, drum(0.8)), (0.24, 1.0, drum(1.0)), (0.24, 0.5, horn(note('D4'), 0.35, 0.8)), (0.6, 0.55, horn(note('A4'), 0.55, 0.95)), (0.24, 0.35, horn(note('D3'), 0.9, 0.7))), 1.7, 0.35)
+
+
+def waveClear(i):
+    run = ['D4', 'F4', 'A4', 'C5', 'D5']
+    parts = [(0.1 * k, 0.55, marimba(note(f), 0.8 + 0.05 * k)) for k, f in enumerate(run)]
+    return hall(mix(2.4, *parts, (0.4, 0.5, marimba(note('A5'), 0.8)), (0.1, 0.3, strings(note('D4'), 1.1, 1, 0.4)), (0.1, 0.24, strings(note('A4'), 1.1, 1, 0.4)), (0, 0.4, drum(0.6))), 1.8, 0.4)
+
+
+def bossDie(i):
+    chord = [(1.0, 0.45, horn(note(f), 1.5, 0.95)) for f in ('D4', 'F#4', 'A4')] + [(1.0, 0.5, strings(note(f), 1.9, 1, 0.2)) for f in ('D3', 'A3', 'D4')]
+    return hall(mix(4.0, (0, 0.9, boom(0)), *chord, (0.72, 0.8, drum(0.8)), (1.0, 1.0, drum(1.1, 55)), *[(1.0 + 0.09 * k, 0.4, marimba(note(f), 0.9)) for k, f in enumerate(('D5', 'F#5', 'A5', 'D6'))]), 2.2, 0.35)
+
+
+def gameOver(i):
+    line = [(0, 'A3'), (0.55, 'G3'), (1.1, 'F3'), (1.75, 'D3')]
+    return hall(mix(4.2, *[(t, 0.62, strings(note(f), 0.6 if k < 3 else 1.6, 1, 0.18)) for k, (t, f) in enumerate(line)], (1.75, 0.5, strings(note('D2'), 1.7, 1, 0.3)), (1.75, 0.8, drum(0.8, 48)), (0, 0.6, drum(0.6, 48))), 2.6, 0.45)
+
+
+def victory(i):
+    tune = [(0, 'D4', 0.28), (0.3, 'F#4', 0.28), (0.6, 'A4', 0.5), (1.15, 'G4', 0.2), (1.4, 'A4', 0.2), (1.65, 'D5', 1.8)]
+    parts = [(t, 0.55, horn(note(f), d, 0.95)) for t, f, d in tune]
+    parts += [(1.65, 0.42, horn(note(f), 1.8, 0.9)) for f in ('F#4', 'A4')] + [(1.65, 0.5, strings(note(f), 2.2, 1, 0.15)) for f in ('D3', 'A3', 'D4', 'F#4')]
+    parts += [(t, 0.85, drum(0.9, 55)) for t in (0, 0.6, 1.15, 1.4, 1.65, 2.6, 2.75, 2.9)]
+    parts += [(1.65 + 0.12 * k, 0.32, marimba(note(f), 0.9)) for k, f in enumerate(('D5', 'A5', 'F#5', 'D6', 'A5', 'F#5', 'D6', 'A5'))]
+    return hall(mix(5.2, *parts), 2.4, 0.38)
+
+
+def click(i):
+    return struck(0.12, [880, 2250, 4300], [0.05, 0.03, 0.015], [1, 0.5, 0.25], 0.01, 0.5)
+
+
+def pickup(i):
+    return hall(mix(1.3, (0, 0.6, kalimba(note('A4'))), (0.075, 0.65, kalimba(note('D5')))), 1.1, 0.3)
+
+
+def callReady(i):
+    return hall(mix(1.6, (0, 0.5, kalimba(note('D5'))), (0.09, 0.5, kalimba(note('F5'))), (0.18, 0.55, kalimba(note('A5'))), (0, 0.25, air(0.7, [(0, 3000), (1, 7000)], 1.2, [(0, 0), (0.6, 1), (1, 0)]))), 1.4, 0.4)
+
+
+def powerUp(i):
+    return hall(mix(1.8, *[(0.075 * k, 0.5, marimba(note(f), 0.9)) for k, f in enumerate(('D4', 'G4', 'A4', 'D5'))], (0.22, 0.38, horn(note('D4'), 0.5, 0.9)), (0.22, 0.3, horn(note('A4'), 0.5, 0.9)), (0, 0.6, drum(0.7))), 1.4, 0.3)
+
+
+def powerDown(i):
+    return hall(mix(1.2, *[(0.11 * k, 0.5 - 0.08 * k, marimba(note(f), 0.7)) for k, f in enumerate(('A4', 'F4', 'D4'))]), 1.2, 0.3)
+
+
+def shimmer(d, up):
+    n = int(d * SR)
+    x = np.zeros(n)
+    for k, f in enumerate((note('D4'), note('A4'), note('D5'), note('E5'), note('A5'))):
+        bend = curve([(0, 0.84 if up else 1), (0.6, 1), (1, 1 if up else 0.62)], n)
+        x += np.sin(2 * np.pi * np.cumsum(f * bend * (1 + 0.003 * wander(n, 6))) / SR) * (0.6 + 0.4 * wander(n, 7)) / (k + 1.5)
+    return x
+
+
+def portalOpen(i):
+    d = 2.0
+    n = int(d * SR)
+    return hall(mix(2.2, (0, 0.55, shimmer(d, True) * curve([(0, 0), (0.45, 1), (1, 0)], n)), (0, 0.7, air(d, [(0, 220), (0.5, 1500), (1, 3200)], 1.5, [(0, 0), (0.45, 1), (1, 0)])), (0.05, 0.7, thud(1.4, 60, 48, 1.2, 0.2))), 2.4, 0.5)
+
+
+def portalEnter(i):
+    d = 1.3
+    n = int(d * SR)
+    return hall(mix(1.6, (0, 0.6, shimmer(d, False) * curve([(0, 0), (0.1, 1), (1, 0)], n)), (0, 1.0, air(d, [(0, 500), (0.45, 3400), (1, 240)], 1.4, [(0, 0), (0.4, 1), (1, 0)])), (0.5, 0.9, thud(0.9, 130, 38, 0.7, 0.08))), 2.2, 0.45)
+
+
+def tide(i):
+    d = 3.6
+    n = int(d * SR)
+    return np.stack([mix(d, (0, 1.2, air(d, [(0, 260), (0.45, 700), (0.7, 1500), (1, 600)], 2.3, [(0, 0), (0.45, 1), (0.7, 0.8), (1, 0)])), (0, 0.9, lowpass(air(d, 95, 1.6), 300) * curve([(0, 0), (0.4, 1), (1, 0)], n))) for _ in range(2)])
+
+
+# --- background of each map: long stereo loops ---
+
+LOOP = 26.0
+
+
+def loop(render):
+    """Renders a little too much and folds the end over the start, so the loop has no seam."""
+    x = render(LOOP + 3)
+    n, f = int(LOOP * SR), 3 * SR
+    fade = np.sin(np.linspace(0, np.pi / 2, f))
+    x[:, :f] = x[:, :f] * fade + x[:, n:n + f] * fade[::-1]
+    return x[:, :n]
+
+
+def pan(x, p):
+    return np.stack([x * np.cos((p + 1) * np.pi / 4), x * np.sin((p + 1) * np.pi / 4)])
+
+
+def scatter_in(x, sounds):
+    for at, g, p, s in sounds:
+        i = int(at * SR)
+        y = pan(s, p) * g if s.ndim == 1 else s * g
+        m = min(y.shape[1], x.shape[1] - i)
+        x[:, i:i + m] += y[:, :m]
+    return x
+
+
+def bell_bird(f):
+    """An invented forest bird: two or three clear bell notes and a soft click."""
+    seq = [(0, f), (0.19, f * u(1.1, 1.35)), (0.42, f * u(0.75, 0.95))][: int(R.integers(2, 4))]
+    notes = [(t, 0.6, struck(0.7, [g, g * 2.01], [0.5, 0.2], [1, 0.12], 0.001) * np.clip(np.arange(int(0.7 * SR)) / (0.02 * SR), 0, 1)) for t, g in seq]
+    return hall(mix(1.3, *notes, (0.62, 0.12, struck(0.05, [2600, 5200], [0.02, 0.01], [1, 0.6], 0.02, 0.5))), 2.4, 0.75, 3800)
+
+
+def amb_bush(_=0):
+    def r(d):
+        n = int(d * SR)
+        x = np.stack([air(d, 520 * 2 ** (0.35 * wander(4000, d / 30000)), 2.6) * (0.42 + 0.22 * wander(n, 0.22)) + highpass(air(d, 4200, 1.6), 1500) * np.clip(0.10 + 0.16 * wander(n, 0.3), 0, 1) for _ in range(2)])
+        t = np.arange(n) / SR
+        for f, rate, p, g in ((4350, 13.5, -0.7, 0.030), (4720, 11.2, 0.6, 0.024), (3890, 17.1, 0.1, 0.014)):  # crickets
+            chirp = np.clip(np.sin(2 * np.pi * rate * t), 0, 1) ** 2 * np.clip(wander(n, 0.35) * 2 + 0.6, 0, 1)
+            x += pan(np.sin(2 * np.pi * f * t) * chirp, p) * g
+        s = [(u(1, d - 4), u(0.2, 0.42), u(-0.9, 0.9), bell_bird(u(1050, 2000))) for _ in range(6)]
+        s += [(u(0.5, d - 3), u(0.06, 0.14), u(-1, 1), hall(struck(0.25, [u(900, 1700), u(2000, 3000)], [0.09, 0.04], [1, 0.3], 0.01), 1.2, 0.6)) for _ in range(9)]  # drips
+        s += [(u(2, d - 3), 0.3, u(-0.6, 0.6), hall(lowpass(voice([(0, 330), (0.5, 390), (1, 340)], [(420, 200, 1)], 0.3, [(0, 0), (0.3, 1), (1, 0)], 0.1, 0, 0.01, 2.2), 900), 2.6, 0.8, 1500)) for _ in range(3)]  # an owl, far off
+        return scatter_in(x, s)
+    return loop(r)
+
+
+def amb_winter(_=0):
+    def r(d):
+        n = int(d * SR)
+        ch = []
+        for k in range(2):
+            gust = np.clip(0.5 + 0.45 * wander(n, 0.16, 31), 0.08, 1.1)
+            howl = air(d, 430 * 2 ** (0.75 * wander(6000, d / 25000, 5 + k)), 0.32) * gust ** 2 * 0.55
+            ch.append(air(d, 300 * 2 ** (0.4 * wander(6000, d / 25000, 9)), 2.2) * gust * 0.75 + howl + highpass(air(d, 5200, 1.4), 2500) * gust ** 2 * 0.16)
+        x = np.stack(ch)
+        s = [(u(1, d - 4), u(0.08, 0.18), u(-0.9, 0.9), hall(struck(0.6, [u(150, 260), u(420, 700), u(1100, 1900)], [0.4, 0.2, 0.08], [1, 0.6, 0.3], 0.02, 0.2), 2.8, 0.8, 2500)) for _ in range(4)]  # ice shifting
+        return scatter_in(x, s)
+    return loop(r)
+
+
+def amb_coast(_=0):
+    def r(d):
+        n = int(d * SR)
+        x = np.stack([air(d, 380, 2.4) * (0.24 + 0.08 * wander(n, 0.3)) for _ in range(2)])
+        at = 0.0
+        while at < d - 0.5:
+            L = u(5.0, 6.8)
+            g = u(0.65, 1.0)
+            p = u(-0.45, 0.45)
+            for c in range(2):
+                w = air(L, [(0, 240), (0.32, 620), (0.45, 1500), (1, 2600)], [(0, 1.8), (0.45, 2.6), (1, 1.4)], [(0, 0), (0.3, 0.55), (0.42, 1), (0.6, 0.45), (1, 0)])
+                i = int(at * SR)
+                m = min(len(w), n - i)
+                x[c, i:i + m] += w[:m] * g * (1 + (p if c else -p)) * 0.8
+            at += L * u(0.55, 0.75)
+        gull = lambda: hall(mix(1.1, *[(0.27 * k, 0.5, voice([(0, 1150), (0.25, 1650), (1, 980)], [(1700, 500, 1), (3300, 800, 0.5)], 0.24, [(0, 0), (0.15, 1), (1, 0)], 0.12, 0.35, 0.02)) for k in range(int(R.integers(2, 4)))]), 1.8, 0.7, 3500)
+        return scatter_in(x, [(u(1, d - 4), u(0.14, 0.28), u(-0.95, 0.95), gull()) for _ in range(5)])
+    return loop(r)
+
+
+# name -> (maker, variants, loudness: average level of the loudest 50 ms, dBFS)
+SOUNDS = {
+    'fern': (fern, 5, -21), 'frost': (frost, 4, -21), 'paua': (paua, 4, -21), 'scatter': (scatter, 4, -13), 'mortarLaunch': (mortarLaunch, 2, -16), 'boom': (boom, 3, -9),
+    'hit': (hit, 5, -20), 'tink': (tink, 4, -21), 'throw': (throw, 3, -21),
+    'step-bush': (step_bush, 6, -29), 'step-winter': (step_winter, 6, -27), 'step-coast': (step_coast, 6, -29),
+    'dash': (dash, 3, -18), 'kiwiHurt': (kiwiHurt, 4, -17), 'kiwiCall': (kiwiCall, 1, -11),
+    'die-rat': (die_rat, 4, -18), 'die-stoat': (die_stoat, 3, -18), 'die-cat': (die_cat, 3, -17), 'die-possum': (die_possum, 3, -17), 'die-dog': (die_dog, 3, -16), 'die-hedgehog': (die_hedgehog, 3, -17),
+    'warn-dog': (warn_dog, 2, -17), 'warn-cat': (warn_cat, 2, -19), 'warn-possum': (warn_possum, 2, -21),
+    'roar-boar': (roar_boar, 2, -12), 'roar-matriarch': (roar_matriarch, 2, -13), 'roar-bighog': (roar_bighog, 2, -12),
+    'roll': (roll, 1, -14), 'stomp': (stomp, 2, -9), 'erupt': (erupt, 1, -9), 'burrow': (burrow, 1, -16),
+    'bossIntro': (bossIntro, 1, -12), 'waveStart': (waveStart, 1, -15), 'waveClear': (waveClear, 1, -16), 'bossDie': (bossDie, 1, -10), 'gameOver': (gameOver, 1, -14), 'victory': (victory, 1, -12),
+    'click': (click, 2, -22), 'pickup': (pickup, 1, -17), 'callReady': (callReady, 1, -18), 'powerUp': (powerUp, 1, -15), 'powerDown': (powerDown, 1, -18),
+    'portalOpen': (portalOpen, 1, -15), 'portalEnter': (portalEnter, 1, -13), 'tide': (tide, 1, -15),
+    'amb-bush': (amb_bush, 1, -27), 'amb-winter': (amb_winter, 1, -25), 'amb-coast': (amb_coast, 1, -25),
+}
+
+
+def loudest(x):
+    m = np.atleast_2d(x)
+    w = int(0.05 * SR)
+    p = np.convolve(np.mean(m ** 2, 0), np.ones(w) / w, 'same')
+    return 10 * np.log10(p.max() + 1e-12)
+
+
+def finish(x, db, ambience):
+    x = np.atleast_2d(x)
+    x = np.stack([highpass(c, 28) if not ambience else c for c in x])
+    if not ambience:  # trim the silent tail, fade the last bit out
+        a = np.abs(x).max(0)
+        end = min(x.shape[1], int(np.nonzero(a > a.max() * 0.0016)[0][-1]) + 400)
+        x = x[:, :end]
+        f = min(end // 3, int(0.02 * SR))
+        x[:, -f:] *= np.linspace(1, 0, f)
+    x = x * 10 ** ((db - loudest(x)) / 20)
+    peak = np.abs(x).max()
+    return np.tanh(x / 0.89 * 1.0) * 0.89 if peak > 0.89 else x  # soft ceiling
+
+
+def save(name, x):
+    os.makedirs(OUT, exist_ok=True)
+    tmp = f'/tmp/kiwi-{name}.wav'
+    with wave.open(tmp, 'wb') as f:
+        f.setnchannels(x.shape[0])
+        f.setsampwidth(2)
+        f.setframerate(SR)
+        f.writeframes((np.clip(x.T, -1, 1) * 32767).astype('<i2').tobytes())
+    rate = '112k' if name.startswith('amb-') else '128k' if x.shape[0] == 2 else '80k'
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', tmp, '-codec:a', 'libmp3lame', '-b:a', rate, os.path.join(OUT, f'{name}.mp3')], check=True)
+    os.remove(tmp)
+
+
+if __name__ == '__main__':
+    import zlib
+    for name in sys.argv[1:] or SOUNDS:
+        make, count, db = SOUNDS[name]
+        for i in range(count):
+            S.rng.bit_generator.state = np.random.default_rng(zlib.crc32(f'{name}{i}'.encode())).bit_generator.state  # the same sound every time
+            x = finish(make(i), db, name.startswith('amb-'))
+            save(name if count == 1 else f'{name}-{i + 1}', x)
+        print(name, count, f'{x.shape[1] / SR:.2f} s', 'stereo' if x.shape[0] == 2 else 'mono', f'peak {np.abs(x).max():.2f}', flush=True)
+    with open(os.path.join(OUT, '../../src/audio/library.ts'), 'w') as f:
+        f.write('/** How many versions of each sound there are in public/audio. Written by tools/audio/make.py. */\nexport const LIBRARY = ')
+        f.write(json.dumps({k: v[1] for k, v in SOUNDS.items()}, indent=2).replace('"', "'").replace('\n}', ',\n}') + ' as const;\n')

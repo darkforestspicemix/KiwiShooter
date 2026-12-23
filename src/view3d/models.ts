@@ -123,6 +123,8 @@ const SHOT_COLORS: Record<string, number> = {
   spore: 0xd070ff,
   mudball: 0xd8863a,
   wave: 0x46b8ff,
+  echo: 0x8fe8ff,
+  web: 0xe8f0fa,
 };
 
 /** The light a shot gives off (muzzle flash, trail). */
@@ -132,6 +134,7 @@ const LONG = new Set(['seed', 'frost', 'quill', 'huhu']);
 
 /** A shot: a bright core in a streak of light. Enemy shots burn red, so they're easy to tell apart. */
 export function buildProjectile(texture: string, hostile = false): THREE.Object3D {
+  if (texture === 'web') return webShot();
   const base = SHOT_COLORS[texture] ?? 0xffffff;
   const g = new THREE.Group();
   const long = LONG.has(texture);
@@ -159,7 +162,7 @@ export function buildProjectile(texture: string, hostile = false): THREE.Object3
 }
 
 /** The shots the robotic arm turns into energy; the living ones (boomerang, beetles) stay what they are. */
-const BOLTS = new Set(['seed', 'kauri', 'frost', 'paua', 'hail', 'leaf', 'glowbolt', 'fireball', 'mudball', 'wave']);
+const BOLTS = new Set(['seed', 'kauri', 'frost', 'paua', 'hail', 'leaf', 'glowbolt', 'fireball', 'mudball', 'wave', 'echo']);
 export const isBolt = (texture: string): boolean => BOLTS.has(texture);
 
 /** Not everything the arm fires is light: a ball of mud, dripping as it goes. */
@@ -199,10 +202,101 @@ function waveShot(): THREE.Object3D {
   return g;
 }
 
+/** Rings of sound, each wider than the last. */
+function echoShot(): THREE.Object3D {
+  const g = new THREE.Group();
+  [0.42, 0.72, 1.02].forEach((r, i) => {
+    const arc = geo(`echoArc:${r}`, () => new THREE.TorusGeometry(r, 0.055, 6, 24, 1.7).rotateZ(-0.85).rotateX(Math.PI / 2));
+    const m = new THREE.Mesh(arc, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 1.5, 2.3).multiplyScalar(0.6 + 0.3 * i), transparent: true, opacity: 0.45 + 0.25 * i, blending: THREE.AdditiveBlending, depthWrite: false }));
+    m.position.set(-0.85 + i * 0.16, 1, 0);
+    m.scale.y = 2.4;
+    g.add(m);
+  });
+  const halo = glow(0x3cb8e0, 1.8, 0.22);
+  halo.position.y = 1;
+  g.add(halo);
+  return g;
+}
+
+let webTex: THREE.CanvasTexture | null = null;
+/** A spider's web, seen from above. */
+function webTexture(): THREE.CanvasTexture {
+  if (webTex) return webTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d')!;
+  x.strokeStyle = 'white';
+  x.translate(128, 128);
+  const spokes = Array.from({ length: 11 }, (_, i) => ({ a: (i / 11) * Math.PI * 2 + Math.sin(i * 5) * 0.12, r: 112 + 14 * Math.sin(i * 3.1) }));
+  x.lineWidth = 3.4;
+  for (const { a, r } of spokes) x.stroke(new Path2D(`M0 0L${Math.cos(a) * r} ${Math.sin(a) * r}`));
+  x.lineWidth = 2.6;
+  for (let k = 1; k <= 6; k++) {
+    x.beginPath();
+    for (let i = 0; i <= 11; i++) {
+      const [p, q] = [spokes[i % 11], spokes[(i + 1) % 11]];
+      const d = (k / 6.6) * p.r;
+      const e = (k / 6.6) * q.r;
+      if (!i) x.moveTo(Math.cos(p.a) * d, Math.sin(p.a) * d);
+      if (i < 11) x.quadraticCurveTo(((Math.cos(p.a) * d + Math.cos(q.a) * e) / 2) * 0.84, ((Math.sin(p.a) * d + Math.sin(q.a) * e) / 2) * 0.84, Math.cos(q.a) * e, Math.sin(q.a) * e); // sags between the spokes
+    }
+    x.stroke();
+  }
+  webTex = new THREE.CanvasTexture(c);
+  webTex.anisotropy = 4;
+  return webTex;
+}
+
+function webDisc(size: number, opacity: number): THREE.Mesh {
+  const m = new THREE.Mesh(geo('webDisc', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ map: webTexture(), color: 0xf2f6ff, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }));
+  m.scale.setScalar(size);
+  return m;
+}
+
+/** A ball of sticky thread spreading into a net as it flies; edged in red like everything that hurts the kiwi. */
+function webShot(): THREE.Object3D {
+  const g = new THREE.Group();
+  const net = new THREE.Group();
+  net.add(webDisc(1.9, 1), webDisc(1.2, 0.9));
+  net.children[1].rotation.set(0.5, 1, 0.3);
+  const core = new THREE.Mesh(geo('webCore', () => new THREE.IcosahedronGeometry(0.2, 1)), new THREE.MeshStandardMaterial({ color: 0xf4f7ff, roughness: 0.6, emissive: 0xb8c4d8, emissiveIntensity: 0.7 }));
+  net.add(core);
+  const halo = glow(0xff5a30, 2.4, 0.5);
+  for (const m of [net, halo]) m.position.y = 1;
+  g.add(halo, net);
+  g.userData.spinner = net;
+  return g;
+}
+
+/** A jar of glow-worms with a wooden lid, standing on its base. */
+function lantern(): THREE.Object3D {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x7a4a24, roughness: 0.7 });
+  const brass = new THREE.MeshStandardMaterial({ color: 0xc89a48, roughness: 0.35, metalness: 0.8 });
+  const turned = (name: string, pts: [number, number][], mat: THREE.Material) => g.add(mesh(geo(name, () => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 20)), mat));
+  turned('lampBase', [[0, 0], [0.46, 0], [0.5, 0.06], [0.44, 0.16], [0.34, 0.2], [0, 0.2]], wood);
+  turned('lampLid', [[0.34, 1.08], [0.44, 1.12], [0.42, 1.22], [0.2, 1.36], [0.07, 1.4], [0, 1.4]], wood);
+  turned('lampBand', [[0.35, 0.18], [0.39, 0.2], [0.39, 0.26], [0.35, 0.28]], brass);
+  const handle = mesh(geo('lampHandle', () => new THREE.TorusGeometry(0.2, 0.035, 8, 20)), brass);
+  handle.position.y = 1.56;
+  g.add(handle);
+  const glass = new THREE.MeshStandardMaterial({ color: 0x2c9a58, transparent: true, opacity: 0.62, roughness: 0.08, emissive: 0x1cc850, emissiveIntensity: 0.7, depthWrite: false });
+  turned('lampGlass', [[0.34, 0.24], [0.46, 0.45], [0.47, 0.8], [0.36, 1.08]], glass);
+  const worm = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 3, 1.3) });
+  for (let i = 0; i < 6; i++) {
+    const m = mesh(geo('lampWorm', () => new THREE.CapsuleGeometry(0.05, 0.12, 3, 8)), worm, false);
+    m.position.set(Math.cos(i * 2.4) * 0.22, 0.4 + ((i * 0.37) % 0.55), Math.sin(i * 2.4) * 0.22);
+    m.rotation.set(i, i * 2, 0.6);
+    g.add(m);
+  }
+  return g;
+}
+
 /** Energy from the robotic arm: a white-hot core in a coloured hull, with a long streak behind it. */
 export function buildBolt(texture: string): THREE.Object3D {
   if (texture === 'mudball') return mudBall();
   if (texture === 'wave') return waveShot();
+  if (texture === 'echo') return echoShot();
   const c = new THREE.Color(shotColor(texture));
   const hsl = c.getHSL({ h: 0, s: 0, l: 0 });
   c.setHSL(hsl.h, Math.max(0.85, hsl.s), Math.min(0.58, hsl.l)); // pure light: stronger than the seed it stands for
@@ -305,6 +399,8 @@ const PROP: Record<PropKind, { size: number; color: number; glow: number }> = {
   egg: { size: 1.15, color: 0xe6ead2, glow: 0.10 },
   nest: { size: 1.35, color: 0x6b4826, glow: 0 },
   burrow: { size: 1.45, color: 0x3c5226, glow: 0 },
+  lantern: { size: 1.2, color: 0x7dffa0, glow: 0 },
+  web: { size: 5.2, color: 0xffffff, glow: 0 },
 };
 
 /** Something a goal is about. Turned by its parent, so `userData.item` can sway on its own. */
@@ -313,7 +409,31 @@ export function buildProp(kind: PropKind): THREE.Object3D {
   const { size, color, glow: shine } = PROP[kind];
   const src = model(kind);
   const item = new THREE.Group();
-  if (src) {
+  if (kind === 'lantern') {
+    const m = lantern();
+    m.scale.setScalar(size);
+    item.add(m);
+    const halo = glow(color, 4.5, 0.4);
+    halo.position.y = 0.9;
+    halo.material.depthTest = false;
+    const pool = new THREE.Mesh(geo('lampPool', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ map: glowMap(), color: 0x38c060, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+    pool.scale.set(15, 1, 15);
+    pool.position.y = 0.08;
+    g.add(halo, pool);
+  } else if (kind === 'web') {
+    const under = webDisc(size, 0.9);
+    under.position.y = 0.12;
+    // The rest of it hangs over the one it caught.
+    const over = webDisc(1, 0.95);
+    over.geometry = geo('webHood', () => {
+      const hood = new THREE.PlaneGeometry(1, 1, 16, 16).rotateX(-Math.PI / 2);
+      const p = hood.getAttribute('position');
+      for (let i = 0; i < p.count; i++) p.setY(i, Math.sqrt(Math.max(0, 1 - Math.min(1, (p.getX(i) ** 2 + p.getZ(i) ** 2) * 4) ** 1.6)));
+      return hood;
+    });
+    over.scale.set(3.5, 3.1, 3.5);
+    item.add(under, over);
+  } else if (src) {
     const m = src.clone(true);
     for (const mat of dress(m, 1.3)) {
       mat.emissive.set(color);

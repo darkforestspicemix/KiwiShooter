@@ -16,8 +16,17 @@ OUT = os.environ.get('ART_OUT', CACHE)
 C = lambda *v: np.array(v, float)
 
 
-def character(kind, loc=(0, 0, 0), rz=0.0, s=1.0, rot=None):
+def character(kind, loc=(0, 0, 0), rz=0.0, s=1.0, rot=None, piece=0):
     """The game's own model (from its unpacked .glb), posed by its bones. rot: {bone: (rx, ry, rz)} in the model's axes."""
+    if kind == 'centipede' and not piece:  # one model per piece, in a curve behind the head
+        x, y, a = 0.0, 0.0, 0.0
+        out = []
+        for i in range(7):
+            p = Vector(loc) + Matrix.Rotation(rz, 3, 'Z') @ (Vector((x, y, 0)) * s)
+            out += character(kind, p, rz + a, s, rot if i == 0 else None, 1 if i == 0 else 3 if i == 6 else 2)
+            a += (0.30, 0.42, 0.42, 0.30, -0.1, -0.35, 0)[i]
+            x, y = x - 1.13 * math.cos(a), y - 1.13 * math.sin(a)
+        return out
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=os.path.join(OUT, kind + '.glb'))
     new = [o for o in bpy.data.objects if o not in before]
@@ -25,11 +34,17 @@ def character(kind, loc=(0, 0, 0), rz=0.0, s=1.0, rot=None):
     for o in new:  # the curled-up hedgehog, and the importer's stand-ins for bones
         if o.type == 'MESH' and (o.name.startswith('curled') or not o.find_armature()):
             o.hide_render = True
+        elif o.type == 'MESH' and piece:
+            o.hide_render = o.name.split('.')[0] != ('skin', 'segment', 'hindmost')[piece - 1]
     for m in {m for o in new if o.type == 'MESH' for m in o.data.materials}:
         if m.name.startswith('glow'):  # the energy arm, charged as in the game
             b = m.node_tree.nodes['Principled BSDF']
-            b.inputs['Emission Color'].default_value, b.inputs['Emission Strength'].default_value = (*{'goat': (1.0, 0.20, 0.015)}.get(kind, (0.06, 0.72, 1.0)), 1), 7.0
+            b.inputs['Emission Color'].default_value, b.inputs['Emission Strength'].default_value = (*{'goat': (1.0, 0.20, 0.015), 'spider': (1.0, 0.16, 0.01), 'skitter': (0.03, 0.9, 0.55), 'centipede': (1.0, 0.45, 0.03)}.get(kind, (0.06, 0.72, 1.0)), 1), 7.0
     bpy.context.view_layer.update()
+    if piece > 1:  # up from where it is parked
+        b = rig.pose.bones[('seg', 'tail')[piece - 2]]
+        b.matrix = Matrix.Translation((0, 0, 6.0 * (piece - 1))) @ b.matrix
+        bpy.context.view_layer.update()
     for name, e in (rot or {}).items():
         b = rig.pose.bones[name]
         m = b.matrix.copy()
@@ -200,12 +215,13 @@ PORTRAIT = {  # camera target height, distance, pose, scale, yaw
     'dog': (1.12, 5.9, {'head': (0, 0.05, -0.30)}, 1.0, -0.25), 'stoat': (0.80, 4.9, {'head': (0, -0.05, -0.30)}, 1.0, -0.30), 'matriarch': (0.86, 4.7, {'head': (0, 0.05, -0.25)}, 1.05, -0.30), 'hedgehog': (0.62, 4.6, {'head': (0, -0.10, -0.15)}, 1.0, -0.35),
     'goat': (1.38, 7.2, {'head': (0, 0.05, -0.12)}, 1.0, -0.32), 'stag': (2.02, 9.0, {'head': (0, 0.05, -0.10)}, 1.0, -0.34), 'whitepossum': (0.92, 5.3, {'head': (0, -0.05, -0.25)}, 1.05, -0.28),
     'ferret': (0.86, 4.9, {'head': (0, 0.0, -0.25)}, 1.05, -0.30), 'wallaby': (1.55, 6.9, {'head': (0, 0.05, -0.20)}, 1.0, -0.36),
+    'spider': (0.86, 6.9, {'body': (0, -0.10, 0)}, 1.0, -0.42), 'skitter': (0.66, 4.5, {}, 1.0, -0.42), 'centipede': (0.62, 6.4, {'head': (0, -0.16, 0), 'clawL': (0, 0, 0.35), 'clawR': (0, 0, -0.35)}, 1.0, -0.40),
     'bighog': (0.70, 4.5, {'head': (0, -0.05, -0.15)}, 1.05, -0.35), 'boar': (1.02, 6.2, {'head': (0, 0.05, -0.28)}, 1.0, -0.30),
 }
 TONE = {'bush': ((0.050, 0.115, 0.118), (0.42, 0.88, 0.90)), 'winter': (( 0.16, 0.225, 0.30), (0.62, 0.84, 1.0)), 'coast': ((0.17, 0.165, 0.135), (0.55, 0.85, 0.95)),
         'volcano': ((0.105, 0.040, 0.026), (1.0, 0.42, 0.16)), 'autumn': ((0.215, 0.120, 0.045), (1.0, 0.72, 0.36)), 'caves': ((0.012, 0.050, 0.075), (0.25, 0.80, 1.0)),
         'geysers': ((0.190, 0.200, 0.190), (0.45, 0.95, 0.92)), 'fiord': ((0.050, 0.078, 0.105), (0.55, 0.70, 1.0))}
-HOME = {'stoat': 'winter', 'matriarch': 'winter', 'hedgehog': 'coast', 'bighog': 'coast', 'goat': 'volcano', 'stag': 'autumn', 'whitepossum': 'caves', 'ferret': 'geysers', 'wallaby': 'fiord'}
+HOME = {'stoat': 'winter', 'matriarch': 'winter', 'hedgehog': 'coast', 'bighog': 'coast', 'goat': 'volcano', 'stag': 'autumn', 'whitepossum': 'caves', 'ferret': 'geysers', 'wallaby': 'fiord', 'spider': 'caves', 'skitter': 'caves', 'centipede': 'caves'}
 
 
 def portrait(kind, scale=1.0, samples=32):
@@ -426,6 +442,32 @@ def icon(name, px=192, samples=40):
         c.mesh('foam', 0.022, foam.m)
         for y, zz, r in ((0.90, 0.52, 0.09), (0.62, 0.92, 0.07), (1.02, 0.18, 0.06), (0.25, 1.02, 0.06)):
             Sculpt().ell((0.1, y, zz), (r, r, r)).mesh('drop', 0.015, foam.m)
+    elif name == 'echo':  # a horn of kauri, and what comes out of it
+        g = M.N('sound')
+        g.to((0.05, 0.45, 0.75, 1), 'Base Color').to((0.02, 0.55, 1.0, 1), 'Emission Color').to(0.75, 'Emission Strength')
+        w = M.wood((0.20, 0.080, 0.028))
+        d = C(0.30, 0.80, 0.52)
+        lathe('horn', C(0, -0.82, -0.62), d, [(0, 0.10), (0.08, 0.17), (0.16, 0.12), (0.45, 0.17), (0.75, 0.29), (0.95, 0.47), (1.03, 0.60), (1.06, 0.55), (0.92, 0.38), (0.6, 0.16), (0.3, 0)], w, 48)
+        for t, r in ((0.30, 0.165), (0.62, 0.245)):
+            lathe('band', C(0, -0.82, -0.62) + d / np.linalg.norm(d) * t, d, [(-0.05, r - 0.03), (-0.05, r + 0.03), (0.05, r + 0.05), (0.05, r - 0.02)], M.metal('rust'), 40)
+        a0 = math.atan2(0.52, 0.80)
+        for r in (0.42, 0.68, 0.94):
+            tube('wave', [C(0.3, -0.12 + r * math.cos(a0 + t), -0.10 + r * math.sin(a0 + t)) for t in np.linspace(-0.72, 0.72, 11)], 0.062, g.m, 8, up=(1, 0, 0), taper=[0.3, 1, 0.3])
+    elif name == 'lantern':  # glow-worms in a jar
+        w = M.wood((0.17, 0.070, 0.026))
+        glass = M.N('glass')
+        glass.to((0.06, 0.42, 0.20, 1), 'Base Color').to(0.04, 'Roughness').to(0.45, 'Transmission Weight').to((0.01, 0.55, 0.16, 1), 'Emission Color').to(0.22, 'Emission Strength')
+        worm = M.N('worm')
+        worm.to((0.55, 1.0, 0.10, 1), 'Emission Color').to(1.1, 'Emission Strength').to((0.1, 0.6, 0.2, 1), 'Base Color')
+        up = (0, 0, 1)
+        lathe('base', (0, 0, -1.08), up, [(0, 0), (0, 0.60), (0.08, 0.68), (0.20, 0.60), (0.26, 0.50), (0.26, 0)], w, 48)
+        lathe('jar', (0, 0, -0.82), up, [(0, 0.46), (0.22, 0.60), (0.62, 0.62), (0.92, 0.50), (1.02, 0.44)], glass.m, 48)
+        lathe('lid', (0, 0, 0.18), up, [(0, 0), (0, 0.50), (0.07, 0.60), (0.18, 0.56), (0.34, 0.26), (0.40, 0.10), (0.42, 0)], w, 48)
+        lathe('band', (0, 0, -0.84), up, [(0, 0.48), (0.02, 0.54), (0.11, 0.57), (0.13, 0.50)], M.metal('rust'), 48)
+        tube('handle', [C(0, 0.30 * math.cos(t), 0.72 + 0.30 * math.sin(t)) for t in np.linspace(-1.0, math.pi + 1.0, 15)], 0.05, M.metal('rust'), 8, up=(1, 0, 0))
+        for y, z, a in ((-0.24, -0.50, 0.5), (0.20, -0.62, -0.7), (0.02, -0.28, 1.4), (0.30, -0.18, 0.2), (-0.30, -0.06, -0.5)):
+            p, q = C(0.32, y, z), C(0, math.cos(a), math.sin(a)) * 0.13
+            tube('worm', [p - q, p + C(0.04, 0, 0.03), p + q], 0.062, worm.m, 8, up=(1, 0, 0), taper=[0.6, 1, 0.6])
     elif name == 'dodge':
         n = 5
         a = np.linspace(-0.15, 0.95, n)
@@ -467,7 +509,7 @@ def icon(name, px=192, samples=40):
     print('saved icon', name)
 
 
-ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest', 'leaf', 'ember', 'glow', 'mud', 'wave']
+ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest', 'leaf', 'ember', 'glow', 'mud', 'wave', 'echo', 'lantern']
 
 if __name__ == '__main__':
     what = sys.argv[1]

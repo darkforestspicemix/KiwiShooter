@@ -19,7 +19,7 @@ const MAX_VOICES = 30;
 /** Minimum gap between two plays of the same sound, so a swarm doesn't become noise. */
 const MIN_GAP_MS: Partial<Record<SfxName, number>> = {
   hit: 45, fern: 45, frost: 45, kiwiHurt: 120, throw: 70, tink: 60, boom: 60, 'warn-cat': 250, 'warn-dog': 300, 'warn-possum': 250,
-  'die-rat': 40, 'die-stoat': 40, 'roar-boar': 1800, 'roar-matriarch': 1800, 'roar-bighog': 1800, 'roar-stag': 1800, 'roar-whitepossum': 1800, 'roar-goat': 1800, 'roar-ferret': 1800, 'roar-wallaby': 1800,
+  'die-rat': 40, 'die-skitter': 40, 'die-centipede': 50, 'warn-spider': 250, 'warn-centipede': 300, webShot: 70, echoShot: 60, 'die-stoat': 40, 'roar-boar': 1800, 'roar-matriarch': 1800, 'roar-bighog': 1800, 'roar-stag': 1800, 'roar-whitepossum': 1800, 'roar-goat': 1800, 'roar-ferret': 1800, 'roar-wallaby': 1800,
   leafShot: 45, glowShot: 45, emberShot: 45, rockfall: 70, leaves: 90, lava: 400, mudShot: 45, waveShot: 45, bubble: 250, geyser: 120, thunder: 90, plop: 60, splash: 120,
 };
 

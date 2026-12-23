@@ -137,6 +137,51 @@ export class Leg {
   }
 }
 
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** An insect's leg: hip, knee, and a point that stands on the ground. The knee is held high, above both. */
+export class Limb {
+  /** Where the foot stands at rest, in the model. */
+  readonly rest = new THREE.Vector3();
+  private readonly a: THREE.Vector3;
+  private readonly b: THREE.Vector3;
+  private readonly la: number;
+  private readonly lb: number;
+
+  /** `body`: where the bone it hangs from rests. `out`: how far beyond the knee, against hip to knee, the foot rests. */
+  constructor(
+    private thigh: THREE.Object3D,
+    private shin: THREE.Object3D,
+    body: THREE.Vector3,
+    ground: number,
+    out = 0.58 / 0.42,
+  ) {
+    this.a = shin.position.clone();
+    this.rest.copy(body).add(thigh.position).add(V.set(this.a.x * (1 + out), 0, this.a.z * (1 + out)));
+    this.rest.y = ground;
+    this.b = this.rest.clone().sub(body).sub(thigh.position).sub(this.a);
+    this.la = this.a.length();
+    this.lb = this.b.length();
+  }
+
+  /** at, q: the body bone's place and turn in the model; target: where the foot goes. */
+  reach(at: THREE.Vector3, q: THREE.Quaternion, target: THREE.Vector3): void {
+    HIPQ.copy(q).invert();
+    D.copy(target).sub(at).applyQuaternion(HIPQ).sub(this.thigh.position);
+    const dist = clamp(D.length(), Math.abs(this.la - this.lb) * 1.05 + 1e-3, (this.la + this.lb) * 0.995);
+    DIR.copy(D).normalize();
+    POLE.copy(UP).addScaledVector(DIR, -DIR.y);
+    if (POLE.lengthSq() < 1e-4) POLE.set(this.a.x, 0, this.a.z);
+    POLE.normalize();
+    const cos = clamp((this.la * this.la + dist * dist - this.lb * this.lb) / (2 * this.la * dist), -1, 1);
+    V.copy(DIR).multiplyScalar(this.la * cos).addScaledVector(POLE, this.la * Math.sqrt(1 - cos * cos)); // hip to knee
+    W.copy(DIR).multiplyScalar(dist).sub(V); // knee to foot
+    this.thigh.quaternion.setFromUnitVectors(D.copy(this.a).normalize(), V.normalize());
+    Q.setFromUnitVectors(D.copy(this.b).normalize(), W.normalize());
+    this.shin.quaternion.copy(Q2.copy(this.thigh.quaternion).invert()).multiply(Q);
+  }
+}
+
 /** Blinks now and then: 0 open, 1 shut. */
 export function blink(time: number, seed: number): number {
   const t = (time / 1000 + seed * 7.3) % 3.7;

@@ -3,7 +3,7 @@ import { KIWI, UPGRADE_TUNING as T, WEAPONS } from '../src/config/balance';
 import { CHAPTERS, STAGES, chapterFirstWave, isLastChapter, pathTo } from '../src/config/chapters';
 import { Charges } from '../src/systems/abilities';
 import { FRESH_RUN, isRunState, newRun, nextChapter } from '../src/systems/run';
-import { UPGRADES, countOf, drawCards, kiwiMods, upgradeMainWeapon, upgradeMortar, upgradeScatter, type UpgradeId } from '../src/systems/upgrades';
+import { UPGRADES, countOf, drawCards, kiwiMods, upgradeMainWeapon, upgradeHeavyWeapon, upgradeSecondWeapon, type UpgradeId } from '../src/systems/upgrades';
 import { createRng } from '../src/systems/rng';
 
 describe('chapters', () => {
@@ -95,10 +95,10 @@ describe('upgrade effects', () => {
   });
   it('scatter, mortar and kiwi upgrades', () => {
     const owned: UpgradeId[] = ['scatterPellets', 'scatterPush', 'mortarQuick', 'mortarCluster', 'maxHealth', 'doubleDash', 'loudCall'];
-    const sc = upgradeScatter(WEAPONS.kauriScatter, owned);
+    const sc = upgradeSecondWeapon(WEAPONS.kauriScatter, owned);
     expect(sc.pellets).toBe(WEAPONS.kauriScatter.pellets + T.scatterPelletsPerStack);
     expect(sc.knockback).toBeCloseTo(WEAPONS.kauriScatter.knockback * (1 + T.scatterPushPerStack));
-    const mo = upgradeMortar(WEAPONS.moaMortar, owned);
+    const mo = upgradeHeavyWeapon(WEAPONS.moaMortar, owned);
     expect(mo.fireIntervalMs).toBeCloseTo(WEAPONS.moaMortar.fireIntervalMs * (1 - T.mortarQuickPerStack));
     expect(mo.cluster).toBe(T.mortarClusterCount);
     expect(kiwiMods(KIWI.maxHealth, owned)).toEqual({ maxHealth: KIWI.maxHealth + T.maxHealthPerStack, dashCharges: 2, callChargeMul: 1 + T.callChargePerStack });

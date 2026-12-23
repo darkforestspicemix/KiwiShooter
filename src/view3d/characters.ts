@@ -17,6 +17,8 @@ export interface CharacterRig {
   body: THREE.Mesh;
   /** Height above the ground for the "!" / stars icon. */
   iconHeight: number;
+  /** Its size as it stands (for framing it). */
+  box?: THREE.Box3;
   /** Called every frame. speed: scene units/s; pose: the 2D texture key or 'burrowed'. */
   animate(s: {
     dtMs: number;
@@ -27,6 +29,9 @@ export interface CharacterRig {
     dir?: number;
     yaw?: number;
     act?: 'crouch' | 'lunge' | 'rear' | null;
+    /** Height above the ground (scene units), and its place in a chain. */
+    lift?: number;
+    link?: number;
   }): void;
   /** Every material of this one character, for flashes and tints. Without it, only `body` shows them. */
   materials?: THREE.MeshStandardMaterial[];
@@ -457,6 +462,9 @@ export const CHARACTERS: Record<CharacterId, CharacterFactory> = {
   goat: boar,
   ferret: () => stoatBody('matriarch'),
   wallaby: dog,
+  skitter: rat,
+  spider: () => hedgehogBody('hedgehog'),
+  centipede: rat,
 };
 
 export function buildCharacter(id: CharacterId): CharacterRig {

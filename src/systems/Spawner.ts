@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { BUSH_MIX, PACK_KINDS, SPAWNER, WORLD, type EnemyKind, type EnemyMixEntry } from '../config/balance';
+import { BUSH_MIX, CENTIPEDE, ENEMIES, MOST_AT_ONCE, PACK_KINDS, SKITTER, SPAWNER, WORLD, type EnemyKind, type EnemyMixEntry } from '../config/balance';
 import type { Enemy } from '../entities/Enemy';
 import { Rat } from '../entities/Rat';
 import { Cat } from '../entities/Cat';
@@ -13,6 +13,9 @@ import { Bighog } from '../entities/Bighog';
 import { Goat } from '../entities/Goat';
 import { Ferret } from '../entities/Ferret';
 import { Wallaby } from '../entities/Wallaby';
+import { Centipede } from '../entities/Centipede';
+import { Skitter } from '../entities/Skitter';
+import { Spider } from '../entities/Spider';
 import { Stag } from '../entities/Stag';
 import { WhitePossum } from '../entities/WhitePossum';
 import type { Vec2 } from './movement';
@@ -35,6 +38,9 @@ const FACTORIES: Record<EnemyKind, (scene: Phaser.Scene) => Enemy> = {
   goat: (s) => new Goat(s),
   ferret: (s) => new Ferret(s),
   wallaby: (s) => new Wallaby(s),
+  skitter: (s) => new Skitter(s),
+  spider: (s) => new Spider(s),
+  centipede: (s) => new Centipede(s),
 };
 
 /** Places enemies away from the kiwi and clear of obstacles, reusing pooled ones per kind. */
@@ -57,11 +63,11 @@ export class Spawner {
 
   /**
    * Spawns the next arrival: a pack of up to `size` rats, or a single other predator.
-   * Returns how many enemies were placed.
+   * Returns how many of the wave's count they stand for.
    */
   spawnPack(size: number, spec: WaveSpec, kiwi: Vec2): number {
-    const kind = pickEnemyKind(spec.wave, this.rng, this.mix);
-    const count = PACK_KINDS.includes(kind) ? size : 1;
+    const kind = pickEnemyKind(spec.wave, this.rng, this.mix.filter((m) => this.roomFor(m.kind)));
+    const count = !PACK_KINDS.includes(kind) ? 1 : kind === 'skitter' ? size + SKITTER.packBonus : size;
     const centre = pickSpawnPoint(
       this.rng,
       { width: WORLD.width, height: WORLD.height, margin: 40 },
@@ -75,12 +81,11 @@ export class Spawner {
     for (let i = 0; i < count; i++) {
       const p = i === 0 ? centre : this.nearby(centre);
       if (!p) continue;
-      const e = this.obtain(kind);
-      e.spawn(p.x, p.y, spec.healthMul, spec.speedMul, this.clock());
+      const e = this.place(kind, p.x, p.y, spec.healthMul, spec.speedMul);
       this.onArrival?.(e, false);
       placed++;
     }
-    return placed;
+    return Math.min(placed, size); // skitters are small: a few more of them come for the same price
   }
 
   /** Places the wave's boss well away from the kiwi, with extra room around it. Returns it, or null to retry. */
@@ -102,9 +107,7 @@ export class Spawner {
   spawnOne(kind: EnemyKind, kiwi: Vec2, health: number, speedMul: number): Enemy | null {
     const p = pickSpawnPoint(this.rng, { width: WORLD.width, height: WORLD.height, margin: 80 }, kiwi, SPAWNER.minDistanceFromKiwi, (pt) => this.isClear(pt.x, pt.y, 10));
     if (!p) return null;
-    const e = this.obtain(kind);
-    e.spawn(p.x, p.y, health / e.stats.maxHealth, speedMul, this.clock());
-    return e;
+    return this.place(kind, p.x, p.y, health / ENEMIES[kind].maxHealth, speedMul);
   }
 
   /** Spawns `count` of `kind` in a ring around a point (boss summons). Returns how many were placed. */
@@ -117,12 +120,36 @@ export class Spawner {
       if (!this.isClear(x, y, -40)) continue; // summons may land close to trees
       // Called-in minions are weaker than wave enemies: only part of the wave's extra health.
       const healthMul = 1 + (spec.healthMul - 1) * SPAWNER.summonHealthShare;
-      const e = this.obtain(kind);
-      e.spawn(x, y, healthMul, spec.speedMul, this.clock());
+      const e = this.place(kind, x, y, healthMul, spec.speedMul);
       this.onArrival?.(e, true);
       placed++;
     }
     return placed;
+  }
+
+  /** Some kinds take so much watching that only a few may be about at once. */
+  private roomFor(kind: EnemyKind): boolean {
+    const most = MOST_AT_ONCE[kind];
+    return most === undefined || (this.pools.get(kind) ?? []).filter((e) => e.active && !e.piece).length < most;
+  }
+
+  /** Puts one on the map, with all it brings along. */
+  private place(kind: EnemyKind, x: number, y: number, healthMul: number, speedMul: number): Enemy {
+    const now = this.clock();
+    const first = this.obtain(kind);
+    first.spawn(x, y, healthMul, speedMul, now);
+    if (first instanceof Centipede) {
+      let ahead = first;
+      const angle = this.rng() * Math.PI * 2;
+      first.setRotation(angle);
+      for (let i = 0; i < CENTIPEDE.pieces; i++) {
+        const next = this.obtain(kind) as Centipede;
+        next.spawn(x, y, (healthMul * CENTIPEDE.pieceHealth) / next.stats.maxHealth, speedMul, now);
+        next.follow(ahead, angle);
+        ahead = next;
+      }
+    }
+    return first;
   }
 
   private obtain(kind: EnemyKind): Enemy {

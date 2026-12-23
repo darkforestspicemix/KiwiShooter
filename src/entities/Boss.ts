@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { SHOCK, type EnemyStats } from '../config/balance';
 import { easeBoss } from '../config/difficulty';
 import { BossBrain, type AttackChooser, type BossBrainConfig, type BossPhase } from '../systems/boss';
-import { idOf } from '../view/ids';
 import { Enemy, type Target } from './Enemy';
 
 /** The numbers every boss has, next to those of its own attacks. */
@@ -12,7 +11,6 @@ export interface BossTuning<A extends string> extends BossBrainConfig<A> {
   enrageSpeedMul: number;
 }
 
-const WARNING = 0xe0583a;
 
 /**
  * What bosses share: roam → wind-up → attack → recover, rage below a share of their health, and moments of
@@ -23,7 +21,6 @@ export abstract class Boss<A extends string, C extends BossTuning<A>> extends En
   private weakUntil = 0;
   private weakMul = 1;
   private shockedAt = -1e9;
-  private ring?: Phaser.GameObjects.Arc;
   /** Set by the scene: called once when it enrages. */
   onEnrage?: () => void;
 
@@ -156,24 +153,6 @@ export abstract class Boss<A extends string, C extends BossTuning<A>> extends En
   /** How long a warning lasts here and now. */
   protected warnMs(ms: number): number {
     return ms * this.host.difficulty.warn * (this.enraged ? this.brain.windupMul : 1);
-  }
-
-  /** A red circle on the ground: be elsewhere by `until`. */
-  protected warnCircle(x: number, y: number, radius: number, now: number, until: number): void {
-    this.clearCircle();
-    const ring = this.scene.add.circle(x, y, radius, WARNING, 0.18).setStrokeStyle(3, WARNING, 0.9).setDepth(6);
-    ring.setScale(0.1);
-    this.scene.tweens.add({ targets: ring, scale: 1, duration: until - now, ease: 'Sine.Out' });
-    this.ring = ring;
-    this.host.emitView({ type: 'ring', id: idOf(ring), x, y, radius, color: WARNING, grow: true, untilMs: until });
-  }
-
-  private clearCircle(): void {
-    if (!this.ring) return;
-    this.host.emitView({ type: 'ringEnd', id: idOf(this.ring) });
-    this.scene.tweens.killTweensOf(this.ring);
-    this.ring.destroy();
-    this.ring = undefined;
   }
 
   private putRight(): void {

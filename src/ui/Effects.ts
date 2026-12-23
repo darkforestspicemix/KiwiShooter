@@ -17,6 +17,9 @@ const FUR: Record<EnemyKind, number> = {
   goat: 0x2a2422,
   ferret: 0xe6d8b8,
   wallaby: 0x8a6248,
+  skitter: 0x8a6a42,
+  spider: 0x4a2f2c,
+  centipede: 0xb23a1a,
 };
 
 /** Particles, the hurt flash and scorch marks. Purely visual: nothing here affects gameplay. */
@@ -69,8 +72,8 @@ export class Effects {
   }
 
   /** Puff of fur in the predator's colour. */
-  death(x: number, y: number, kind: EnemyKind): void {
-    this.bus.emit({ type: 'death', x, y, kind });
+  death(x: number, y: number, kind: EnemyKind, pose: string = kind): void {
+    this.bus.emit({ type: 'death', x, y, kind, pose });
     this.fur.particleTint = FUR[kind];
     this.fur.emitParticleAt(x, y, kind === 'boar' ? 60 : 14);
   }

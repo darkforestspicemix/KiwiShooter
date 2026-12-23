@@ -88,6 +88,7 @@ export function worldTextures(scene: Phaser.Scene, g: G): void {
   g.fillStyle(0xb04ae0).fillCircle(8, 8, 8);
   g.fillStyle(0xf0b8ff).fillCircle(7, 6, 4);
   g.generateTexture('spore', 16, 16);
+  crawlers(g);
   // Darkness with a soft hole in the middle; its radius here is what CavesHazard scales by.
   painted(scene, 'darkness', 512, 512, (x) => {
     const r = x.createRadialGradient(256, 256, 0, 256, 256, DARK_HOLE_PX * 1.25);
@@ -226,3 +227,96 @@ export function worldTextures(scene: Phaser.Scene, g: G): void {
 
 /** Radius of the clear middle of the 'darkness' picture. */
 export const DARK_HOLE_PX = 32;
+
+/** The caves' own animals (facing right), and what flies about there. */
+function crawlers(g: Phaser.GameObjects.Graphics): void {
+  /** Eight legs from (cx, cy), each a knee and a foot; angles from straight sideways, forward positive. */
+  const legs = (cx: number, cy: number, color: number, width: number, knee: number, foot: number) => {
+    g.lineStyle(width, color);
+    for (const side of [-1, 1])
+      for (const deg of [54, 20, -16, -50]) {
+        const a = (deg * Math.PI) / 180;
+        const b = a * 1.25;
+        g.beginPath()
+          .moveTo(cx + Math.sin(a) * 5, cy + side * Math.cos(a) * 5)
+          .lineTo(cx + Math.sin(a) * knee, cy + side * Math.cos(a) * knee)
+          .lineTo(cx + Math.sin(b) * foot, cy + side * Math.cos(b) * foot)
+          .strokePath();
+      }
+  };
+  // Spider: dark, with burning knees and three marks down its back.
+  g.clear();
+  legs(40, 36, 0x3a2422, 5, 20, 33);
+  g.fillStyle(0xe06a18);
+  for (const side of [-1, 1]) for (const deg of [54, 20, -16, -50]) g.fillCircle(40 + Math.sin((deg * Math.PI) / 180) * 20, 36 + side * Math.cos((deg * Math.PI) / 180) * 20, 3.2);
+  g.fillStyle(0x2a1a1a).fillEllipse(24, 36, 30, 25);
+  g.fillStyle(0x4a302e).fillEllipse(41, 36, 20, 17);
+  g.fillStyle(0xff5a1a).fillCircle(16, 36, 2.6).fillCircle(24, 36, 3.6).fillCircle(32, 36, 2.6);
+  g.fillStyle(0xe8d0a8).fillTriangle(50, 30, 58, 33, 50, 34).fillTriangle(50, 42, 58, 39, 50, 38);
+  g.fillStyle(0xffa020).fillCircle(48, 33, 2.2).fillCircle(48, 39, 2.2);
+  g.generateTexture('spider', 76, 72);
+  // Skitter: small and sandy, all eyes.
+  g.clear();
+  legs(20, 18, 0x7a5a38, 3, 10, 16);
+  g.fillStyle(0x8a6a42).fillEllipse(12, 18, 15, 12);
+  g.fillStyle(0xa88254).fillEllipse(22, 18, 15, 14);
+  g.fillStyle(0xe8dcc0).fillRect(6, 17, 10, 2);
+  g.fillStyle(0x0c2a20).fillCircle(28, 15, 3.4).fillCircle(28, 21, 3.4);
+  g.fillStyle(0x4af0b0).fillCircle(29, 14, 1.4).fillCircle(29, 20, 1.4);
+  g.generateTexture('skitter', 40, 36);
+  // Centipede, in pieces.
+  const plates = (xs: number[], cy: number) => {
+    g.lineStyle(3, 0xe09a30);
+    for (const x of xs) for (const s of [-1, 1]) g.beginPath().moveTo(x, cy + s * 8).lineTo(x - 2, cy + s * 14).lineTo(x - 5, cy + s * 19).strokePath();
+    for (const x of xs) {
+      g.fillStyle(0xe8a038).fillEllipse(x - 1.5, cy, 16, 22);
+      g.fillStyle(0x9a2c18).fillEllipse(x + 0.5, cy, 15, 20);
+      g.fillStyle(0xffc04a).fillCircle(x, cy - 5, 1.7).fillCircle(x, cy + 5, 1.7);
+    }
+  };
+  g.clear();
+  plates([10, 23], 20);
+  g.generateTexture('centipede-seg', 34, 40);
+  g.clear();
+  g.lineStyle(3, 0xe09a30).beginPath().moveTo(18, 16).lineTo(6, 9).lineTo(0, 10).strokePath().beginPath().moveTo(18, 24).lineTo(6, 31).lineTo(0, 30).strokePath();
+  plates([22], 20);
+  g.generateTexture('centipede-tail', 34, 40);
+  g.clear();
+  g.lineStyle(2, 0xe09a30).beginPath().moveTo(28, 15).lineTo(40, 6).lineTo(49, 6).strokePath().beginPath().moveTo(28, 25).lineTo(40, 34).lineTo(49, 34).strokePath();
+  plates([12], 20);
+  g.fillStyle(0x5a1a10).fillTriangle(28, 10, 42, 14, 34, 18).fillTriangle(28, 30, 42, 26, 34, 22);
+  g.fillStyle(0xc8401c).fillEllipse(25, 20, 20, 20);
+  g.fillStyle(0xffb020).fillCircle(30, 15, 2.4).fillCircle(30, 25, 2.4);
+  g.fillStyle(0x000000).fillCircle(31, 15, 1.1).fillCircle(31, 25, 1.1);
+  g.generateTexture('centipede', 50, 40);
+
+  /** A web about (c, c), `r` across from its middle. */
+  const web = (c: number, r: number, width: number) => {
+    g.lineStyle(width, 0xf2f6ff, 0.95);
+    const at = (i: number, k: number) => [c + Math.cos((i / 8) * Math.PI * 2) * r * k, c + Math.sin((i / 8) * Math.PI * 2) * r * k] as const;
+    for (let i = 0; i < 8; i++) g.beginPath().moveTo(c, c).lineTo(...at(i, 1)).strokePath();
+    for (const k of [0.35, 0.65, 0.92]) {
+      g.beginPath().moveTo(...at(0, k));
+      for (let i = 1; i <= 8; i++) g.lineTo(...at(i, k));
+      g.strokePath();
+    }
+  };
+  g.clear();
+  web(11, 10, 1.4);
+  g.fillStyle(0xffffff).fillCircle(11, 11, 3.5);
+  g.generateTexture('web', 22, 22);
+  g.clear();
+  web(30, 28, 1.8);
+  g.generateTexture('webbed', 60, 60);
+  // Echo: rings of sound.
+  g.clear();
+  for (const [r, a] of [[8, 0.55], [14, 0.8], [20, 1]]) g.lineStyle(3.5, 0x9fe8ff, a).beginPath().arc(4, 20, r, -0.8, 0.8).strokePath();
+  g.generateTexture('echo', 28, 40);
+  // Glow-worm lantern.
+  g.clear();
+  g.lineStyle(2, 0xc89a48).strokeCircle(12, 5, 4);
+  g.fillStyle(0x7a4a24).fillRoundedRect(4, 8, 16, 5, 2).fillRoundedRect(3, 26, 18, 5, 2);
+  g.fillStyle(0x4ae080, 0.85).fillRoundedRect(4, 13, 16, 13, 3);
+  g.fillStyle(0xe8ffd8).fillCircle(9, 18, 2.2).fillCircle(15, 21, 2.2).fillCircle(13, 16, 1.6);
+  g.generateTexture('lantern', 24, 32);
+}

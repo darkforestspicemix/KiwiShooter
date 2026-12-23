@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
-import { CHAPTER_FLOW, COAST, GOALS, KIWI, KIWI_CALL, WINTER, OBSTACLES, PICKUPS, POWER_WEAPONS, WAVES, WEAPONS, WORLD, type PickupKind, type WeaponStats } from '../config/balance';
-import { CHAPTERS, STAGES, castOf, isLastChapter, type ChapterDef } from '../config/chapters';
+import { CHAPTER_FLOW, COAST, GOALS, KIWI, KIWI_CALL, WINTER, OBSTACLES, PICKUPS, POWER_WEAPONS, WAVES, SPIDER, WORLD, type PickupKind, type WeaponStats } from '../config/balance';
+import { CHAPTERS, STAGES, castOf, isLastChapter, kitOf, type ChapterDef } from '../config/chapters';
 import { inEllipse, type Ellipse } from '../systems/terrain';
 import { TideCycle, waterLine } from '../systems/coast';
-import type { EnemyKind, GoalKind } from '../config/balance';
+import type { EnemyKind, EnemyMixEntry, GoalKind } from '../config/balance';
 import { GOAL_LOST, GOAL_WON, MODES, bountyOf, goalOf, isLastRound, roundNumber, type ModeId } from '../config/modes';
 import type { Hazard, HazardHost } from '../hazards/Hazard';
 import { AutumnHazard } from '../hazards/AutumnHazard';
@@ -17,7 +17,7 @@ import { BountyRun } from '../goals/BountyRun';
 import { ForageRun } from '../goals/ForageRun';
 import { NestRun } from '../goals/NestRun';
 import { isRunState, newRun, nextChapter, type FreshRun, type RunState, type WaveCheckpoint } from '../systems/run';
-import { drawCards, kiwiMods, upgradeMainWeapon, upgradeMortar, upgradeScatter, type UpgradeId } from '../systems/upgrades';
+import { drawCards, kiwiMods, upgradeMainWeapon, upgradeHeavyWeapon, upgradeSecondWeapon, type UpgradeId } from '../systems/upgrades';
 import type { UpgradeSceneData } from './UpgradeScene';
 import type { PrizeData } from './PrizeScene';
 import { Pickup } from '../entities/Pickup';
@@ -27,11 +27,13 @@ import { BoomerangWeapon, HomingWeapon } from '../weapons/PowerWeapons';
 import type { SpecialProjectile } from '../weapons/SpecialProjectiles';
 import { Kiwi } from '../entities/Kiwi';
 import type { Enemy, EnemyHost } from '../entities/Enemy';
-import { newKindsInWave } from '../systems/behaviours';
+import { newKindsInWave, type Light } from '../systems/behaviours';
 import { Bullet } from '../weapons/Bullet';
 import type { Weapon } from '../weapons/Weapon';
 import { BulletWeapon } from '../weapons/BulletWeapon';
 import { MortarWeapon } from '../weapons/MortarWeapon';
+import { Lanterns } from '../weapons/Lanterns';
+import { gentleMix, standIn } from '../systems/crawlers';
 import { SlotBar, type Slot } from '../ui/SlotBar';
 import { TouchControls } from '../ui/TouchControls';
 import { isTouch } from '../view/stage';
@@ -55,7 +57,7 @@ import { ViewBus } from '../view/ViewBus';
 import { WorldHudCameras } from '../view/WorldHudCameras';
 import { actorView, enemyView, obstacleType, pickupViews, projectileViews } from '../view/snapshot';
 import { idOf } from '../view/ids';
-import type { MapDescription, ViewEvent, WorldSnapshot } from '../view/types';
+import type { MapDescription, PropView, ViewEvent, WorldSnapshot } from '../view/types';
 import type { View3D } from '../view3d/View3D';
 import { loadView3D, view3dIfLoaded, view3dReadyFor } from '../view3d/loader';
 import { FpsMonitor, loadQuality, saveQuality } from '../view/quality';
@@ -102,6 +104,8 @@ const FIRE_SOUND: Record<string, SfxName> = {
   Ember: 'emberShot',
   Mud: 'mudShot',
   Wave: 'waveShot',
+  Echo: 'echoShot',
+  Lantern: 'mortarLaunch',
 };
 
 /** How far the kiwi looks for something to shoot when a tap leaves the aiming to it: about what a phone shows. */
@@ -110,7 +114,7 @@ const AUTO_AIM_PX = 470;
 const AIM_REACH_PX = 230;
 
 const DEATH_CRY: Partial<Record<EnemyKind, SfxName>> = {
-  rat: 'die-rat', stoat: 'die-stoat', cat: 'die-cat', possum: 'die-possum', dog: 'die-dog', hedgehog: 'die-hedgehog',
+  rat: 'die-rat', stoat: 'die-stoat', cat: 'die-cat', possum: 'die-possum', dog: 'die-dog', hedgehog: 'die-hedgehog', skitter: 'die-skitter', spider: 'die-spider', centipede: 'die-centipede',
 };
 const ROAR: Partial<Record<EnemyKind, SfxName>> = { boar: 'roar-boar', matriarch: 'roar-matriarch', bighog: 'roar-bighog', stag: 'roar-stag', whitepossum: 'roar-whitepossum', goat: 'roar-goat', ferret: 'roar-ferret', wallaby: 'roar-wallaby' };
 /** What a boss is heard to do when it calls for help. */
@@ -179,6 +183,11 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   /** The map's own dangers, where it has any. */
   private hazard: Hazard | null = null;
   private waterRings!: RingWaves;
+  private lanterns!: Lanterns;
+  /** The 2D view's web round the kiwi's feet. */
+  private web!: Phaser.GameObjects.Image;
+  /** Who lives on this map (see systems/crawlers). */
+  private mix: EnemyMixEntry[] = [];
   /** The 2D view's rain. */
   private rain: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   /** Where this map's portals lead: two of the ways on, drawn when the map begins. */
@@ -286,7 +295,8 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.enemyShots = this.physics.add.group({ classType: Bullet, maxSize: 60, runChildUpdate: false });
     this.enemies = this.physics.add.group({ runChildUpdate: false });
     this.spawner = new Spawner(this, this.enemies, this.obstacles, createRng(Date.now()), () => this.now);
-    this.spawner.mix = this.chapter.mix;
+    this.mix = gentleMix(this.chapter.mix);
+    this.spawner.mix = this.mix;
     this.waves = new WaveManager({
       spawnPack: (size, spec) => this.spawner.spawnPack(size, spec, this.kiwi),
       spawnBoss: (spec) => {
@@ -300,13 +310,13 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         };
         return 1;
       },
-      aliveCount: () => this.enemies.countActive(true),
+      aliveCount: () => this.activeEnemies().filter((e) => !e.piece).length,
       isOpen: (wave) => goalOf(this.run.mode, this.run.chapter, wave) !== null,
     }, WAVES, this.difficulty);
 
     this.physics.add.collider(this.kiwi, this.obstacles);
-    this.physics.add.collider(this.enemies, this.obstacles, (e, o) => (e as Enemy).onHitObstacle(this.now, o as Phaser.Physics.Arcade.Image));
-    this.physics.add.collider(this.enemies, this.enemies);
+    this.physics.add.collider(this.enemies, this.obstacles, (e, o) => (e as Enemy).onHitObstacle(this.now, o as Phaser.Physics.Arcade.Image), (e) => !(e as Enemy).piece);
+    this.physics.add.collider(this.enemies, this.enemies, undefined, (a, b) => !(a as Enemy).piece && !(b as Enemy).piece); // a centipede winds through a crowd
     this.physics.add.collider(this.bullets, this.obstacles, (b, o) => this.onShotHitsObstacle(b as Bullet, o as Phaser.Physics.Arcade.Image));
     this.physics.add.overlap(this.bullets, this.enemies, (b, e) => this.onBulletHitsEnemy(b as Bullet, e as Enemy));
     this.physics.add.overlap(this.specials, this.enemies, (p, e) => this.onSpecialHitsEnemy(p as SpecialProjectile, e as Enemy));
@@ -324,6 +334,8 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.hud = new Hud(this);
     this.fx = new Effects(this, this.viewBus);
     this.hazard = this.makeHazard(spawn);
+    this.lanterns = new Lanterns(this);
+    this.web = this.add.image(0, 0, 'webbed').setDepth(11).setVisible(false);
     this.waterRings = new RingWaves(this, this.kiwi, (n) => this.over || this.hurtKiwi(n));
     const been = loadWorlds();
     this.ways = offerWays(this.chapter.next, (to) => !been.has(CHAPTERS[to].id), this.rng);
@@ -406,6 +418,11 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       if (prev.mainWeapon !== this.chapter.mainWeapon) {
         this.time.delayedCall(mode ? WAVES.firstDelayMs + 3700 : 3200, () => this.hud.announce(t('New main weapon: {name}', { name: t(this.chapter.mainWeapon.name) }), t(this.chapter.mainWeaponHint), 2400));
       }
+      const { kit } = this.chapter;
+      if (kit && kit !== prev.kit) {
+        const after = (mode ? WAVES.firstDelayMs + 3700 : 3200) + 2700;
+        this.time.delayedCall(after, () => !this.over && this.hud.announce(`${t(kit.second.name)} + ${t(kit.heavy.name)}`, t(kit.hint), 3400));
+      }
     }
     if (theme.snowfall) this.startSnowfall();
     if (this.chapter.biome === 'fiord') this.startRain();
@@ -433,6 +450,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       if (this.weapon.tryFire(time, muzzle, aimAngle(muzzle, aim), aim)) {
         sfx.play(FIRE_SOUND[this.weapon.stats.short] ?? 'fern', this.kiwi, this.weapon.stats.short === 'Hail' ? 0.55 : 1);
         this.touch?.fired();
+        if ('startlePx' in this.weapon.stats && this.weapon.stats.startlePx) this.startle(this.weapon.stats.startlePx);
       }
     }
 
@@ -447,7 +465,9 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       }
       e.terrainMul = (e.y > line ? COAST.waterSpeedMul : 1) * (e === this.boss ? 1 : (this.hazard?.speedAt(e) ?? 1));
       e.send(this.goal?.errand(e) ?? null, time);
-      e.tick(this.kiwi, time);
+      const lure = e === this.boss ? null : this.lanterns.lureFor(e);
+      e.lured = !!lure;
+      e.tick(lure ?? this.kiwi, time);
       const fire = e.burnNow(time);
       if (!fire) continue;
       this.fx.flame(e.x, e.y);
@@ -455,6 +475,8 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     }
 
     this.hazard?.update(time);
+    this.lanterns.update(time);
+    this.web.setVisible(this.kiwi.isWebbed(time)).setPosition(this.kiwi.x, this.kiwi.y);
     this.waterRings.update(delta);
     if (this.over) return; // a rock or the lava got the kiwi
 
@@ -467,7 +489,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     // Point at the last few enemies of a wave, so nobody hunts for a straggler.
     const stragglers =
       this.waves.state === 'active' && !this.waves.spec?.open && this.waves.remaining <= STRAGGLER_ARROWS
-        ? (this.enemies.getChildren() as Enemy[]).filter((e) => e.active)
+        ? this.activeEnemies().filter((e) => !e.piece)
         : [];
     const project = this.v3 ? (x: number, y: number) => this.v3!.worldToScreen(x, y) : undefined;
     this.arrows.update(stragglers, time, project);
@@ -608,13 +630,14 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     return this.weapons.length + (this.power.item ? 1 : 0);
   }
 
-  /** Slot 1 is the chapter's main weapon; upgrades are applied to all three. */
+  /** Every map brings its own main weapon, and some the other two as well; upgrades are applied to all three. */
   private buildLoadout(): Weapon[] {
     const owned = this.run.upgrades;
+    const { second, heavy } = kitOf(this.chapter);
     return [
       this.makeWeapon(upgradeMainWeapon(this.chapter.mainWeapon, owned)),
-      this.makeWeapon(upgradeScatter(WEAPONS.kauriScatter, owned)),
-      this.makeWeapon(upgradeMortar(WEAPONS.moaMortar, owned)),
+      this.makeWeapon(upgradeSecondWeapon(second, owned)),
+      this.makeWeapon(upgradeHeavyWeapon(heavy, owned)),
     ];
   }
 
@@ -633,12 +656,13 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   private offerCards(picks: number, header: string, then: () => void): void {
     const cards = picks > 0 ? drawCards(this.run.upgrades, this.rng) : [];
     if (cards.length === 0) return then();
+    const icon = (slot: number) => weaponIcon(this.weapons[slot].stats.short);
     const data: UpgradeSceneData = {
       header,
       more: picks - 1,
       cards,
       owned: [...this.run.upgrades],
-      mainIcon: weaponIcon(this.weapons[0].stats.short),
+      icons: { main: icon(0), second: icon(1), heavy: icon(2) },
       onPick: (id) => {
         this.applyUpgrade(id);
         this.scene.resume();
@@ -786,13 +810,28 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
           stats,
           this,
           (x, y, r, dmg) => this.onBlast(x, y, r, dmg),
-          (from, to, ms) => this.viewBus.emit({ type: 'lob', fromX: from.x, fromY: from.y, toX: to.x, toY: to.y, ms, blastRadius: stats.blastRadius }),
+          (from, to, ms) => this.viewBus.emit({ type: 'lob', fromX: from.x, fromY: from.y, toX: to.x, toY: to.y, ms, blastRadius: stats.blastRadius, look: stats.look, standsMs: stats.lureMs }),
+          (at, ms) => this.lanterns.add(at, this.now + ms, stats.lurePx ?? 0),
         );
       case 'boomerang':
         return new BoomerangWeapon(stats, this, this.specials, this.kiwi);
       case 'homing':
         return new HomingWeapon(stats, this, this.specials, (x, y, r) => this.nearestEnemy(x, y, r));
     }
+  }
+
+  private activeEnemies(): Enemy[] {
+    return (this.enemies.getChildren() as Enemy[]).filter((e) => e.active);
+  }
+
+  /** The Echo rings round the cave: whatever hangs from the ceiling close by lets go. */
+  private startle(radius: number): void {
+    const { x, y } = this.kiwi;
+    const ring = this.add.circle(x, y, 30).setStrokeStyle(3, 0x9fe8ff, 0.55).setDepth(23);
+    this.tweens.add({ targets: ring, radius, alpha: 0, duration: 420, ease: 'Cubic.Out', onComplete: () => ring.destroy() });
+    let fell = 0;
+    for (const e of this.activeEnemies()) if (Math.hypot(e.x - x, e.y - y) <= radius && e.startle(this.now)) fell++;
+    if (fell) this.floatText(x, y - 40, t('Shaken down!'), '#9fe8ff', 22);
   }
 
   private nearestEnemy(x: number, y: number, range: number): Enemy | null {
@@ -971,6 +1010,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     const active = (this.enemies.getChildren() as Enemy[]).filter((e) => e.active);
     for (const i of withinRadius(active, { x, y }, radius)) {
       const e = active[i];
+      e.startle(now);
       this.damageEnemy(e, damage, false);
       if (!e.active) continue;
       e.knock(Phaser.Math.Angle.Between(x, y, e.x, e.y), knockback, 0, now, minKnockbackTaken);
@@ -1026,13 +1066,15 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     if (!enemy.active) return;
     const { x, y, kind } = enemy;
     const before = enemy.health.current;
+    const { wholeKill, worth } = enemy;
+    const pose = enemy.texture.key;
     const died = enemy.takeHit(damage, this.now, fromAngle);
     // Charge from what was really dealt (no overkill, no blocked damage).
     if (charges) this.callMeter.add((before - (died ? 0 : enemy.health.current)) * KIWI_CALL.chargePerDamage * this.callChargeMul);
     if (died) {
-      this.kills++;
-      this.score += enemy.stats.score;
-      this.fx.death(x, y, kind);
+      if (wholeKill) this.kills++;
+      this.score += worth;
+      this.fx.death(x, y, kind, pose);
       this.goal?.onKill(enemy);
       if (enemy === this.boss) {
         sfx.play('bossDie');
@@ -1050,7 +1092,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     if (ev.type === 'waveStarted') {
       this.checkpoint = { wave: ev.wave, score: this.score, kills: this.kills, callCharge: this.callMeter.value, goalsWon: this.goalsWon, upgrades: [...this.run.upgrades] };
       const spec = this.waves.spec!;
-      const fresh = newKindsInWave(ev.wave, this.chapter.mix).filter((m) => m.hint && !this.run.path.some((c) => castOf(CHAPTERS[c]).includes(m.kind)));
+      const fresh = newKindsInWave(ev.wave, this.mix).filter((m) => m.hint && !this.run.path.some((c) => castOf(CHAPTERS[c]).includes(m.kind)));
       sfx.play(spec.boss ? 'bossIntro' : 'waveStart');
       if (spec.open) {
         this.beginGoal(ev.wave);
@@ -1105,9 +1147,10 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     } else if (kind === 'nest') {
       this.goal = new NestRun(host);
       this.goalTitle = t('Nest Guard');
-      this.hud.announce(this.goalTitle, t('Stop the egg thieves! Touch a dropped egg to send it home'), 3200, this.chapter.mix.map((m) => m.kind).reverse().find((k) => GOALS.nest.raiders.includes(k)));
+      this.hud.announce(this.goalTitle, t('Stop the egg thieves! Touch a dropped egg to send it home'), 3200, this.mix.map((m) => m.kind).reverse().find((k) => GOALS.nest.raiders.includes(k)));
     } else {
-      const who = bountyOf(mode, chapter, wave);
+      const b = bountyOf(mode, chapter, wave);
+      const who = { ...b, kind: standIn(b.kind), guard: b.guard && standIn(b.guard) };
       const goal = new BountyRun(host, who, chapter);
       this.goal = goal;
       this.goalTitle = t('Wanted: {name}', { name: t(who.name) });
@@ -1142,7 +1185,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       difficulty: this.difficulty,
       spawner: this.spawner,
       spec: this.waves.spec!,
-      enemies: () => (this.enemies.getChildren() as Enemy[]).filter((e) => e.active),
+      enemies: () => this.activeEnemies().filter((e) => !e.piece),
       honey: () => this.pickups.filter((p) => p.kind === 'honey'),
       dropHoney: () => this.spawnPickup('honey', this.now),
       eat: (p) => {
@@ -1211,8 +1254,12 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   private onShotHitsKiwi(shot: Bullet): void {
     if (this.over || !shot.active) return;
     const damage = shot.damage;
+    const web = shot.texture.key === 'web' && !this.kiwi.isInvulnerable(this.now);
     shot.kill();
     this.hurtKiwi(damage);
+    if (!web || this.over) return;
+    if (!this.kiwi.isWebbed(this.now)) this.floatText(this.kiwi.x, this.kiwi.y - 40, t('Caught! Dodge to tear free'), '#eef4ff', 20);
+    this.kiwi.snare(SPIDER.webSlowMul, SPIDER.webSlowMs, this.now);
   }
 
   /** EnemyHost: the boar's ground-pound. Dodging (dash) avoids it like any other hit. */
@@ -1234,6 +1281,16 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   /** EnemyHost: the Ferret's front doors. */
   nearestVent(to: { x: number; y: number }): { x: number; y: number } | null {
     return this.hazard?.nearestVent(to) ?? null;
+  }
+
+  /** EnemyHost: what skitters keep out of. */
+  poolsOfLight(): readonly Light[] {
+    return this.hazard?.lights() ?? [];
+  }
+
+  /** EnemyHost: somewhere to drop onto. */
+  clearAt(x: number, y: number): boolean {
+    return this.spawner.isClear(x, y, -38);
   }
 
   wakeVents(n: number, ms: number): { x: number; y: number }[] {
@@ -1290,12 +1347,17 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       removedObstacles: [...this.removedObstacles],
       crackedObstacles: [...this.crackedObstacles],
       tideLevel: this.tide ? this.tide.level(this.now) : null,
-      props: this.goal?.propViews() ?? [],
+      props: [...(this.goal?.propViews() ?? []), ...this.lanterns.views(), ...this.webViews()],
       marks: this.goal?.markViews() ?? [],
       night: this.isNight ? 1 : 0,
       camera: { x: view.centerX, y: view.centerY },
       aim: { x: this.crosshair.x, y: this.crosshair.y },
     };
+  }
+
+  private webViews(): PropView[] {
+    if (!this.kiwi.isWebbed(this.now)) return [];
+    return [{ id: idOf(this.web), kind: 'web', x: this.kiwi.x, y: this.kiwi.y, rotation: 0, lift: 0, held: false, visible: true }];
   }
 
   /** The static map as plain data (built once per chapter, after the obstacles are placed). */
@@ -1488,7 +1550,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     if (this.over) return;
     const shot = this.enemyShots.get(x, y) as Bullet | null;
     shot?.fire(x, y, angle, speed, range, damage, texture);
-    sfx.play('throw', { x, y });
+    sfx.play(texture === 'web' ? 'webShot' : 'throw', { x, y });
   }
 
   private gameOver(): void {

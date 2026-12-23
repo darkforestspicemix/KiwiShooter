@@ -52,7 +52,7 @@ describe('languages', () => {
   it('has Polish for everything in the config', () => {
     const all = [
       ...texts(balance, ['name', 'short', 'hint']),
-      ...texts(CHAPTERS, ['name', 'subtitle', 'bossHint', 'mainWeaponHint']),
+      ...texts(CHAPTERS, ['name', 'subtitle', 'bossHint', 'mainWeaponHint', 'hint']),
       ...texts(DIFFICULTIES, ['label', 'blurb']),
       ...texts(GALLERY, ['name', 'role', 'description', 'attacks', 'tip']),
       ...texts(UPGRADES, ['name', 'text', 'group']),

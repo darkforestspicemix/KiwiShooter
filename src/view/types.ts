@@ -87,6 +87,8 @@ export interface EnemyView extends ActorView {
   size: number;
   untargetable: boolean;
   burning: boolean;
+  /** Its place in a chain (centipedes): 0 at the head. */
+  link: number;
 }
 
 export interface ProjectileView {
@@ -107,7 +109,7 @@ export interface PickupView {
 }
 
 /** Things that belong to a goal: what to gather, guard, or bring it to. */
-export type PropKind = 'grub' | 'egg' | 'nest' | 'burrow';
+export type PropKind = 'grub' | 'egg' | 'nest' | 'burrow' | 'lantern' | 'web';
 
 export interface PropView {
   id: number;
@@ -162,7 +164,7 @@ export interface WorldSnapshot {
 /** Short-lived visual effects, announced as they happen so every view can show them. */
 export type ViewEvent =
   | { type: 'hit'; x: number; y: number; tint: number }
-  | { type: 'death'; x: number; y: number; kind: EnemyKind }
+  | { type: 'death'; x: number; y: number; kind: EnemyKind; pose: string }
   | { type: 'blast'; x: number; y: number; radius: number; scorch: boolean }
   | { type: 'snowPuff'; x: number; y: number }
   /** A pile of leaves flying apart. */
@@ -182,5 +184,5 @@ export type ViewEvent =
   | { type: 'ring'; id: number; x: number; y: number; radius: number; color: number; grow: boolean; untilMs: number }
   | { type: 'ringEnd'; id: number }
   /** A lobbed mortar egg: from, to, flight time. It lands as a 'blast'. */
-  | { type: 'lob'; fromX: number; fromY: number; toX: number; toY: number; ms: number; blastRadius: number }
+  | { type: 'lob'; fromX: number; fromY: number; toX: number; toY: number; ms: number; blastRadius: number; look?: 'lantern'; standsMs?: number }
   | { type: 'shockwave'; x: number; y: number; radius: number };

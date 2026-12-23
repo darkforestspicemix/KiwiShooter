@@ -55,9 +55,18 @@ The best score is kept separately for each. All the numbers are in `src/config/d
 | 2 | Kauri Scatter | Short-range fan of 6 seeds with knockback. Clears space when swarmed. |
 | 3 | Moa Egg Mortar | Lobbed over obstacles to the crosshair; area damage. Best on packs. |
 
+Some maps swap slots 2 and 3 as well (your upgrades carry over). So far, in the **Glow-worm Caves**:
+
+| Key | Weapon | Role |
+|---|---|---|
+| 2 | Echo Blaster | Three rings of sound that go through everyone and bounce off stone. Shakes spiders off the ceiling, dizzy. |
+| 3 | Glow-worm Lantern | Stands where it lands and lures everyone near for 2 s, then bursts. |
+
 Each weapon keeps its own cooldown, so switching never resets it.
 
 ## Predators
+
+Don't like spiders? **Spiders: off** in the menu (**B**) sends rats, possums and dogs in their place.
 
 | Predator | From wave | Behaviour | How to beat it |
 |---|---|---|---|
@@ -67,6 +76,9 @@ Each weapon keeps its own cooldown, so switching never resets it.
 | Dog | 4 | Tough, hard to push; charges in a straight line (**!**) | Get a tree between you: it hits the tree and is dazed |
 | Stoat | 6 (Alps), 11 (caves, volcano) | Fast, weaves on the way in, comes in packs | Lead your shots, or let them close in and use the Scatter |
 | Hedgehog | 6 (Autumn Forest), 11 (coast) | Slow and spiny; curls up when hit (half damage for 1 s) | Keep shooting through the curl, or use the Mortar |
+| Skitter | 11 (caves) | A jumping spider. Hops in big packs, but waits at the edge of the mushrooms' light until it dares to rush in | Fight in the light; Echo through the crowd |
+| Ambush Spider | 12 (caves) | Creeps along the ceiling (you see its shadow) and drops onto the red circle; spits webs that slow you; climbs up again | Step out of the circle; Echo or Kiwi Call shakes it down dizzy. A dodge tears the web |
+| Centipede | 13 (caves) | Seven pieces. Runs rings round you, then lunges (**!**). Shot in the middle, it becomes two; the shorter, the faster | Work from the tail to the head, or lure it to a Lantern |
 | **Wild Boar** (boss) | 5 | Charges, stomps (red circle), squeals for rats. Enraged below 40% health | Step out of the circle or dodge through it; make it charge into a tree to stun it and deal 1.5× damage |
 
 | **Stoat Warlord** (boss) | 10 | Burrows under the snow (a bump tunnels toward you, a red ring shows where it bursts out), triple lunge, calls stoat packs. Enraged below 40% | Step out of the ring, then hit it while it's dazed after bursting out (1.5× damage). A Kiwi Call digs it out |
@@ -97,8 +109,8 @@ Every 5 waves is a chapter: one map ending in a boss. After the boss (and after 
 | Group | Upgrades |
 |---|---|
 | Main weapon | Sharper Seeds (+20% damage, ×3) · Quick Draw (+15% fire rate, ×3) · Piercing Shot (+1 enemy, ×2) |
-| Scatter | Fuller Fan (+2 seeds, ×2) · Big Push (+40% knockback, ×2) |
-| Mortar | Cluster Eggs (3 extra small blasts) · Quick Lob (−25% cooldown, ×2) |
+| Second weapon | Fuller Fan (+2 shots at once, ×2) · Big Push (+40% knockback, ×2) |
+| Heavy weapon | Cluster Burst (3 extra small blasts) · Quick Lob (−25% cooldown, ×2) |
 | Kiwi | Tough Kiwi (+20 max health, ×3) · Double Dash (2 dodge charges) · Loud Call (+25% Kiwi Call charge, ×2) |
 
 A run is three maps long, one from each stage:
@@ -173,6 +185,7 @@ Best with headphones: every sound comes from where it happens, so a growl on the
 | Goals, game modes | ✅ |
 | Autumn Forest, Glow-worm Caves, Volcano, and a choice of two portals | ✅ |
 | Geyser Fields and Stormy Fiord | ✅ |
+| Every map its own predators and weapons: the Caves (skitters, spiders, centipedes, Echo Blaster, Glow-worm Lantern) | ✅ |
 
 What's next, and the decisions behind it: [docs/ROADMAP.md](docs/ROADMAP.md).
 

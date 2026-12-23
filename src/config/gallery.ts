@@ -17,7 +17,7 @@ export const GALLERY: GalleryEntry[] = [
   {
     id: 'kiwi', name: 'Kiwi', sprite: 'kiwi', role: 'Hero',
     description: 'A flightless bird with a long beak, defending the bush from introduced predators.',
-    attacks: 'Main weapon (changes per map), Kauri Scatter, Moa Egg Mortar; dodge dash and the Kiwi Call shockwave.',
+    attacks: 'Main weapon (changes per map), Kauri Scatter and Moa Egg Mortar (some maps swap these, too); dodge dash and the Kiwi Call shockwave.',
     tip: 'Keep moving. Every predator that attacks shows a "!" first.',
   },
   {
@@ -55,6 +55,24 @@ export const GALLERY: GalleryEntry[] = [
     description: 'Slow and spiny. Curls into a ball when hit and takes half damage while curled.',
     attacks: 'Spiny contact.',
     tip: 'Keep shooting through the curl, or use the Mortar.',
+  },
+  {
+    id: 'skitter', name: 'Skitter', sprite: 'skitter', role: 'Predator',
+    description: 'A jumping spider that came ashore from a wrecked smuggler\'s ship. Brave in the dark, in a crowd. Not so brave in the light.',
+    attacks: 'Hops at you in big packs and nips. Waits at the edge of the light until it dares to rush in.',
+    tip: 'Fight beside the glowing mushrooms, and let the Echo bounce through the crowd.',
+  },
+  {
+    id: 'spider', name: 'Ambush Spider', sprite: 'spider', role: 'Predator',
+    description: 'Hangs from the ceiling and thinks itself very clever. Hates loud noises.',
+    attacks: 'Drops onto the red circle; spits webs that slow you down; climbs back up when you are not looking.',
+    tip: 'Watch for its shadow. The Echo and the Kiwi Call shake it down, dizzy. A dodge tears you out of a web.',
+  },
+  {
+    id: 'centipede', name: 'Centipede', sprite: 'centipede', role: 'Predator',
+    description: 'All legs, no brakes. Each half is convinced that it is the front.',
+    attacks: 'Runs rings around you, then lunges after a "!". Shot in the middle, it becomes two, and the shorter, the faster.',
+    tip: 'Work from the tail to the head, or lure it to a Lantern.',
   },
   {
     id: 'boar', name: 'Wild Boar', sprite: 'boar', role: 'Boss',

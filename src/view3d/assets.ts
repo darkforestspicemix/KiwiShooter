@@ -11,7 +11,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
  * a phone's browser closes a page that takes too much memory.
  */
 
-export const CHARACTER_MODELS = ['kiwi', 'rat', 'cat', 'possum', 'dog', 'stoat', 'matriarch', 'hedgehog', 'bighog', 'boar', 'stag', 'whitepossum', 'goat', 'ferret', 'wallaby'] as const;
+export const CHARACTER_MODELS = ['kiwi', 'rat', 'cat', 'possum', 'dog', 'stoat', 'matriarch', 'hedgehog', 'bighog', 'boar', 'stag', 'whitepossum', 'goat', 'ferret', 'wallaby', 'skitter', 'spider', 'centipede'] as const;
 /** Things that turn up on every map. */
 const PROP_MODELS = ['crate', 'honey', 'plume', 'portal', 'grub', 'egg', 'nest', 'burrow'];
 /** What grows and lies about on each map. */

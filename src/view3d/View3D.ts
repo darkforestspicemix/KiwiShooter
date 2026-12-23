@@ -336,7 +336,7 @@ export class View3D {
         break;
       }
       case 'death':
-        this.fall(e.x, e.y, e.kind);
+        this.fall(e.x, e.y, e.kind, e.kind === 'centipede' ? e.pose : e.kind);
       // falls through: the same puff of dust
       case 'snowPuff': {
         const snow = e.type === 'snowPuff';
@@ -388,8 +388,8 @@ export class View3D {
         break;
       }
       case 'lob': {
-        const m = new THREE.Mesh(geo('fxEgg', eggShape), eggMaterial());
-        m.scale.set(0.9, 1.2, 0.9);
+        const m = e.look ? buildProp(e.look) : new THREE.Mesh(geo('fxEgg', eggShape), eggMaterial());
+        if (!e.look) m.scale.set(0.9, 1.2, 0.9);
         m.castShadow = true;
         const from = at(e.fromX, e.fromY);
         const to = at(e.toX, e.toY);
@@ -397,7 +397,7 @@ export class View3D {
         marker.rotation.x = -Math.PI / 2;
         marker.scale.setScalar(u(e.blastRadius));
         marker.position.set(to.x, 0.04, to.z);
-        add(marker, e.ms, () => {});
+        add(marker, e.ms + (e.standsMs ?? 0), () => {});
         add(m, e.ms, (t) => m.position.set(from.x + (to.x - from.x) * t, 1 + Math.sin(t * Math.PI) * 4, from.z + (to.z - from.z) * t));
         break;
       }
@@ -488,11 +488,14 @@ export class View3D {
   }
 
   /** New models topple over before they vanish: a stand-in plays the fall where the animal was. */
-  private fall(x: number, y: number, kind: CharacterId): void {
+  private fall(x: number, y: number, kind: CharacterId, pose: string): void {
     const p = toScene(x, y);
     let last: THREE.Object3D | undefined;
-    for (const o of this.actors.values())
-      if (o.userData.model === `char:${kind}` && Math.hypot(o.position.x - p.x, o.position.z - p.z) < 1.5) last = o;
+    let closest = 1.5;
+    for (const o of this.actors.values()) {
+      const d = Math.hypot(o.position.x - p.x, o.position.z - p.z);
+      if (o.userData.model === `char:${kind}` && d < closest) [last, closest] = [o, d];
+    }
     if (!last || !(last.userData.rig as CharacterRig).die) return;
     const rig = buildCharacter(kind);
     rig.root.position.set(p.x, 0, p.z);
@@ -507,7 +510,7 @@ export class View3D {
       start: this.now,
       end: this.now + 620,
       update: (t) => {
-        rig.animate({ dtMs: this.now - before, time: this.now, speed: 0, pose: kind });
+        rig.animate({ dtMs: this.now - before, time: this.now, speed: 0, pose });
         before = this.now;
         rig.root.scale.setScalar(size * (1 - Math.max(0, (t - 0.72) / 0.28) ** 2));
       },
@@ -538,8 +541,8 @@ export class View3D {
     for (const e of s.enemies) {
       // Underground (the Stoat Warlord tunnelling): the game hides it; the 3D view shows its snow mound.
       const burrowed = e.kind === 'matriarch' && e.untargetable && !e.visible;
-      this.syncCharacter({ ...e, visible: e.visible || burrowed }, e.kind, burrowed ? 'burrowed' : e.pose, (e.boss ? 1.15 : 1) * e.size, dtMs, seen);
-      if (e.kind === 'whitepossum' && !e.visible) this.shade(e.id, e.x, e.y, seen);
+      this.syncCharacter({ ...e, visible: e.visible || burrowed }, e.kind, burrowed ? 'burrowed' : e.pose, (e.boss ? 1.15 : 1) * e.size, dtMs, seen, e.link);
+      if (!e.visible && (e.kind === 'whitepossum' || e.kind === 'spider')) this.shade(e.id, e.x, e.y, e.kind === 'spider' ? 0.62 : 1, seen);
       if (e.burning && Math.random() < 0.55) {
         const p = toScene(e.x, e.y);
         this.sparks.burst({ n: 1, at: new THREE.Vector3(p.x, 0.5 + Math.random(), p.z), color: Math.random() < 0.5 ? 0xff5a14 : 0xffa030, speed: 0.6, up: 3.2, size: 0.42, grow: -0.4, life: 420, gain: 2, gravity: -2, spread: u(ENEMIES[e.kind].radius) * 0.8 }, this.now);
@@ -599,6 +602,11 @@ export class View3D {
       if (p.kind === 'grub') obj.rotation.y = headingToYaw(p.rotation);
       if (obj.userData.halo) (obj.userData.halo as THREE.Object3D).visible = !p.held;
       const item = obj.userData.item as THREE.Object3D;
+      if (p.kind === 'lantern') {
+        lamps.push({ at: new THREE.Vector3(pos.x, 3.2, pos.z), color: 0x3ce070 });
+        item.rotation.z = Math.sin(s.time / 90) * 0.06;
+        if (Math.random() < 0.3) this.sparks.burst({ n: 1, at: new THREE.Vector3(pos.x, 1, pos.z), color: 0x7dffa0, speed: 1.2, up: 2.4, size: 0.16, life: 900, gain: 2.4, gravity: -0.8, spread: 0.5 }, this.now);
+      }
       if (p.kind === 'grub') item.scale.set(1 + 0.09 * Math.sin(s.time / 130 + p.id), 1, 1);
       if (p.kind === 'egg') item.rotation.z = p.lift > 0.2 ? Math.sin(s.time / 90) * 0.18 : p.lift ? Math.sin(p.id * 2.4) * 0.22 : 1.2; // jolting on a back, upright in the nest, lying on the ground
     }
@@ -772,10 +780,10 @@ export class View3D {
       burst.update(0.2);
       g.add(burst.obj, fallingRock('boulder', 2), fallingRock('stalactite', 2), lightning([{ x: 0, y: 0 }, { x: 60, y: 0 }], 0xffffff));
     }
-    g.add(buildBolt('leaf'), buildBolt('mudball'), buildBolt('wave'), buildProjectile('leaf', true), ...wetSamples(this.biome));
+    g.add(buildBolt('leaf'), buildBolt('mudball'), buildBolt('wave'), buildBolt('echo'), buildProjectile('web', true), buildProjectile('leaf', true), ...wetSamples(this.biome));
     for (const t of ['seed', 'kauri']) g.add(buildProjectile(t), buildProjectile(t, true));
     for (const k of ['honey', 'feather', 'crate'] as const) g.add(buildPickup(k));
-    for (const k of ['grub', 'egg', 'nest', 'burrow'] as const) g.add(buildProp(k));
+    for (const k of ['grub', 'egg', 'nest', 'burrow', 'lantern', 'web'] as const) g.add(buildProp(k));
     g.add(buildMark('bounty'));
     g.add(buildPortal(), textSprite('!', '#ffffff', 20));
     const egg = new THREE.Mesh(geo('fxEgg', eggShape), eggMaterial());
@@ -820,8 +828,8 @@ export class View3D {
     return { x: ((v.x + 1) / 2) * width, y: ((1 - v.y) / 2) * height };
   }
 
-  /** The White Possum up on the ceiling: all you see is its shadow, creeping along the floor. */
-  private shade(id: number, x: number, y: number, seen: Set<number>): void {
+  /** Someone up on the ceiling (the White Possum, spiders): all you see is a shadow, creeping along the floor. */
+  private shade(id: number, x: number, y: number, size: number, seen: Set<number>): void {
     const obj = this.ensure(SHADE_ID + id, 'shade', () => {
       const m = new THREE.Mesh(geo('contact', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ map: glowMap(), color: 0x000000, transparent: true, opacity: 0.9, depthWrite: false }));
       m.renderOrder = 2;
@@ -829,8 +837,8 @@ export class View3D {
     }, seen);
     const p = toScene(x, y);
     obj.position.set(p.x, 0.09, p.z);
-    obj.scale.set(8.5, 1, 6.5);
-    if (Math.random() < 0.25) this.smoke.burst({ n: 1, at: new THREE.Vector3(p.x, 9, p.z), color: 0x6a7890, speed: 0.6, up: 0, size: 0.3, life: 1100, alpha: 0.9, gravity: 14, spread: 1.6 }, this.now); // grit from above
+    obj.scale.set(8.5 * size, 1, 6.5 * size);
+    if (Math.random() < 0.25 * size) this.smoke.burst({ n: 1, at: new THREE.Vector3(p.x, 9, p.z), color: 0x6a7890, speed: 0.6, up: 0, size: 0.3, life: 1100, alpha: 0.9, gravity: 14, spread: 1.6 * size }, this.now); // grit from above
   }
 
   private release(obj: THREE.Object3D): void {
@@ -855,7 +863,7 @@ export class View3D {
   }
 
   /** Places, poses and animates a character from its snapshot entry. */
-  private syncCharacter(a: ActorView, id: CharacterId, pose: string, size: number, dtMs: number, seen: Set<number>): THREE.Object3D {
+  private syncCharacter(a: ActorView, id: CharacterId, pose: string, size: number, dtMs: number, seen: Set<number>, link = 0): THREE.Object3D {
     const obj = this.ensure(a.id, `char:${id}`, () => {
       const rig = buildCharacter(id);
       rig.root.userData.rig = rig;
@@ -882,7 +890,7 @@ export class View3D {
     obj.scale.set(sc.length * size, sc.height * size, sc.width * size);
     obj.visible = a.visible && a.alpha > 0.5; // the kiwi blinks while it can't be hurt
     const act = a.scaleX < 0.95 && a.scaleY > 1 ? 'crouch' : a.scaleX > 1.05 && a.scaleY < 0.85 ? 'crouch' : a.scaleX > 1.05 && a.scaleY < 1 ? 'lunge' : a.scaleX > 1.05 ? 'rear' : null;
-    rig.animate({ dtMs, time: this.now, speed: m.speed, pose, dir: m.heading - obj.rotation.y, yaw: obj.rotation.y, act });
+    rig.animate({ dtMs, time: this.now, speed: m.speed, pose, dir: m.heading - obj.rotation.y, yaw: obj.rotation.y, act, lift, link });
     if (a.tint === 0xffffff && obj.userData.tint !== a.tint) rig.flinch?.();
     obj.userData.tint = a.tint;
     // Hit flash and frost tint, on the whole character (or just the body of a code-built one).
@@ -957,7 +965,8 @@ function contactShadow(rig: CharacterRig, id: CharacterId): THREE.Mesh {
     geo('contact', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)),
     new THREE.MeshBasicMaterial({ map: glowMap(), color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false }),
   );
-  m.scale.set(size.x * (id === 'kiwi' ? 0.95 : 1.05), 1, size.z * 1.35);
+  const legs = id === 'spider' || id === 'skitter' || id === 'centipede' ? 0.8 : 1; // a body between spread legs
+  m.scale.set(size.x * (id === 'kiwi' ? 0.95 : 1.05) * legs, 1, size.z * 1.35 * legs * legs);
   m.position.y = 0.025;
   m.userData.contact = true;
   return m;

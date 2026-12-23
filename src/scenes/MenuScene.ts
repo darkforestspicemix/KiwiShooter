@@ -8,6 +8,7 @@ import { loadDifficulty, saveDifficulty } from '../systems/difficulty';
 import { FRESH_RUN } from '../systems/run';
 import { loadViewMode, otherMode, saveViewMode } from '../view/viewMode';
 import { loadView3D, view3dIfLoaded } from '../view3d/loader';
+import { crawlersOn, saveCrawlers } from '../systems/crawlers';
 import { loadQuality, saveQuality } from '../view/quality';
 import { loadMet } from '../systems/bestiary';
 import { GALLERY } from '../config/gallery';
@@ -128,14 +129,21 @@ export class MenuScene extends Phaser.Scene {
     const quality = button(this, x2, y, w, h, qualityText(), 'Q', toggleQuality);
     y += h + gap;
 
+    const crawlersText = () => t('SPIDERS   {state}', { state: t(crawlersOn() ? 'ON' : 'OFF') });
+    const toggleCrawlers = click(() => {
+      saveCrawlers(!crawlersOn());
+      crawlers.setLabel(crawlersText());
+    });
+    const half = Math.round((w - gap) / 2); // these two share a row
+    const crawlers = button(this, x2 + w - half, y, half, h, crawlersText(), 'B', toggleCrawlers);
+
     const soundText = () => t('SOUND   {state}', { state: t(sfx.muted ? 'OFF' : 'ON') });
     const toggleSound = () => {
       sfx.unlock();
       sfx.toggleMute();
       sound.setLabel(soundText());
     };
-    const sound = button(this, x2, y, w, h, soundText(), 'M', toggleSound);
-
+    const sound = button(this, x2, y, half, h, soundText(), 'M', toggleSound);
     y += h + gap;
 
     // The whole menu is written again in the new language.
@@ -165,6 +173,7 @@ export class MenuScene extends Phaser.Scene {
     kb?.on('keydown-G', openGallery);
     kb?.on('keydown-V', toggleView);
     kb?.on('keydown-Q', toggleQuality);
+    kb?.on('keydown-B', toggleCrawlers);
     kb?.on('keydown-M', toggleSound);
     kb?.on('keydown-L', switchLanguage);
     this.cameras.main.fadeIn(500, 5, 12, 12);

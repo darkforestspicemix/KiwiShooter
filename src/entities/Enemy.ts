@@ -5,6 +5,8 @@ import type { SfxName } from '../audio/sfx';
 import { Health } from '../systems/health';
 import { Cooldown } from '../systems/cooldown';
 import { Detour } from '../systems/detour';
+import type { Light } from '../systems/behaviours';
+import { idOf } from '../view/ids';
 import type { StatusIcon, ViewEvent } from '../view/types';
 
 export type Target = { x: number; y: number };
@@ -16,10 +18,12 @@ export interface Errand {
 }
 
 /** How much bigger the wanted ones are than the rest of their kind. */
-const WANTED_SIZE: Partial<Record<EnemyKind, number>> = { rat: 1.75, stoat: 1.7, hedgehog: 1.65, cat: 1.5, dog: 1.35 };
+const WANTED_SIZE: Partial<Record<EnemyKind, number>> = { rat: 1.75, stoat: 1.7, hedgehog: 1.65, cat: 1.5, dog: 1.35, spider: 1.4, skitter: 2.1 };
+
+const WARNING = 0xe0583a;
 
 const WARN: Partial<Record<EnemyKind, [SfxName, number]>> = {
-  cat: ['warn-cat', 1], dog: ['warn-dog', 1], boar: ['roar-boar', 0.45], matriarch: ['roar-matriarch', 0.4], bighog: ['roar-bighog', 0.45], stag: ['roar-stag', 0.4], whitepossum: ['roar-whitepossum', 0.4], goat: ['roar-goat', 0.45], ferret: ['roar-ferret', 0.4], wallaby: ['roar-wallaby', 0.45],
+  cat: ['warn-cat', 1], dog: ['warn-dog', 1], spider: ['warn-spider', 0.8], centipede: ['warn-centipede', 1], boar: ['roar-boar', 0.45], matriarch: ['roar-matriarch', 0.4], bighog: ['roar-bighog', 0.45], stag: ['roar-stag', 0.4], whitepossum: ['roar-whitepossum', 0.4], goat: ['roar-goat', 0.45], ferret: ['roar-ferret', 0.4], wallaby: ['roar-wallaby', 0.45],
 };
 
 /** What enemies may ask of the game scene. */
@@ -45,6 +49,10 @@ export interface EnemyHost {
   ringWave(x: number, y: number): void;
   /** How many of `kind` (rats by default) are on the map right now. */
   ratsAlive(kind?: EnemyKind): number;
+  /** Pools of light on the map: some fear them. */
+  poolsOfLight(): readonly Light[];
+  /** Nothing solid at this spot? */
+  clearAt(x: number, y: number): boolean;
   /** Plays a sound where the enemy is. */
   playAt(name: SfxName, x: number, y: number, gain?: number): void;
   /** Announces a visual effect (warning rings) so every view can show it. */
@@ -85,6 +93,9 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private flight: { from: Target; to: Target; start: number; end: number; dazeMs: number; spin: number } | null = null;
   /** Waiting out of sight in a pile of leaves. */
   stowed = false;
+  /** After a lantern instead of the kiwi just now. */
+  lured = false;
+  private warnRing?: Phaser.GameObjects.Arc;
   /** On fire: hurt by this much every BURN_TICK_MS. */
   private burn = { damage: 0, until: 0, next: 0 };
   private chillUntil = 0;
@@ -113,6 +124,31 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   /** True while winding up an attack (the "!" is showing). */
   get telegraphing(): boolean {
     return this.statusIcon.visible && this.statusIcon.texture.key === 'alert';
+  }
+
+  /** Hangs on behind another, and doesn't count by itself. */
+  get piece(): boolean {
+    return false;
+  }
+
+  /** How many go before it in a chain. */
+  get link(): number {
+    return 0;
+  }
+
+  /** Does beating it now finish a whole animal? */
+  get wholeKill(): boolean {
+    return true;
+  }
+
+  /** Points for beating it. */
+  get worth(): number {
+    return this.stats.score;
+  }
+
+  /** A loud noise. Returns true if it brought something down from the ceiling. */
+  startle(_now: number): boolean {
+    return false;
   }
 
   /** Damage dealt on touching the kiwi; lunging enemies hit harder. */
@@ -406,6 +442,24 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   protected get host(): EnemyHost {
     return this.scene as unknown as EnemyHost;
+  }
+
+  /** A red circle on the ground: be elsewhere by `until`. */
+  protected warnCircle(x: number, y: number, radius: number, now: number, until: number): void {
+    this.clearCircle();
+    const ring = this.scene.add.circle(x, y, radius, WARNING, 0.18).setStrokeStyle(3, WARNING, 0.9).setDepth(6);
+    ring.setScale(0.1);
+    this.scene.tweens.add({ targets: ring, scale: 1, duration: until - now, ease: 'Sine.Out' });
+    this.warnRing = ring;
+    this.host.emitView({ type: 'ring', id: idOf(ring), x, y, radius, color: WARNING, grow: true, untilMs: until });
+  }
+
+  protected clearCircle(): void {
+    if (!this.warnRing) return;
+    this.host.emitView({ type: 'ringEnd', id: idOf(this.warnRing) });
+    this.scene.tweens.killTweensOf(this.warnRing);
+    this.warnRing.destroy();
+    this.warnRing = undefined;
   }
 
   private die(): void {

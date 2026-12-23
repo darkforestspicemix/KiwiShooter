@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { model } from './assets';
 import type { CharacterId, CharacterRig } from './characters';
+import { centipede, EIGHT, eightLegs } from './crawlers';
 import { blink, clamp, ease, follow, gait, Leg, Spring, step, turn } from './motion';
 import { solidMaterial } from './pbr';
 import { dress } from './sculpted';
@@ -39,7 +40,9 @@ interface Manner {
 const TROT: Manner['beat'] = [0, 0.5, 0.5, 1];
 const BOUND: Manner['beat'] = [0, 0.1, 0.5, 0.62];
 
-const MANNERS: Record<Exclude<CharacterId, 'kiwi'>, Manner> = {
+type Crawler = 'spider' | 'skitter' | 'centipede';
+
+const MANNERS: Record<Exclude<CharacterId, 'kiwi' | Crawler>, Manner> = {
   cat: { reach: 0.85, run: 4.2, beat: TROT, arch: 0, low: 0.3, tail: 0.45, wag: 1, lunge: 'leap', eyes: 0.4 },
   rat: { reach: 0.6, run: 4.2, beat: TROT, arch: 0.05, low: 0.12, tail: 0, wag: 0.8, lunge: 'leap', eyes: 0.62 },
   possum: { reach: 0.6, run: 3.4, beat: TROT, arch: 0.04, low: 0.15, tail: 0.1, wag: 0.7, lunge: 'leap', eyes: 0.5 },
@@ -56,8 +59,8 @@ const MANNERS: Record<Exclude<CharacterId, 'kiwi'>, Manner> = {
   bighog: { reach: 0.36, run: 2, beat: TROT, arch: 0.02, low: 0, tail: 0, wag: 0.2, lunge: 'charge', eyes: 0.6 },
 };
 
-/** Parts that shine by themselves: the Goat's horn rings, the White Possum's mushrooms. */
-const SHINE: Partial<Record<CharacterId, [color: number, strength: number]>> = { goat: [0xff3c0a, 2.2], whitepossum: [0x1c94ff, 1.3] };
+/** Parts that shine by themselves: the Goat's horn rings, the White Possum's mushrooms, marks that warn. */
+const SHINE: Partial<Record<CharacterId, [color: number, strength: number]>> = { goat: [0xff3c0a, 2.2], whitepossum: [0x1c94ff, 1.3], spider: [0xff4a10, 2.4], skitter: [0x20e0b0, 1.6], centipede: [0xffa01c, 2.2] };
 
 /** The character's model with its bones ready to move, or null if it isn't loaded. */
 export function riggedCharacter(id: CharacterId): CharacterRig | null {
@@ -73,11 +76,16 @@ export function riggedCharacter(id: CharacterId): CharacterRig | null {
   let body: THREE.Mesh | null = null;
   let ball: THREE.Mesh | null = null;
   const skins: THREE.Mesh[] = [];
+  /** The centipede's pieces. */
+  const pieces: Record<'head' | 'segment' | 'hindmost', THREE.Object3D[]> = { head: [], segment: [], hindmost: [] };
   let solid: THREE.MeshStandardMaterial | null = null; // one per character, so it can flash on its own
   holder.traverse((o) => {
     if ((o as THREE.Bone).isBone) bones.set(o.name, o);
     const mesh = o as THREE.SkinnedMesh;
     if (!mesh.isMesh) return;
+    let under: string = 'head';
+    for (let p: THREE.Object3D | null = mesh; p && p !== holder; p = p.parent) if (p.name in pieces && !(p as THREE.Bone).isBone) under = p.name;
+    pieces[under as keyof typeof pieces].push(mesh);
     const old = mesh.material as THREE.MeshStandardMaterial;
     if (old.name.startsWith('glow')) {
       glow = new THREE.MeshStandardMaterial({ color: 0x0a0f12, roughness: 0.4 });
@@ -113,12 +121,26 @@ export function riggedCharacter(id: CharacterId): CharacterRig | null {
   };
   root.updateMatrixWorld(true);
   const box = new THREE.Box3();
-  for (const s of skins) box.expandByObject(s);
-  const act = id === 'kiwi' ? kiwi(bone, SIZE[id], glow) : fourLegs(bone, SIZE[id], MANNERS[id]);
-  const rig: CharacterRig = { root, body: body!, materials, iconHeight: box.max.y + 0.7, posed: true, ...act };
+  for (const s of skins) if (id !== 'centipede' || pieces.head.includes(s)) box.expandByObject(s);
+  let act: Pick<CharacterRig, 'animate'>;
+  if (id === 'kiwi') act = kiwi(bone, SIZE[id], glow);
+  else if (id === 'centipede') act = centipede(bone, SIZE[id], pieces);
+  else if (id === 'spider' || id === 'skitter') {
+    const silk = id === 'spider' ? thread() : null;
+    if (silk) root.add(silk);
+    act = eightLegs(bone, SIZE[id], EIGHT[id], silk);
+  } else act = fourLegs(bone, SIZE[id], MANNERS[id]);
+  const rig: CharacterRig = { root, body: body!, materials, iconHeight: box.max.y + 0.7, box, posed: true, ...act };
   if (ball) curl(rig, ball, bone('ball'), skins, SIZE[id]);
   if (id === 'matriarch') burrow(rig, holder);
   return rig;
+}
+
+/** What a spider hangs by. */
+function thread(): THREE.Object3D {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 14, 5).translate(-0.4, 7, 0), new THREE.MeshBasicMaterial({ color: 0xdfe8f4, transparent: true, opacity: 0.7, depthWrite: false }));
+  m.visible = false;
+  return m;
 }
 
 /** Hedgehogs: rolled up, a ball of spines takes the animal's place and rolls along the ground. */

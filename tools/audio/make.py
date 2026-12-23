@@ -127,6 +127,29 @@ def waveShot(i):
     return mix(0.55, (0, 1.0, air(0.5, [(0, 700 * p), (0.2, 2300 * p), (1, 900)], 2.2) * env(n, 0.012, 0.34)), (0, 0.6, thud(0.26, 190, 80, 0.17, 0.03)), *drops)
 
 
+def echoShot(i):
+    """A kiwi's call bent into a weapon: it comes back off the walls, twice."""
+    p = u(0.95, 1.05)
+    n = int(0.22 * SR)
+    ping = np.sin(2 * np.pi * np.cumsum(curve([(0, 620 * p), (0.3, 1180 * p), (1, 930 * p)], n)) / SR) * env(n, 0.006, 0.12)
+    ping = ping + 0.35 * np.sin(2 * np.pi * np.cumsum(curve([(0, 1240 * p), (0.3, 2360 * p), (1, 1860 * p)], n)) / SR) * env(n, 0.004, 0.07)
+    far = lowpass(ping, 1900)
+    return mix(0.75, (0, 0.6, ping), (0, 0.6, thud(0.16, 240, 110, 0.1, 0.02)), (0.15, 0.28, far), (0.31, 0.15, far), (0.48, 0.07, far))
+
+
+def lantern(i):
+    """Set down with a clink; the glow-worms wake up."""
+    glass = struck(0.7, [1320, 2490, 3910, 5600], [0.5, 0.32, 0.2, 0.1], [0.8, 0.6, 0.35, 0.2], 0.02)
+    return hall(mix(1.9, (0, 0.7, thud(0.14, 260, 140, 0.08, 0.02)), (0, 0.35, glass), *[(0.12 + 0.13 * k, 0.32, kalimba(note(f))) for k, f in enumerate(('A5', 'E6', 'D6', 'A6'))], (0.1, 0.3, air(1.5, [(0, 4200), (1, 7600)], 1.0, [(0, 0), (0.3, 1), (1, 0)]))), 1.2, 0.3)
+
+
+def webShot(i):
+    """Thread flung out: a wet spit and a zip."""
+    p = u(0.92, 1.1)
+    zip_ = air(0.24, [(0, 1700 * p), (0.6, 5200 * p), (1, 6400 * p)], 0.7, [(0, 0), (0.12, 1), (1, 0)])
+    return mix(0.3, (0, 0.8, zip_), (0, 0.6, thud(0.07, 420 * p, 210 * p, 0.05, 0.02)), (0.02, 0.3, thud(0.08, 700 * p, 1300 * p, 0.05, 0.02)))
+
+
 # --- the maps' own dangers ---
 
 def crackle(d, n, lo, hi, g0=0.3, g1=1.0, peak=0.3):
@@ -343,6 +366,50 @@ def die_cat(i):
 
 def die_possum(i):
     return mix(0.6, (0, 0.95, voice([(0, 190), (0.3, 260), (1, 120)], [(900, 420, 1), (2100, 700, 0.8), (3900, 1100, 0.5)], 0.46, [(0, 0), (0.08, 1), (0.5, 0.65), (1, 0)], 0.55, 0.8, 0.06)), (0.14, 0.6, poof(0.34)))
+
+
+def ticks(d, rate, lo, hi, gain=0.6):
+    """Many hard little feet on stone."""
+    out, at = [], 0.0
+    while at < d - 0.04:
+        out.append((at, gain * u(0.5, 1.0), struck(0.04, [u(lo, hi), u(lo, hi) * 2.1], [0.012, 0.008], [1, 0.5], 0.03, 0.7)))
+        at += u(0.6, 1.4) / rate
+    return out
+
+
+def die_skitter(i):
+    """A squeak and a patter."""
+    p = u(0.9, 1.15)
+    return mix(0.32, (0, 0.6, voice([(0, 3300 * p), (0.3, 4300 * p), (1, 2300 * p)], [(4200, 900, 1), (7000, 1500, 0.5)], 0.15, [(0, 0), (0.1, 1), (1, 0)], 0.3, 0.5, 0.05)), *ticks(0.2, 45, 2600, 4200, 0.4), (0.05, 0.6, poof(0.24)))
+
+
+def die_spider(i):
+    p = u(0.92, 1.08)
+    hiss = air(0.5, [(0, 3000 * p), (0.3, 4600 * p), (1, 1500 * p)], 1.4, [(0, 0), (0.06, 1), (0.6, 0.5), (1, 0)])
+    return mix(0.75, (0, 0.8, hiss), (0, 0.6, voice([(0, 640 * p), (0.2, 900 * p), (1, 260 * p)], [(1500, 500, 1), (3300, 900, 0.7)], 0.42, [(0, 0), (0.08, 1), (1, 0)], 0.4, 1.0, 0.06)), *ticks(0.5, 26, 1300, 2300, 0.45), (0.16, 0.6, poof(0.32)))
+
+
+def die_centipede(i):
+    """A dry crunch, plates rattling."""
+    p = u(0.92, 1.1)
+    return mix(0.5, (0, 0.9, air(0.07, 2600 * p, 1.6) * env(int(0.07 * SR), 0.001, 0.03)), (0.02, 0.5, air(0.06, 1500 * p, 1.6) * env(int(0.06 * SR), 0.001, 0.03)), (0, 0.5, thud(0.12, 260 * p, 120, 0.08, 0.02)), *ticks(0.3, 40, 900, 2100, 0.55), (0.06, 0.45, poof(0.26)))
+
+
+def warn_spider(i):
+    """Thread creaking overhead, and a hiss."""
+    n = int(0.6 * SR)
+    creak = voice([(0, 95), (1, 210)], [(1200, 260, 1), (2600, 500, 0.7), (4300, 700, 0.3)], 0.5, [(0, 0), (0.1, 1), (0.8, 0.8), (1, 0)], 0.1, 1.0, 0.02)
+    return mix(0.7, (0, 0.7, creak), (0.16, 0.7, air(0.45, [(0, 3800), (1, 6200)], 1.2, [(0, 0), (0.6, 1), (1, 0)])))
+
+
+def warn_centipede(i):
+    """All its feet at once, faster and faster, and the claws snap."""
+    out, at, gap = [], 0.0, 0.034
+    while at < 0.44:
+        out.append((at, 0.35 + at, struck(0.05, [u(1100, 1900), u(2600, 3900)], [0.014, 0.009], [1, 0.6], 0.03, 0.7)))
+        at += gap * u(0.85, 1.15)
+        gap *= 0.955
+    return mix(0.62, *out, (0, 0.5, air(0.45, [(0, 1800), (1, 4400)], 1.3, [(0, 0), (0.9, 1), (1, 0)])), (0.46, 1.0, struck(0.1, [780, 1720, 3100], [0.04, 0.025, 0.015], [1, 0.6, 0.4], 0.03, 0.6)))
 
 
 def die_dog(i):
@@ -704,13 +771,13 @@ def amb_fiord(_=0):
 SOUNDS = {
     'fern': (fern, 5, -21), 'frost': (frost, 4, -21), 'paua': (paua, 4, -21), 'scatter': (scatter, 4, -13), 'mortarLaunch': (mortarLaunch, 2, -16), 'boom': (boom, 3, -9),
     'hit': (hit, 5, -20), 'tink': (tink, 4, -21), 'throw': (throw, 3, -21),
-    'leafShot': (leafShot, 4, -20), 'glowShot': (glowShot, 4, -21), 'emberShot': (emberShot, 4, -18), 'mudShot': (mudShot, 4, -19), 'waveShot': (waveShot, 4, -18),
+    'leafShot': (leafShot, 4, -20), 'glowShot': (glowShot, 4, -21), 'emberShot': (emberShot, 4, -18), 'mudShot': (mudShot, 4, -19), 'waveShot': (waveShot, 4, -18), 'echoShot': (echoShot, 4, -19), 'lantern': (lantern, 1, -18), 'webShot': (webShot, 3, -19),
     'step-bush': (step_bush, 6, -29), 'step-winter': (step_winter, 6, -27), 'step-coast': (step_coast, 6, -29), 'step-autumn': (step_autumn, 6, -28), 'step-caves': (step_caves, 6, -29), 'step-volcano': (step_volcano, 6, -28), 'step-geysers': (step_geysers, 6, -29), 'step-fiord': (step_fiord, 6, -28),
     'rustle': (rustle, 2, -18), 'leaves': (leaves, 3, -17), 'gust': (gust, 1, -15), 'rockfall': (rockfall, 3, -13), 'crumble': (crumble, 2, -20), 'lava': (lava, 2, -17), 'rumble': (rumble, 1, -15), 'thunk': (thunk, 2, -11),
     'bubble': (bubble, 2, -22), 'geyser': (geyser, 3, -15), 'thunder': (thunder, 3, -11), 'plop': (plop, 4, -19), 'boing': (boing, 2, -17), 'splash': (splash, 3, -13),
     'dash': (dash, 3, -18), 'kiwiHurt': (kiwiHurt, 4, -17), 'kiwiCall': (kiwiCall, 1, -11),
-    'die-rat': (die_rat, 4, -18), 'die-stoat': (die_stoat, 3, -18), 'die-cat': (die_cat, 3, -17), 'die-possum': (die_possum, 3, -17), 'die-dog': (die_dog, 3, -16), 'die-hedgehog': (die_hedgehog, 3, -17),
-    'warn-dog': (warn_dog, 2, -17), 'warn-cat': (warn_cat, 2, -19), 'warn-possum': (warn_possum, 2, -21),
+    'die-rat': (die_rat, 4, -18), 'die-stoat': (die_stoat, 3, -18), 'die-cat': (die_cat, 3, -17), 'die-possum': (die_possum, 3, -17), 'die-dog': (die_dog, 3, -16), 'die-hedgehog': (die_hedgehog, 3, -17), 'die-skitter': (die_skitter, 4, -20), 'die-spider': (die_spider, 3, -17), 'die-centipede': (die_centipede, 4, -18),
+    'warn-dog': (warn_dog, 2, -17), 'warn-cat': (warn_cat, 2, -19), 'warn-possum': (warn_possum, 2, -21), 'warn-spider': (warn_spider, 2, -17), 'warn-centipede': (warn_centipede, 2, -17),
     'roar-boar': (roar_boar, 2, -12), 'roar-matriarch': (roar_matriarch, 2, -13), 'roar-bighog': (roar_bighog, 2, -12), 'roar-stag': (roar_stag, 2, -12), 'roar-whitepossum': (roar_whitepossum, 2, -13), 'roar-goat': (roar_goat, 2, -12), 'roar-ferret': (roar_ferret, 2, -13), 'roar-wallaby': (roar_wallaby, 2, -12),
     'roll': (roll, 1, -14), 'stomp': (stomp, 2, -9), 'erupt': (erupt, 1, -9), 'burrow': (burrow, 1, -16),
     'bossIntro': (bossIntro, 1, -12), 'waveStart': (waveStart, 1, -15), 'waveClear': (waveClear, 1, -16), 'bossDie': (bossDie, 1, -10), 'gameOver': (gameOver, 1, -14), 'victory': (victory, 1, -12),

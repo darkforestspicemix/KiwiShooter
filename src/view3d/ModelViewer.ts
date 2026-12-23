@@ -18,7 +18,7 @@ export interface Rect {
   height: number;
 }
 
-const HOME: Partial<Record<CharacterId, Biome>> = { stoat: 'winter', matriarch: 'winter', hedgehog: 'coast', bighog: 'coast', stag: 'autumn', whitepossum: 'caves', goat: 'volcano', ferret: 'geysers', wallaby: 'fiord' };
+const HOME: Partial<Record<CharacterId, Biome>> = { stoat: 'winter', matriarch: 'winter', hedgehog: 'coast', bighog: 'coast', stag: 'autumn', whitepossum: 'caves', goat: 'volcano', ferret: 'geysers', wallaby: 'fiord', skitter: 'caves', spider: 'caves', centipede: 'caves' };
 /** Studio settings per place: haze colour and thickness, ambient and key light. */
 const STUDIO: Record<Biome, { fog: number; density: number; hemi: number; key: number }> = {
   bush: { fog: 0x0d2224, density: 0.036, hemi: 1.3, key: 6 },
@@ -63,6 +63,8 @@ export class ModelViewer {
   private raf = 0;
   /** Fingers on the stage, for pinching. */
   private fingers = new Map<number, { x: number; y: number }>();
+  /** The rest of a centipede. */
+  private train: CharacterRig[] = [];
   private wanted: CharacterId | null = null;
   private last = performance.now();
   /** Show the walk cycle (true) or standing still. */
@@ -115,10 +117,18 @@ export class ModelViewer {
     this.dress(HOME[id] ?? 'bush');
     this.holder.clear();
     this.rig = buildCharacter(id);
+    this.train = id === 'centipede' ? Array.from({ length: 5 }, () => buildCharacter(id)) : [];
+    this.train.forEach((r, i) => {
+      // Lies in a gentle curve behind its head.
+      r.root.position.set(-1.12 * (i + 1), 0, 0.05 * (i + 1) ** 2);
+      r.root.rotation.y = 0.1 * (i + 1);
+      this.rig!.root.add(r.root);
+    });
     if (silhouette) this.rig.root.traverse((o) => ((o as THREE.Mesh).isMesh ? ((o as THREE.Mesh).material = SILHOUETTE) : undefined));
     this.rig.root.traverse((o) => (o.castShadow = true));
     // Centre it and frame it, whatever its size.
-    const box = new THREE.Box3().setFromObject(this.rig.root);
+    const box = (this.rig.box ?? new THREE.Box3().setFromObject(this.rig.root)).clone();
+    if (this.train.length) box.min.x -= 4.4;
     const size = box.getSize(new THREE.Vector3());
     const centre = box.getCenter(new THREE.Vector3());
     this.rig.root.position.set(-centre.x, 0, -centre.z);
@@ -241,6 +251,7 @@ export class ModelViewer {
     SHARED.uTime.value = now / 1000;
     if (!this.dragging) this.yaw += dt * 0.00018; // slow turntable
     this.rig?.animate({ dtMs: dt, time: now, speed: this.walking ? 4 : 0, pose: 'walk' });
+    this.train.forEach((r, i) => r.animate({ dtMs: dt, time: now, speed: this.walking ? 4 : 0, pose: i === this.train.length - 1 ? 'centipede-tail' : 'centipede-seg', link: i + 1 }));
     const d = this.fit * this.zoom;
     const [s, c] = [Math.sin(this.yaw), Math.cos(this.yaw)];
     this.camera.position.set(s * Math.cos(this.pitch) * d, Math.sin(this.pitch) * d + this.mid, c * Math.cos(this.pitch) * d);

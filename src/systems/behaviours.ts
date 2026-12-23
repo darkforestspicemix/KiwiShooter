@@ -92,3 +92,28 @@ export function pickEnemyKind(wave: number, rng: () => number, mix: EnemyMixEntr
 export function newKindsInWave(wave: number, mix: EnemyMixEntry[]): EnemyMixEntry[] {
   return mix.filter((m) => m.fromWave === wave);
 }
+
+/** A pool of light on the ground. */
+export interface Light {
+  x: number;
+  y: number;
+  r: number;
+}
+
+/**
+ * For those who fear the light: if what they are after stands in a pool of it, where to go instead (along its edge) and
+ * whether they are there yet. Null when nothing keeps them.
+ */
+export function edgeOfLight(from: { x: number; y: number }, target: { x: number; y: number }, lights: readonly Light[], gap: number, side: number): { to: { x: number; y: number }; at: boolean } | null {
+  const pool = lights.find((l) => Math.hypot(target.x - l.x, target.y - l.y) < l.r);
+  if (!pool) return null;
+  const a = Math.atan2(from.y - pool.y, from.x - pool.x) + side * 0.35;
+  const r = pool.r + gap;
+  return { to: { x: pool.x + Math.cos(a) * r, y: pool.y + Math.sin(a) * r }, at: Math.hypot(from.x - pool.x, from.y - pool.y) < r + 40 };
+}
+
+/** One pulled along behind another at the end of a rope: where it ends up, and which way it faces. */
+export function ropeStep(me: { x: number; y: number }, ahead: { x: number; y: number }, gap: number): { x: number; y: number; angle: number } {
+  const angle = Math.atan2(ahead.y - me.y, ahead.x - me.x);
+  return { x: ahead.x - Math.cos(angle) * gap, y: ahead.y - Math.sin(angle) * gap, angle };
+}

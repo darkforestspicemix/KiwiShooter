@@ -12,7 +12,7 @@ const [art] = process.argv.slice(2);
 const out = join(art, 'phone');
 /** Largest texture side: the kiwi and the bosses fill more of the screen than the rest. */
 const BIG = ['kiwi', 'boar', 'matriarch', 'bighog', 'stag', 'whitepossum', 'goat', 'ferret', 'wallaby'];
-const SMALL = ['rat', 'cat', 'possum', 'dog', 'stoat', 'hedgehog'];
+const SMALL = ['rat', 'cat', 'possum', 'dog', 'stoat', 'hedgehog', 'spider', 'centipede'];
 const side = (name) => (BIG.includes(name) ? 1024 : SMALL.includes(name) ? 768 : 512);
 
 mkdirSync(out, { recursive: true });

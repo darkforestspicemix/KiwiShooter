@@ -19,6 +19,7 @@ export class GalleryScene extends Phaser.Scene {
   private rows: { name: Phaser.GameObjects.Text; mark: Phaser.GameObjects.Rectangle }[] = [];
   private sprite!: Phaser.GameObjects.Image;
   private title!: Phaser.GameObjects.Text;
+  private textW = 0;
   private role!: Phaser.GameObjects.Text;
   private about!: Phaser.GameObjects.Text;
   private gauges!: Phaser.GameObjects.Graphics;
@@ -78,6 +79,7 @@ export class GalleryScene extends Phaser.Scene {
 
     const x = rect.x + rect.width + 32;
     this.col = { x, w: textW, y: 0 };
+    this.textW = textW;
     this.role = heading(this, x, 40, '', 20, C.gold, { letterSpacing: 2 });
     this.title = this.add.text(x, 62, '', { fontFamily: FONT.head, fontSize: '58px', color: C.bone, wordWrap: { width: textW }, lineSpacing: -10 }).setShadow(0, 2, 'rgba(0,0,0,0.7)', 6, true, true);
     this.gauges = this.add.graphics();
@@ -166,7 +168,8 @@ export class GalleryScene extends Phaser.Scene {
     }
     const enemy = g.id === 'kiwi' ? null : ENEMIES[g.id as EnemyKind];
     const first = enemy ? firstAppearance(g.id as EnemyKind) : null;
-    this.role.setText((first ? t('{role}  ·  FROM WAVE {wave}, {map}', { role: t(g.role), wave: first.wave, map: t(first.chapter) }) : t(g.role)).toUpperCase()).setColor(ROLE_COLOR[g.role]);
+    this.role.setText((first ? t('{role}  ·  FROM WAVE {wave}, {map}', { role: t(g.role), wave: first.wave, map: t(first.chapter) }) : t(g.role)).toUpperCase()).setColor(ROLE_COLOR[g.role]).setScale(1);
+    this.role.setScale(Math.min(1, this.textW / this.role.width));
     this.title.setText(t(g.name).toUpperCase());
     let y = this.title.y + this.title.height + 8;
     // Boss health is on another scale altogether, so the gauge is logarithmic; the number is exact.

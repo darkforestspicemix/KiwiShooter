@@ -1,4 +1,5 @@
-import { AUTUMN_MIX, BUSH_MIX, CAVES_MIX, COAST_MIX, FIORD_MIX, GEYSER_MIX, VOLCANO_MIX, WAVES, WEAPONS, WINTER_MIX, type BulletWeaponStats, type EnemyKind, type EnemyMixEntry } from './balance';
+import { gentleMix } from '../systems/crawlers';
+import { AUTUMN_MIX, BUSH_MIX, CAVES_MIX, COAST_MIX, FIORD_MIX, GEYSER_MIX, VOLCANO_MIX, WAVES, WEAPONS, WINTER_MIX, type BulletWeaponStats, type EnemyKind, type EnemyMixEntry, type MortarWeaponStats } from './balance';
 
 export type Biome = 'bush' | 'winter' | 'coast' | 'autumn' | 'caves' | 'volcano' | 'geysers' | 'fiord';
 
@@ -14,6 +15,8 @@ export interface ChapterDef {
   mapSeed: number;
   /** Slot-1 weapon on this map. Main-weapon upgrades carry over to it. */
   mainWeapon: BulletWeaponStats;
+  /** Slots 2 and 3, where the map brings its own; upgrades carry over to them, too. Otherwise the Scatter and the Mortar. */
+  kit?: { second: BulletWeaponStats; heavy: MortarWeaponStats; hint: string };
   boss: EnemyKind;
   biome: Biome;
   /** Of the portal that leads here. */
@@ -97,9 +100,10 @@ export const CHAPTERS: ChapterDef[] = [
     name: 'Glow-worm Caves',
     stage: 2,
     next: [],
-    subtitle: 'Waves 11–15 · darkness and falling stone',
+    subtitle: 'Waves 11–15 · darkness, and too many legs',
     mapSeed: 6118,
     mainWeapon: WEAPONS.glowBeam,
+    kit: { second: WEAPONS.echo, heavy: WEAPONS.lantern, hint: 'The Echo bounces off stone and shakes spiders down. The Lantern lures everyone, then bursts' },
     boss: 'whitepossum',
     biome: 'caves',
     portalColor: 0x4f7dff,
@@ -172,7 +176,12 @@ export function pathTo(chapter: number): number[] {
   return from < 0 ? [] : [...pathTo(from), from];
 }
 
+/** What the kiwi carries in slots 2 and 3 on a map. */
+export function kitOf(c: ChapterDef): { second: BulletWeaponStats; heavy: MortarWeaponStats } {
+  return c.kit ?? { second: WEAPONS.kauriScatter, heavy: WEAPONS.moaMortar };
+}
+
 /** Everyone who can turn up on a map, the kiwi included. */
 export function castOf(chapter: ChapterDef): ('kiwi' | EnemyKind)[] {
-  return ['kiwi', ...new Set([...chapter.mix.map((m) => m.kind), chapter.boss])];
+  return ['kiwi', ...new Set([...gentleMix(chapter.mix).map((m) => m.kind), chapter.boss])];
 }

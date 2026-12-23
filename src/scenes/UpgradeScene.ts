@@ -12,18 +12,18 @@ export interface UpgradeSceneData {
   more: number;
   cards: UpgradeDef[];
   owned: UpgradeId[];
-  /** Picture of the current main weapon. */
-  mainIcon: string;
+  /** Pictures of the weapons in hand. */
+  icons: { main: string; second: string; heavy: string };
   onPick(id: UpgradeId): void;
 }
 
 const W = 268;
 const H = 372;
-const GROUP: Record<UpgradeDef['group'], { ink: string; icon: string | null }> = {
-  'Main weapon': { ink: '#46601f', icon: null },
-  Scatter: { ink: '#7a4a1c', icon: 'icon-kauri' },
-  Mortar: { ink: '#8a5a12', icon: 'icon-mortar' },
-  Kiwi: { ink: '#2c5f66', icon: 'icon-dodge' },
+const GROUP: Record<UpgradeDef['group'], { ink: string; icon: 'main' | 'second' | 'heavy' | null }> = {
+  'Main weapon': { ink: '#46601f', icon: 'main' },
+  'Second weapon': { ink: '#7a4a1c', icon: 'second' },
+  'Heavy weapon': { ink: '#8a5a12', icon: 'heavy' },
+  Kiwi: { ink: '#2c5f66', icon: null },
 };
 
 /** "Choose 1 of 3" after a boss or a goal: field-journal cards over the paused game. Click a card or press 1/2/3. */
@@ -68,7 +68,7 @@ export class UpgradeScene extends Phaser.Scene {
       stamp.fillStyle(0x14211e, 1).fillCircle(0, -66, 58);
       stamp.lineStyle(2, hex(ink), 0.9).strokeCircle(0, -66, 63);
       parts.push(stamp);
-      const tex = icon ?? data.mainIcon;
+      const tex = icon ? data.icons[icon] : 'icon-dodge';
       if (this.textures.exists(tex)) parts.push(this.add.image(0, -66, tex).setDisplaySize(104, 104));
       parts.push(flat(this.add.text(0, 32, t(card.name), { fontFamily: FONT.head, fontSize: '32px', color: dark, align: 'center', lineSpacing: -4, wordWrap: { width: W - 48 } })));
       parts.push(flat(this.add.text(0, 94, t(card.text), { fontFamily: FONT.body, fontStyle: '700', fontSize: '20px', color: '#4a3826', align: 'center', wordWrap: { width: W - 56 } })));

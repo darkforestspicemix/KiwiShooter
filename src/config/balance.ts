@@ -39,6 +39,7 @@ export interface BulletWeaponStats extends BaseWeaponStats {
   splashRadius?: number; // bursts on the first thing it hits, reaching this far...
   splashMul?: number; // ...for this share of the damage
   hitRadius?: number; // wider than its picture's middle line: a wave rather than a bullet
+  startlePx?: number; // firing it shakes whatever hangs from the ceiling loose, this far around
   knockback: number; // push speed (px/s) given to an enemy on hit; 0 = none
   stunMs: number; // how long a knocked-back enemy stops chasing
 }
@@ -52,6 +53,9 @@ export interface MortarWeaponStats extends BaseWeaponStats {
   damage: number;
   blastRadius: number;
   cluster?: number; // small follow-up blasts around the impact (upgrade)
+  look?: 'lantern'; // what flies, if not an egg
+  lureMs?: number; // stands there this long before it bursts...
+  lurePx?: number; // ...and everyone this close goes for it instead of the kiwi
 }
 
 /** Flies out, then back to the kiwi, passing through enemies (each can be hit once per pass). */
@@ -232,6 +236,40 @@ export const WEAPONS = {
     damage: 40,
     blastRadius: 110,
   },
+  /** Glow-worm Caves, slot 2. */
+  echo: {
+    kind: 'bullet',
+    name: 'Echo Blaster',
+    short: 'Echo',
+    texture: 'echo',
+    fireIntervalMs: 650,
+    bulletSpeed: 560,
+    rangePx: 640, // bounces included
+    damage: 13,
+    pellets: 3,
+    spreadDeg: 40,
+    knockback: 300,
+    stunMs: 200,
+    pierce: 99, // sound goes through everyone
+    bounces: 2,
+    hitRadius: 15,
+    startlePx: 420,
+  },
+  /** Glow-worm Caves, slot 3. */
+  lantern: {
+    kind: 'mortar',
+    name: 'Glow-worm Lantern',
+    short: 'Lantern',
+    fireIntervalMs: 2800,
+    minRangePx: 80,
+    rangePx: 540,
+    flightMs: 520,
+    damage: 60,
+    blastRadius: 125,
+    look: 'lantern',
+    lureMs: 2200,
+    lurePx: 340,
+  },
 } as const satisfies Record<string, WeaponStats>;
 
 /** Crate weapons: 15 s in a temporary slot 4. */
@@ -281,7 +319,7 @@ export const OBSTACLES = {
   spawnClearRadius: 200, // keep the spawn point free
 };
 
-export type EnemyKind = 'rat' | 'cat' | 'possum' | 'dog' | 'boar' | 'stoat' | 'matriarch' | 'hedgehog' | 'bighog' | 'stag' | 'whitepossum' | 'goat' | 'ferret' | 'wallaby';
+export type EnemyKind = 'rat' | 'cat' | 'possum' | 'dog' | 'boar' | 'stoat' | 'matriarch' | 'hedgehog' | 'bighog' | 'stag' | 'whitepossum' | 'goat' | 'ferret' | 'wallaby' | 'skitter' | 'spider' | 'centipede';
 
 export interface EnemyStats {
   kind: EnemyKind;
@@ -361,6 +399,39 @@ export const ENEMIES: Record<EnemyKind, EnemyStats> = {
     contactIntervalMs: 800,
     score: 25,
     knockbackTaken: 0.5,
+  },
+  skitter: {
+    kind: 'skitter',
+    name: 'Skitter',
+    maxHealth: 9,
+    speed: 150, // on average: it moves in hops (see SKITTER)
+    radius: 10,
+    contactDamage: 4,
+    contactIntervalMs: 700,
+    score: 8,
+    knockbackTaken: 1,
+  },
+  spider: {
+    kind: 'spider',
+    name: 'Ambush Spider',
+    maxHealth: 45,
+    speed: 125, // on the ground; along the ceiling: SPIDER.ceilingSpeed
+    radius: 17,
+    contactDamage: 7,
+    contactIntervalMs: 800,
+    score: 40,
+    knockbackTaken: 0.6,
+  },
+  centipede: {
+    kind: 'centipede',
+    name: 'Centipede',
+    maxHealth: 28, // the head's; each piece behind it has CENTIPEDE.pieceHealth
+    speed: 150,
+    radius: 13,
+    contactDamage: 9, // its lunge hits harder: see CENTIPEDE.lungeDamage
+    contactIntervalMs: 800,
+    score: 40,
+    knockbackTaken: 0.35,
   },
   bighog: {
     kind: 'bighog',
@@ -528,6 +599,66 @@ export const BOAR = {
 export const STOAT = {
   weaveAmplitude: 0.7, // radians either side of the direct heading
   weavePeriodMs: 700,
+};
+
+/** Glow-worm Caves: hops along in packs, and is shy of the lantern mushrooms. */
+export const SKITTER = {
+  hopMs: 250,
+  restMs: [150, 330] as [number, number],
+  hopSpeedMul: 2,
+  wander: 0.45, // radians either side of the way it means to go
+  edgePx: 26, // waits this far outside a pool of light the kiwi stands in...
+  nerveMs: 3600, // ...until it has plucked up the courage...
+  boldMs: 2600, // ...and then goes in for this long
+  packBonus: 3, // more to a pack than others bring
+};
+
+/** Glow-worm Caves: drops from the ceiling, spits webs, climbs back up. */
+export const SPIDER = {
+  ceilingSpeed: 215,
+  trackMs: 2200, // creeps along above the kiwi at most this long once it is near
+  nearPx: 260,
+  dropWarnMs: 900,
+  dropRadius: 62,
+  dropDamage: 9,
+  dropMs: 240,
+  settleMs: 550, // finds its feet after a drop
+  startledDazeMs: 1500, // when shaken off the ceiling instead
+  groundMs: [8000, 11000] as [number, number],
+  climbWarnMs: 600, // crouches first: a last chance to hit it
+  climbMs: 480,
+  minRange: 210,
+  maxRange: 340,
+  strafeSpeedMul: 0.6,
+  strafeFlipMs: 1500,
+  webRange: 450,
+  webEveryMs: 2500,
+  webWindupMs: 480,
+  webSpeed: 330,
+  webShotRange: 540,
+  webDamage: 5,
+  webSlowMul: 0.5, // the kiwi walks at this share of its speed...
+  webSlowMs: 1800, // ...for this long, or until it dodges
+};
+
+/** Glow-worm Caves: a chain of pieces. Shoot out the middle and the back half goes its own way. */
+export const CENTIPEDE = {
+  pieces: 6, // behind the head, the tail included
+  pieceHealth: 17,
+  pieceDamage: 5,
+  pieceScore: 8,
+  gapPx: 23,
+  turnRate: 3.4, // radians per second: it can't turn on the spot
+  weave: 0.55,
+  weaveMs: 900,
+  circlePx: 210, // runs rings round the kiwi at this distance...
+  circleMs: [1300, 2600] as [number, number], // ...before it strikes
+  warnMs: 550,
+  lungeSpeed: 500,
+  lungeMs: 720,
+  lungeDamage: 14,
+  recoverMs: 800,
+  shortSpeedMul: 0.35, // how much faster the last piece is than a whole one
 };
 
 export type MatriarchAttack = 'burrow' | 'lunge' | 'pack';
@@ -882,6 +1013,7 @@ export const FIORD = {
 export const CAVES = {
   mushrooms: 16,
   mushroomLightPx: 170,
+  mushroomPoolPx: 125, // skitters stay out of this
   lightPx: 330, // how far the kiwi sees
   dimmedTo: 0.62, // of that, while the White Possum screeches
   rocks: { everyMs: [6500, 10500], atOnce: [1, 3], nearKiwiPx: 320, warnMs: 1400, radius: 62, damage: 12, enemyDamage: 40 } satisfies RockConfig,
@@ -958,14 +1090,16 @@ export const AUTUMN_MIX: EnemyMixEntry[] = [
   { kind: 'dog', fromWave: 7, weight: 1.5, weightPerWave: 0.4 },
 ];
 
-/** Glow-worm Caves (waves 11-15). Fewer dogs: a charge out of the dark is hard to read. */
+/**
+ * Glow-worm Caves (waves 11-15): things with too many legs, a new one each wave. Stoats after the kiwi's eggs came along,
+ * and the possums belong to the boss.
+ */
 export const CAVES_MIX: EnemyMixEntry[] = [
-  { kind: 'stoat', fromWave: 11, weight: 4, weightPerWave: 0.3, hint: STOAT_HINT },
-  { kind: 'hedgehog', fromWave: 11, weight: 3, weightPerWave: 0.2, hint: HEDGEHOG_HINT },
-  { kind: 'rat', fromWave: 11, weight: 6, weightPerWave: 0 },
-  { kind: 'possum', fromWave: 11, weight: 3, weightPerWave: 0.3 },
-  { kind: 'cat', fromWave: 11, weight: 2, weightPerWave: 0.2 },
-  { kind: 'dog', fromWave: 13, weight: 1, weightPerWave: 0.2 },
+  { kind: 'stoat', fromWave: 11, weight: 2, weightPerWave: 0, hint: STOAT_HINT },
+  { kind: 'possum', fromWave: 11, weight: 1.2, weightPerWave: 0 },
+  { kind: 'skitter', fromWave: 11, weight: 5, weightPerWave: 0.2, hint: 'Skitters fear the light. Stand by the glowing mushrooms!' },
+  { kind: 'spider', fromWave: 12, weight: 3, weightPerWave: 0.4, hint: 'A shadow above you? Step out of the circle! The Echo shakes spiders down.' },
+  { kind: 'centipede', fromWave: 13, weight: 2.2, weightPerWave: 0.4, hint: 'Shoot a centipede in the middle and you get two. Start with the tail!' },
 ];
 
 /** The Volcano (waves 11-15). */
@@ -998,7 +1132,10 @@ export const FIORD_MIX: EnemyMixEntry[] = [
 ];
 
 /** Enemies that arrive in packs rather than alone. */
-export const PACK_KINDS: EnemyKind[] = ['rat', 'stoat'];
+export const PACK_KINDS: EnemyKind[] = ['rat', 'stoat', 'skitter'];
+
+/** No more than this many of these at once: each takes some watching. */
+export const MOST_AT_ONCE: Partial<Record<EnemyKind, number>> = { spider: 4, centipede: 3 };
 
 export const SPAWNER = {
   /** Minions a boss calls in get this share of the wave's extra health (0.5: x2 instead of x3 at wave 15). */
@@ -1060,7 +1197,7 @@ export const GOALS = {
   nest: {
     eggs: 3,
     seconds: 65,
-    raiders: ['rat', 'stoat', 'hedgehog'] as EnemyKind[], // the others keep the kiwi busy
+    raiders: ['rat', 'stoat', 'hedgehog', 'skitter'] as EnemyKind[], // the others keep the kiwi busy
     maxRaiders: 4, // after the eggs at the same time; Difficulty.goalNeed scales it
     othersShare: 0.4, // cats, dogs and possums: never more of the crowd than this, so thieves keep coming
     thiefSpeed: 80, // px/s at most, whoever it is: an egg is heavy

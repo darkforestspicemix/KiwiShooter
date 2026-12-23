@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import type { SfxName } from '../audio/sfx';
 import type { Difficulty } from '../config/difficulty';
 import type { Enemy } from '../entities/Enemy';
+import type { Light } from '../systems/behaviours';
 import type { Vec2 } from '../systems/movement';
 import type { MapDescription, TerrainView, ViewEvent } from '../view/types';
 
@@ -58,6 +59,11 @@ export abstract class Hazard {
   dropRocks(_n: number): void {}
   /** Less light for a while (bosses). */
   dim(_ms: number): void {}
+
+  /** Pools of light that some fear. */
+  lights(): readonly Light[] {
+    return [];
+  }
 
   /** How fast one gets along here: 1 on firm ground. */
   speedAt(_at: Vec2): number {

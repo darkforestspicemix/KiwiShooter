@@ -4,21 +4,24 @@ import { clampToRange } from '../systems/aiming';
 import { Weapon } from './Weapon';
 
 export type BlastHandler = (x: number, y: number, radius: number, damage: number) => void;
+/** It stands there now, and will burst after `ms`. */
+export type StandHandler = (at: { x: number; y: number }, ms: number) => void;
 export type LaunchHandler = (from: { x: number; y: number }, to: { x: number; y: number }, flightMs: number) => void;
 
-/** Lobs an egg over obstacles to the aim point; it bursts on landing. */
+/** Lobs an egg over obstacles to the aim point; it bursts on landing. The lantern first stands there for a while. */
 export class MortarWeapon extends Weapon<MortarWeaponStats> {
   constructor(
     stats: MortarWeaponStats,
     private scene: Phaser.Scene,
     private onBlast: BlastHandler,
     private onLaunch: LaunchHandler = () => {},
+    private onStand: StandHandler = () => {},
   ) {
     super(stats);
   }
 
   protected fire(origin: Phaser.Math.Vector2, _angle: number, aim: Phaser.Math.Vector2): void {
-    const { minRangePx, rangePx, flightMs, blastRadius, damage } = this.stats;
+    const { minRangePx, rangePx, flightMs, blastRadius, damage, look, lureMs } = this.stats;
     const target = clampToRange(origin, aim, minRangePx, rangePx);
     const scene = this.scene;
     this.onLaunch(origin, target, flightMs);
@@ -26,7 +29,8 @@ export class MortarWeapon extends Weapon<MortarWeaponStats> {
     // Where it will land, so the player can read the shot.
     const marker = scene.add.circle(target.x, target.y, blastRadius, 0xffd27a, 0.12).setStrokeStyle(2, 0xffd27a, 0.7).setDepth(6);
     const shadow = scene.add.ellipse(origin.x, origin.y, 18, 8, 0x000000, 0.35).setDepth(7);
-    const egg = scene.add.image(origin.x, origin.y, 'egg').setDepth(30);
+    const egg = scene.add.image(origin.x, origin.y, look ?? 'egg').setDepth(30);
+    const spins = look ? 1 : 1.5; // lands on its feet
 
     const arc = { t: 0 };
     scene.tweens.add({
@@ -38,20 +42,25 @@ export class MortarWeapon extends Weapon<MortarWeaponStats> {
         const y = Phaser.Math.Linear(origin.y, target.y, arc.t);
         const height = Math.sin(arc.t * Math.PI); // 0 → 1 → 0
         shadow.setPosition(x, y);
-        egg.setPosition(x, y - height * 70).setScale(1 + height * 0.6).setRotation(arc.t * Math.PI * 3);
+        egg.setPosition(x, y - height * 70).setScale(1 + height * 0.6).setRotation(arc.t * Math.PI * 2 * spins);
       },
       onComplete: () => {
         egg.destroy();
         shadow.destroy();
-        marker.destroy();
-        this.burst(target.x, target.y);
-        this.onBlast(target.x, target.y, blastRadius, damage);
-        this.clusterBlasts(target.x, target.y);
+        const burst = () => {
+          marker.destroy();
+          this.burst(target.x, target.y);
+          this.onBlast(target.x, target.y, blastRadius, damage);
+          this.clusterBlasts(target.x, target.y);
+        };
+        if (!lureMs) return burst();
+        this.onStand(target, lureMs);
+        scene.time.delayedCall(lureMs, burst);
       },
     });
   }
 
-  /** Cluster Eggs upgrade: small extra blasts around the impact, a moment later. */
+  /** Cluster Burst upgrade: small extra blasts around the impact, a moment later. */
   private clusterBlasts(x: number, y: number): void {
     const n = this.stats.cluster ?? 0;
     const { mortarClusterRadiusMul: rMul, mortarClusterDamageMul: dMul, mortarClusterSpreadPx: spread } = UPGRADE_TUNING;

@@ -17,18 +17,18 @@ export interface UpgradeDef {
   name: string;
   text: string;
   maxStacks: number;
-  group: 'Main weapon' | 'Scatter' | 'Mortar' | 'Kiwi';
+  group: 'Main weapon' | 'Second weapon' | 'Heavy weapon' | 'Kiwi';
 }
 
-/** The card pool. "Main weapon" upgrades apply to slot 1, whatever weapon is in it. */
+/** The card pool. Upgrades belong to a slot, and apply to whatever weapon the map puts in it. */
 export const UPGRADES: UpgradeDef[] = [
   { id: 'mainDamage', group: 'Main weapon', name: 'Sharper Seeds', text: `+${T.mainDamagePerStack * 100}% damage`, maxStacks: 3 },
   { id: 'mainRate', group: 'Main weapon', name: 'Quick Draw', text: `+${T.mainRatePerStack * 100}% fire rate`, maxStacks: 3 },
   { id: 'mainPierce', group: 'Main weapon', name: 'Piercing Shot', text: 'Shots pass through 1 more enemy', maxStacks: 2 },
-  { id: 'scatterPellets', group: 'Scatter', name: 'Fuller Fan', text: `+${T.scatterPelletsPerStack} seeds per blast`, maxStacks: 2 },
-  { id: 'scatterPush', group: 'Scatter', name: 'Big Push', text: `+${T.scatterPushPerStack * 100}% knockback`, maxStacks: 2 },
-  { id: 'mortarCluster', group: 'Mortar', name: 'Cluster Eggs', text: `${T.mortarClusterCount} small extra blasts around each impact`, maxStacks: 1 },
-  { id: 'mortarQuick', group: 'Mortar', name: 'Quick Lob', text: `−${T.mortarQuickPerStack * 100}% cooldown`, maxStacks: 2 },
+  { id: 'scatterPellets', group: 'Second weapon', name: 'Fuller Fan', text: `+${T.scatterPelletsPerStack} shots at once`, maxStacks: 2 },
+  { id: 'scatterPush', group: 'Second weapon', name: 'Big Push', text: `+${T.scatterPushPerStack * 100}% knockback`, maxStacks: 2 },
+  { id: 'mortarCluster', group: 'Heavy weapon', name: 'Cluster Burst', text: `${T.mortarClusterCount} small extra blasts around each impact`, maxStacks: 1 },
+  { id: 'mortarQuick', group: 'Heavy weapon', name: 'Quick Lob', text: `−${T.mortarQuickPerStack * 100}% cooldown`, maxStacks: 2 },
   { id: 'maxHealth', group: 'Kiwi', name: 'Tough Kiwi', text: `+${T.maxHealthPerStack} max health`, maxStacks: 3 },
   { id: 'doubleDash', group: 'Kiwi', name: 'Double Dash', text: 'Dodge has 2 charges', maxStacks: 1 },
   { id: 'loudCall', group: 'Kiwi', name: 'Loud Call', text: `Kiwi Call charges ${T.callChargePerStack * 100}% faster`, maxStacks: 2 },
@@ -59,7 +59,7 @@ export function upgradeMainWeapon(stats: BulletWeaponStats, owned: readonly Upgr
   };
 }
 
-export function upgradeScatter(stats: BulletWeaponStats, owned: readonly UpgradeId[]): BulletWeaponStats {
+export function upgradeSecondWeapon(stats: BulletWeaponStats, owned: readonly UpgradeId[]): BulletWeaponStats {
   const fan = countOf(owned, 'scatterPellets');
   return {
     ...stats,
@@ -69,7 +69,7 @@ export function upgradeScatter(stats: BulletWeaponStats, owned: readonly Upgrade
   };
 }
 
-export function upgradeMortar(stats: MortarWeaponStats, owned: readonly UpgradeId[]): MortarWeaponStats {
+export function upgradeHeavyWeapon(stats: MortarWeaponStats, owned: readonly UpgradeId[]): MortarWeaponStats {
   return {
     ...stats,
     fireIntervalMs: stats.fireIntervalMs * Math.pow(1 - T.mortarQuickPerStack, countOf(owned, 'mortarQuick')),

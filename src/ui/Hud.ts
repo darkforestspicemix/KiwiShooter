@@ -142,7 +142,8 @@ export class Hud {
 
   /** Frame-rate readout under the score (F toggles it); '' hides it. */
   setFps(text: string): void {
-    this.fpsText.setText(text).setX(this.scene.scale.width - 20);
+    // On touch screens the pause button is in that corner, so below it and clear of the notch.
+    this.fpsText.setText(text).setPosition(this.scene.scale.width - (isTouch() ? Math.max(stage().safe.right, 20) : 20), isTouch() ? 98 : 74);
   }
 
   /** Boss health bar under the wave line; pass null to hide. */

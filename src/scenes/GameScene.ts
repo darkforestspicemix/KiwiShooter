@@ -132,7 +132,8 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   /** Bumped on every view change, so a late-arriving 3D download can tell it's stale. */
   private viewToken = 0;
   private fpsMonitor = new FpsMonitor();
-  private showFps = false;
+  /** Toggled with F; phones have no F key, so the page can also be opened with ?fps. */
+  private showFps = new URLSearchParams(window.location.search).has('fps');
   /** Kinds already recorded as met this run (saves re-checking storage every frame). */
   private metKinds = new Set<string>();
   private crackedObstacles = new Set<number>();

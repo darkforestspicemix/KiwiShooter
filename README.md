@@ -28,7 +28,7 @@ npm run build    # production build into dist/
 - **F** in game: show the frame rate
 - **3D quality** (menu): High (shadows, bloom, film grade, sharper) or Low (smoother on slower computers). On very large screens (4K) High lowers its resolution when the frame rate drops, and only if that helps. If it still stays below 26 fps for 5 s, it switches to Low by itself
 - **G** in the menu: the **character gallery**: everyone you've met, as a 2D sprite and a 3D model you can turn (drag) and zoom (wheel), with stats, attacks, tips and where they first appear. Characters you haven't met yet are silhouettes.
-- **Phones and tablets**: left thumb walks; right thumb drags to aim and fire, or taps to shoot the nearest predator; buttons for dodge, Kiwi Call, the other weapons and pause. Always landscape, also when the phone is held upright. Add the page to the home screen to play it without browser bars.
+- **Phones and tablets**: left thumb walks; right thumb drags to aim and fire, or taps to shoot the nearest predator; buttons for dodge, Kiwi Call, the other weapons and pause. Always landscape, also when the phone is held upright. Add the page to the home screen to play it without browser bars. Add `?fps` to the address to see the frame rate.
 - **L** in the menu: English or Polish (remembered; the first time it goes by the browser's language)
 - **R** on the game-over screen: try again; **E**: carry on at an easier difficulty
 

@@ -21,6 +21,7 @@ import type { Weapon } from '../weapons/Weapon';
 import { BulletWeapon } from '../weapons/BulletWeapon';
 import { MortarWeapon } from '../weapons/MortarWeapon';
 import { SlotBar } from '../ui/SlotBar';
+import { weaponIcon } from '../ui/theme';
 import { OffscreenArrows } from '../ui/OffscreenArrows';
 import { ChargeMeter } from '../systems/abilities';
 import { cycleSlot, withinRadius } from '../systems/aiming';
@@ -240,23 +241,29 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.callWasFull = this.callMeter.isFull;
     this.slotBar = new SlotBar(this, [
       ...this.weapons.map((_, i) => ({
-        label: () => `${i + 1}  ${this.weapons[i].stats.short}`,
+        key: `${i + 1}`,
+        label: () => this.weapons[i].stats.short,
+        icon: () => weaponIcon(this.weapons[i].stats.short),
         progress: (now: number) => this.weapons[i].cooldown.progress(now),
         isActive: () => this.slot === i,
       })),
       {
-        label: () => `4  ${this.power.item?.stats.short ?? ''}`,
+        key: '4',
+        label: () => this.power.item?.stats.short ?? '',
+        icon: () => weaponIcon(this.power.item?.stats.short),
         visible: () => !!this.power.item,
         progress: (now: number) => this.power.remaining(now) / PICKUPS.crateDurationMs,
         isActive: () => this.slot === this.power.index,
         color: 0xffb43a,
       },
       {
-        label: () => (this.kiwi.dash.charges.max > 1 ? `Space  Dodge ×${this.kiwi.dash.charges.available(this.now)}` : 'Space  Dodge'),
+        key: 'SPACE',
+        label: () => (this.kiwi.dash.charges.max > 1 ? `Dodge ×${this.kiwi.dash.charges.available(this.now)}` : 'Dodge'),
+        icon: () => 'icon-dodge',
         progress: (now: number) => this.kiwi.dash.charges.progress(now),
         gapBefore: 24,
       },
-      { label: 'E  Kiwi Call', progress: () => this.callMeter.fraction, readyColor: 0xffd23f },
+      { key: 'E', label: 'Kiwi Call', icon: () => 'icon-call', progress: () => this.callMeter.fraction, readyColor: 0xffc04a },
     ]);
     this.arrows = new OffscreenArrows(this, STRAGGLER_ARROWS);
     this.pickupArrows = new OffscreenArrows(this, PICKUPS.maxOnMap, 'arrow-pickup');
@@ -380,7 +387,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 
   private attachView3D(v3: View3D): void {
     v3.setQuality(loadQuality());
-    v3.setMap(this.mapDescription, this.textures.get(THEMES[this.chapter.biome].ground).getSourceImage() as HTMLCanvasElement);
+    v3.setMap(this.mapDescription);
     this.offView3d = this.viewBus.on((e) => v3.onEvent(e));
     v3.show();
     v3.render(this.snapshot());
@@ -429,6 +436,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     const data: UpgradeSceneData = {
       cards,
       owned: [...this.run.upgrades],
+      mainIcon: weaponIcon(this.weapons[0].stats.short),
       onPick: (id) => {
         this.applyUpgrade(id);
         this.scene.resume();
@@ -759,8 +767,8 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       const fresh = newKindsInWave(ev.wave, this.chapter.mix).filter((m) => m.hint);
       sfx.play(spec.boss ? 'bossIntro' : 'waveStart');
       if (spec.boss)
-        this.hud.announce(`Wave ${ev.wave}: BOSS`, this.chapter.bossHint, 3200);
-      else if (fresh.length) this.hud.announce(`Wave ${ev.wave}: new predator!`, fresh.map((m) => m.hint).join('  '), 2600);
+        this.hud.announce(`Wave ${ev.wave}: BOSS`, this.chapter.bossHint, 3200, this.chapter.boss);
+      else if (fresh.length) this.hud.announce(`Wave ${ev.wave}: new predator!`, fresh.map((m) => m.hint).join('  '), 2600, fresh[0].kind);
       else this.hud.announce(`Wave ${ev.wave}`, `${spec.count} predators`);
     } else {
       const bonus = WAVES.clearBonusPerWave * ev.wave;

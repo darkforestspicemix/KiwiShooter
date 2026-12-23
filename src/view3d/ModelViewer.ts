@@ -1,5 +1,13 @@
 import * as THREE from 'three';
+import { createRng } from '../systems/rng';
+import { model } from './assets';
+import { Air, environment, Lens, MOOD, type Mood } from './atmosphere';
 import { buildCharacter, type CharacterId, type CharacterRig } from './characters';
+import { groundMaterial, SHARED } from './pbr';
+import { dress } from './sculpted';
+import type { Biome } from '../config/chapters';
+
+export { loadAssets } from './assets';
 
 export interface Rect {
   x: number;
@@ -8,24 +16,42 @@ export interface Rect {
   height: number;
 }
 
-const SILHOUETTE = new THREE.MeshBasicMaterial({ color: 0x050805 });
+const HOME: Partial<Record<CharacterId, Biome>> = { stoat: 'winter', matriarch: 'winter', hedgehog: 'coast', bighog: 'coast' };
+/** Studio settings per place: haze colour and thickness, ambient and key light. */
+const STUDIO: Record<Biome, { fog: number; density: number; hemi: number; key: number }> = {
+  bush: { fog: 0x0d2224, density: 0.036, hemi: 1.3, key: 6 },
+  winter: { fog: 0x7f9cb3, density: 0.026, hemi: 0.5, key: 3.2 },
+  coast: { fog: 0x9a917c, density: 0.024, hemi: 0.6, key: 4.6 },
+};
+/** The stage's middle, in the coordinates of the air around it. */
+const CENTRE = new THREE.Vector3(12, 0, 12);
+const SILHOUETTE = new THREE.MeshStandardMaterial({ color: 0x020404, roughness: 1 });
 
 /**
- * A small 3D stage for one character (the gallery). Its own canvas sits over a rectangle of the page,
- * on top of Phaser's canvas, so dragging on it rotates the model and the wheel zooms.
+ * A film-set for one character (the gallery): lit like the key art, in the place it lives. Its own
+ * canvas sits over a rectangle of the page, so dragging on it turns the model and the wheel zooms.
  */
 export class ModelViewer {
   readonly canvas: HTMLCanvasElement;
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(32, 1, 0.1, 200);
+  private camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
   private holder = new THREE.Group();
-  private stage: THREE.Mesh;
+  private set = new THREE.Group();
+  private lens: Lens;
+  private air: Air | null = null;
+  private hemi = new THREE.HemisphereLight(0xffffff, 0x222222, 1.3);
+  private key = new THREE.DirectionalLight(0xffd9a8, 6);
+  private rimL = new THREE.DirectionalLight(0x9fe8ee, 1.9);
+  private rimR = new THREE.DirectionalLight(0xffa860, 1.6);
+  private biome: Biome | null = null;
+  private props: THREE.Object3D[] = [];
   private rig: CharacterRig | null = null;
-  private yaw = -0.7;
-  private pitch = 0.32;
+  private yaw = 0.75;
+  private pitch = 0.16;
   private zoom = 1;
   private fit = 6;
+  private mid = 1;
   private dragging = false;
   private lastX = 0;
   private lastY = 0;
@@ -34,27 +60,28 @@ export class ModelViewer {
   /** Show the walk cycle (true) or standing still. */
   walking = true;
 
-  constructor(parent: HTMLElement, rect: Rect) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setClearColor(0x000000, 0);
+  /** `hole` leaves a square of the page beneath visible (the 2D sprite), in canvas coordinates. */
+  constructor(parent: HTMLElement, rect: Rect, hole?: { x: number; y: number; size: number }) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.canvas = this.renderer.domElement;
     this.canvas.className = 'model-viewer';
     Object.assign(this.canvas.style, { position: 'absolute', zIndex: '2', cursor: 'grab', touchAction: 'none' });
+    if (hole) {
+      const [a, b, c, d] = [hole.x, hole.y, hole.x + hole.size, hole.y + hole.size];
+      this.canvas.style.clipPath = `path(evenodd, 'M0 0H${rect.width}V${rect.height}H0Z M${a} ${b}H${c}V${d}H${a}Z')`;
+    }
     parent.appendChild(this.canvas);
+    this.key.castShadow = true;
+    this.key.shadow.mapSize.set(2048, 2048);
+    this.key.shadow.bias = -0.0005;
+    this.key.shadow.normalBias = 0.03;
+    Object.assign(this.key.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7 });
+    this.scene.add(this.hemi, this.key, this.rimL, this.rimR, this.set, this.holder);
+    this.lens = new Lens(this.renderer, this.scene, this.camera);
     this.setRect(rect);
-
-    const sun = new THREE.DirectionalLight(0xfff4dc, 1.7);
-    sun.position.set(-4, 8, 5);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
-    Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
-    this.scene.add(new THREE.HemisphereLight(0xe6f4ff, 0x3a4a2a, 1.5), sun, this.holder);
-    this.stage = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshToonMaterial({ color: 0x2f5a26 }));
-    this.stage.rotation.x = -Math.PI / 2;
-    this.stage.receiveShadow = true;
-    this.scene.add(this.stage);
 
     this.canvas.addEventListener('pointerdown', this.onDown);
     window.addEventListener('pointermove', this.onMove);
@@ -66,12 +93,14 @@ export class ModelViewer {
   setRect(r: Rect): void {
     Object.assign(this.canvas.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px` });
     this.renderer.setSize(r.width, r.height, false);
+    this.lens.setSize(r.width, r.height, this.renderer.getPixelRatio());
     this.camera.aspect = r.width / r.height;
     this.camera.updateProjectionMatrix();
   }
 
   /** Shows a character; `silhouette` hides everything but its outline shape (not met yet). */
   show(id: CharacterId, silhouette: boolean): void {
+    this.dress(HOME[id] ?? 'bush');
     this.holder.clear();
     this.rig = buildCharacter(id);
     if (silhouette) this.rig.root.traverse((o) => ((o as THREE.Mesh).isMesh ? ((o as THREE.Mesh).material = SILHOUETTE) : undefined));
@@ -81,17 +110,81 @@ export class ModelViewer {
     const size = box.getSize(new THREE.Vector3());
     const centre = box.getCenter(new THREE.Vector3());
     this.rig.root.position.set(-centre.x, 0, -centre.z);
-    this.fit = Math.max(size.x, size.y * 1.4, size.z) * 2.2 + 1;
-    this.stage.scale.setScalar(Math.max(size.x, size.z) * 0.75 + 0.4); // a disc just bigger than the character
+    const across = Math.max(size.x, size.z) / Math.min(1.35, this.camera.aspect);
+    this.fit = Math.max(across, size.y) * 1.95 + 0.7;
+    this.mid = size.y * 0.5;
+    this.yaw = 0.75;
     this.zoom = 1;
     this.holder.add(this.rig.root);
+  }
+
+  /** Builds the place around the stage: ground, a backdrop of plants or rocks, mist and light. */
+  private dress(biome: Biome): void {
+    if (biome === this.biome) return;
+    this.biome = biome;
+    this.air?.dispose();
+    this.set.clear();
+    const mood: Mood = MOOD[biome];
+    this.scene.background = new THREE.Color(STUDIO[biome].fog);
+    this.scene.fog = new THREE.FogExp2(STUDIO[biome].fog, STUDIO[biome].density);
+    this.scene.environment?.dispose();
+    this.scene.environment = environment(this.renderer, mood);
+    this.scene.environmentIntensity = 0.55;
+    this.hemi.color.set(mood.hemi[0]);
+    this.hemi.intensity = STUDIO[biome].hemi;
+    this.key.intensity = STUDIO[biome].key;
+    this.props = [];
+    this.hemi.groundColor.set(mood.hemi[1]);
+    SHARED.uRim.value.setRGB(...mood.rim);
+    this.lens.setMood(mood);
+    const R = 60;
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(R, R).rotateX(-Math.PI / 2),
+      groundMaterial(biome, 13, { w: 1e4, h: 1e4 }, mood.ground) ?? new THREE.MeshStandardMaterial({ color: 0x33391f, roughness: 1 }),
+    );
+    ground.receiveShadow = true;
+    this.set.add(ground);
+    const rng = createRng(9);
+    const ring = (name: string, n: number, r0: number, r1: number, s0: number, s1: number, y = 0) => {
+      const src = model(name);
+      if (!src) return;
+      const proto = src.clone(true);
+      dress(proto, 0.4);
+      for (let i = 0; i < n; i++) {
+        const o = proto.clone(true);
+        const a = ((i + rng() * 0.7) / n) * Math.PI * 2;
+        const r = r0 + rng() * (r1 - r0);
+        o.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
+        o.rotation.y = rng() * 6.28;
+        o.scale.setScalar(s0 + rng() * (s1 - s0));
+        this.set.add(o);
+        this.props.push(o);
+      }
+    };
+    if (biome === 'bush') {
+      ring('fern', 16, 4.6, 7.5, 0.7, 1.2);
+      ring('ponga', 8, 11.5, 15, 1.2, 1.7);
+      ring('bigtree', 9, 15, 20, 1.0, 1.4);
+      ring('rock1', 5, 5.5, 8.5, 0.4, 0.8, 0.15);
+    } else if (biome === 'winter') {
+      ring('pine', 16, 11, 19, 1.1, 1.9);
+      ring('snowrock', 9, 5, 9, 0.3, 1.0, 0.1);
+    } else {
+      ring('seastack', 13, 7, 17, 0.5, 2.4);
+      ring('driftlog', 3, 6, 8, 0.7, 0.9, 0.3);
+    }
+    this.air = new Air(mood, { w: 24, h: 24 }, rng, 0.22);
+    this.air.group.position.set(-12, 0, -12);
+    this.set.add(this.air.group);
   }
 
   dispose(): void {
     cancelAnimationFrame(this.raf);
     window.removeEventListener('pointermove', this.onMove);
     window.removeEventListener('pointerup', this.onUp);
+    this.air?.dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
     this.canvas.remove();
   }
 
@@ -99,12 +192,23 @@ export class ModelViewer {
     const now = performance.now();
     const dt = Math.min(100, now - this.last);
     this.last = now;
-    if (!this.dragging) this.yaw += dt * 0.0004; // slow turntable
-    if (this.rig) this.rig.animate({ dtMs: dt, time: now, speed: this.walking ? 4 : 0, pose: 'walk' });
+    SHARED.uTime.value = now / 1000;
+    if (!this.dragging) this.yaw += dt * 0.00018; // slow turntable
+    this.rig?.animate({ dtMs: dt, time: now, speed: this.walking ? 4 : 0, pose: 'walk' });
     const d = this.fit * this.zoom;
-    this.camera.position.set(Math.sin(this.yaw) * Math.cos(this.pitch) * d, Math.sin(this.pitch) * d + 0.6, Math.cos(this.yaw) * Math.cos(this.pitch) * d);
-    this.camera.lookAt(0, this.fit * 0.12, 0);
-    this.renderer.render(this.scene, this.camera);
+    const [s, c] = [Math.sin(this.yaw), Math.cos(this.yaw)];
+    this.camera.position.set(s * Math.cos(this.pitch) * d, Math.sin(this.pitch) * d + this.mid, c * Math.cos(this.pitch) * d);
+    this.camera.lookAt(0, this.mid, 0);
+    // Scenery only stands behind the subject, never between it and the camera.
+    for (const o of this.props) o.visible = o.position.x * s + o.position.z * c < 1.5;
+    // The lights ride with the camera: warm key from one side, cold rim from behind.
+    const from = (l: THREE.DirectionalLight, angle: number, y: number) => l.position.set(Math.sin(this.yaw + angle) * 9, y, Math.cos(this.yaw + angle) * 9);
+    from(this.key, 0.85, 8);
+    from(this.rimL, -2.5, 6);
+    from(this.rimR, 2.2, 3);
+    const px = this.canvas.height;
+    this.air?.update(now / 1000, CENTRE, px);
+    this.lens.render(now / 1000, 0);
     this.raf = requestAnimationFrame(this.loop);
   };
 
@@ -118,7 +222,7 @@ export class ModelViewer {
   private onMove = (e: PointerEvent): void => {
     if (!this.dragging) return;
     this.yaw -= (e.clientX - this.lastX) * 0.01;
-    this.pitch = Math.max(0.05, Math.min(1.2, this.pitch + (e.clientY - this.lastY) * 0.006));
+    this.pitch = Math.max(0.03, Math.min(1.2, this.pitch + (e.clientY - this.lastY) * 0.006));
     this.lastX = e.clientX;
     this.lastY = e.clientY;
   };
@@ -130,6 +234,6 @@ export class ModelViewer {
 
   private onWheel = (e: WheelEvent): void => {
     e.preventDefault();
-    this.zoom = Math.max(0.5, Math.min(2, this.zoom * (1 + Math.sign(e.deltaY) * 0.1)));
+    this.zoom = Math.max(0.45, Math.min(1.6, this.zoom * (1 + Math.sign(e.deltaY) * 0.1)));
   };
 }

@@ -4,6 +4,10 @@ import type { Biome } from '../config/chapters';
 import type { ObstacleType } from '../view/types';
 import { PX_PER_UNIT } from './coords';
 import { geo, outlined, toon } from './materials';
+import { model } from './assets';
+import { glow } from './glow';
+import { SHARED } from './pbr';
+import { dress } from './sculpted';
 
 /**
  * Scenery, shots, pickups and the portal, built from simple shapes. Characters live in characters.ts.
@@ -97,8 +101,8 @@ export function buildObstacle(type: ObstacleType, biome: Biome, wPx: number, hPx
 }
 
 const SHOT_COLORS: Record<string, number> = {
-  seed: 0xb6e36b,
-  kauri: 0xc89a58,
+  seed: 0xa8e04a,
+  kauri: 0xffa84a,
   frost: 0xbfe9ff,
   paua: 0x3fd0a8,
   hail: 0xdff4ff,
@@ -108,45 +112,112 @@ const SHOT_COLORS: Record<string, number> = {
   huhu: 0x3b2a1a,
 };
 
-export function buildProjectile(texture: string): THREE.Object3D {
-  const color = SHOT_COLORS[texture] ?? 0xffffff;
-  const m = mesh(sphere(0.2), toon(color), false);
-  if (texture === 'quill' || texture === 'frost') m.scale.set(2, 0.5, 0.5);
-  if (texture === 'boomerang') m.scale.set(1.6, 0.4, 1.6);
-  m.position.y = 0.9;
+/** The light a shot gives off (muzzle flash, trail). */
+export const shotColor = (texture: string): number => SHOT_COLORS[texture] ?? 0xffffff;
+
+const LONG = new Set(['seed', 'frost', 'quill', 'huhu']);
+
+/** A shot: a bright core in a streak of light. Enemy shots burn red, so they're easy to tell apart. */
+export function buildProjectile(texture: string, hostile = false): THREE.Object3D {
+  const base = SHOT_COLORS[texture] ?? 0xffffff;
   const g = new THREE.Group();
-  g.add(m);
+  const long = LONG.has(texture);
+  const core = new THREE.Mesh(
+    geo(long ? 'shotLong' : 'shotRound', () => (long ? new THREE.ConeGeometry(0.13, 0.95, 8).rotateZ(-Math.PI / 2) : new THREE.IcosahedronGeometry(0.22, 1))),
+    new THREE.MeshStandardMaterial({ color: base, roughness: 0.35, emissive: hostile ? 0xff3a18 : base, emissiveIntensity: hostile ? 0.9 : 1.4 }),
+  );
+  if (texture === 'boomerang' || texture === 'paua') core.scale.set(1.7, 0.5, 1.7);
+  const light = hostile ? 0xff4a20 : base;
+  const halo = glow(light, hostile ? 1.5 : 1.3, 0.6);
+  const trail = new THREE.Mesh(
+    geo('shotTrail', () => new THREE.PlaneGeometry(1, 1).translate(-0.5, 0, 0).rotateX(-Math.PI / 2)),
+    new THREE.MeshBasicMaterial({ map: trailTexture(), color: new THREE.Color(light).multiplyScalar(1.6), transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  trail.scale.set(long ? 2.6 : 1.8, 1, 0.42);
+  for (const m of [core, halo, trail]) m.position.y = 1.1;
+  g.add(core, halo, trail);
   return g;
 }
 
-const PICKUP_COLORS: Record<PickupKind, number> = { honey: 0xe8a317, feather: 0x6fd0ff, crate: 0xff7a3a };
+let trailTex: THREE.CanvasTexture | null = null;
+function trailTexture(): THREE.CanvasTexture {
+  if (trailTex) return trailTex;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 16;
+  const x = c.getContext('2d')!;
+  const img = x.createImageData(64, 16);
+  for (let i = 0; i < 64 * 16; i++) {
+    const t = (i % 64) / 63;
+    const v = Math.abs((Math.floor(i / 64) - 7.5) / 7.5);
+    img.data.set([255, 255, 255, 255 * t * t * Math.max(0, 1 - v / (0.2 + 0.8 * t)) ** 1.5], i * 4);
+  }
+  x.putImageData(img, 0, 0);
+  trailTex = new THREE.CanvasTexture(c);
+  return trailTex;
+}
+
+const PICKUP_COLORS: Record<PickupKind, number> = { honey: 0xe8a317, feather: 0x4fc0ff, crate: 0xff7a3a };
+const PICKUP_MODELS: Record<PickupKind, [string, number]> = { honey: ['honey', 1.45], feather: ['plume', 2.1], crate: ['crate', 1.35] };
 
 export function buildPickup(kind: PickupKind): THREE.Object3D {
   const g = new THREE.Group();
   const color = PICKUP_COLORS[kind];
-  const shape =
-    kind === 'crate'
-      ? geo('crate', () => new THREE.BoxGeometry(0.9, 0.9, 0.9))
-      : kind === 'honey'
-        ? cyl(0.45, 0.8)
-        : geo('feather', () => new THREE.ConeGeometry(0.3, 1.2, 8));
-  const item = outlined(mesh(shape, new THREE.MeshToonMaterial({ color, emissive: color, emissiveIntensity: 0.35 })));
-  item.position.y = 0.9;
-  const glow = mesh(geo('pickupGlow', () => new THREE.CircleGeometry(1, 24)), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35 }), false);
-  glow.rotation.x = -Math.PI / 2;
-  glow.position.y = 0.03;
-  g.add(item, glow);
+  const [name, size] = PICKUP_MODELS[kind];
+  const src = model(name);
+  const item = new THREE.Group();
+  if (src) {
+    const m = src.clone(true);
+    for (const mat of dress(m, 1.6)) {
+      mat.emissive.set(color);
+      mat.emissiveIntensity = kind === 'feather' ? 0.55 : 0.10;
+    }
+    m.scale.setScalar(size);
+    item.add(m);
+  } else {
+    const box = mesh(geo('crate', () => new THREE.BoxGeometry(0.9, 0.9, 0.9)), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35 }));
+    box.position.y = 0.5;
+    item.add(box);
+  }
+  const ring = mesh(geo('pickupRing', () => new THREE.RingGeometry(0.98, 1.08, 40)), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.8), transparent: true, opacity: 0.8, depthWrite: false }), false);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.05;
+  g.add(item, ring);
   g.userData.spin = item;
   return g;
 }
 
+/** A stone arch (or a plain ring) around a swirling pool of light. */
 export function buildPortal(): THREE.Object3D {
   const g = new THREE.Group();
-  const ring = mesh(geo('portalRing', () => new THREE.TorusGeometry(1.6, 0.25, 12, 40)), new THREE.MeshToonMaterial({ color: 0x7a4cff, emissive: 0x3fd0c8, emissiveIntensity: 0.6 }));
-  ring.position.y = 1.9;
-  const core = mesh(geo('portalCore', () => new THREE.CircleGeometry(1.4, 32)), new THREE.MeshBasicMaterial({ color: 0xbff6ff, transparent: true, opacity: 0.6, side: THREE.DoubleSide }), false);
-  core.position.y = 1.9;
-  g.add(ring, core);
-  g.userData.spin = ring;
+  const src = model('portal');
+  if (src) {
+    const m = src.clone(true);
+    dress(m, 1.2);
+    m.rotation.y = -Math.PI / 2; // the arch faces +Z, toward the camera
+    m.scale.setScalar(1.45);
+    g.add(m);
+  } else {
+    const ring = mesh(geo('portalRing', () => new THREE.TorusGeometry(1.8, 0.3, 12, 40)), new THREE.MeshStandardMaterial({ color: 0x4a4f50, roughness: 0.9 }));
+    ring.position.y = 1.9;
+    g.add(ring);
+  }
+  const core = new THREE.Mesh(
+    geo('portalCore', () => new THREE.PlaneGeometry(4, 4)),
+    new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime: SHARED.uTime },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec2 vUv; uniform float uTime; void main() { float r = length(vUv); float a = atan(vUv.y, vUv.x);
+        float s = sin(a * 3.0 + r * 9.0 - uTime * 2.2) * 0.5 + 0.5; s *= sin(a * 5.0 - r * 14.0 + uTime * 1.3) * 0.5 + 0.5;
+        vec3 c = mix(vec3(0.05, 0.42, 0.45), vec3(0.30, 0.95, 0.88), s) + vec3(0.5, 0.9, 0.85) * smoothstep(0.55, 0.0, r);
+        gl_FragColor = vec4(c, smoothstep(0.92, 0.72, r) * (0.75 + 0.25 * s)); }`,
+    }),
+  );
+  core.position.y = 2.15;
+  core.scale.setScalar(1.26);
+  const halo = glow(0x3fd0c8, 10, 0.36);
+  halo.material.depthTest = false; // or the ground would cut it off in a straight line
+  halo.position.y = 2.3;
+  g.add(core, halo);
   return g;
 }

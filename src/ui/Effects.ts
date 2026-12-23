@@ -95,10 +95,12 @@ export class Effects {
     const { width, height } = this.scene.scale;
     const g = this.hurt;
     g.clear();
-    for (const [t, a] of [[60, 0.25], [28, 0.5]] as const) {
-      g.fillStyle(0xd0221a, a);
-      g.fillRect(0, 0, width, t).fillRect(0, height - t, width, t).fillRect(0, 0, t, height).fillRect(width - t, 0, t, height);
-    }
+    // Four soft gradients, dark blood at the rim.
+    const [r, t, a] = [0xb01a10, Math.min(width, height) * 0.2, 0.75];
+    g.fillGradientStyle(r, r, r, r, a, a, 0, 0).fillRect(0, 0, width, t);
+    g.fillGradientStyle(r, r, r, r, 0, 0, a, a).fillRect(0, height - t, width, t);
+    g.fillGradientStyle(r, r, r, r, a, 0, a, 0).fillRect(0, 0, t, height);
+    g.fillGradientStyle(r, r, r, r, 0, a, 0, a).fillRect(width - t, 0, t, height);
     this.scene.tweens.killTweensOf(g);
     g.setAlpha(1);
     this.scene.tweens.add({ targets: g, alpha: 0, duration: 380, ease: 'Cubic.Out' });

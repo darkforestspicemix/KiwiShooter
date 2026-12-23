@@ -1,0 +1,329 @@
+"""Forest, alpine and coast scenery: mossy trees, tree ferns, ferns, rocks, logs, driftwood."""
+import math
+
+import numpy as np
+
+import mats as M
+from kit import *
+
+C = lambda *v: np.array(v, float)
+
+
+@M.memo
+def leafmat(name='frond', trans=0.35):
+    """Leaves: vertex-coloured cards with a soft alpha texture, letting light through."""
+    k = M.N('leaf_' + name)
+    tex = k.n('ShaderNodeTexImage', image=M._img(name + '_tex', leaf_tex(name)), extension='EXTEND')
+    col = k.n('ShaderNodeVertexColor', layer_name='Col')
+    c = k.mix(1.0, col.outputs[0], tex.outputs[0], 'MULTIPLY')
+    k.to(c, 'Base Color').to(0.48, 'Roughness').to(tex.outputs[1], 'Alpha')
+    k.b.inputs['Transmission Weight'].default_value = 0.0
+    k.b.inputs['Subsurface Weight'].default_value = 0.0
+    tr = k.n('ShaderNodeBsdfTranslucent', {'Color': k.mix(1.0, c, (1.5, 1.9, 0.7), 'MULTIPLY')})
+    mx = k.n('ShaderNodeMixShader', {0: trans})
+    tp = k.n('ShaderNodeBsdfTransparent')
+    m2 = k.n('ShaderNodeMixShader', {0: tex.outputs[1]})
+    k.t.links.new(k.b.outputs[0], mx.inputs[1])
+    k.t.links.new(tr.outputs[0], mx.inputs[2])
+    k.t.links.new(tp.outputs[0], m2.inputs[1])
+    k.t.links.new(mx.outputs[0], m2.inputs[2])
+    k.b.inputs['Alpha'].default_value = 1
+    for l in list(k.t.links):
+        if l.to_socket == k.b.inputs['Alpha']:
+            k.t.links.remove(l)
+    k.t.links.new(m2.outputs[0], k.t.nodes['Material Output'].inputs[0])
+    return k.m
+
+
+def leaf_tex(name, w=512, h=1024):
+    """frond: a fern pinna row (v along the stem); leaves: a sprig of small oval leaves; needles: a pine spray."""
+    from PIL import Image, ImageDraw
+    S = 2
+    im = Image.new('LA', (w * S, h * S), (0, 0))
+    d = ImageDraw.Draw(im)
+    rng = np.random.default_rng(5)
+    W, H = w * S, h * S
+
+    def blade(x, y, a, ln, wd, g, droop=0.0, serr=0):
+        L, R, mid = [], [], []
+        for s in np.linspace(0, 1, 12):
+            aa = a + droop * s
+            px, py = x + math.cos(aa) * ln * s, y + math.sin(aa) * ln * s
+            r = wd * math.sin(math.pi * min(1, s * 0.82 + 0.18)) ** 0.75
+            if serr:
+                r *= 1 - 0.28 * (int(s * 24) % 2)
+            L.append((px - math.sin(aa) * r, py + math.cos(aa) * r))
+            R.append((px + math.sin(aa) * r, py - math.cos(aa) * r))
+            mid.append((px, py))
+        d.polygon(L + R[::-1], fill=(g, 255))
+        d.line(mid, fill=(min(255, g + 40), 255), width=max(1, int(wd * 0.16)))
+
+    if name == 'frond':
+        for i in range(34):
+            t = i / 34
+            y = H * (0.985 - 0.955 * t)
+            ln = W * 0.485 * min(1, (t * 7 + 0.25)) * (1 - t ** 2.2) + W * 0.02
+            for side in (0, 1):
+                a = -0.30 - 0.35 * t if side == 0 else math.pi + 0.30 + 0.35 * t
+                blade(W / 2, y, a, ln * (0.94 + 0.12 * rng.random()), H * 0.0135, int(150 + 70 * rng.random()), -0.25 if side == 0 else 0.25, 1)
+        d.line([(W / 2, H), (W / 2, H * 0.02)], fill=(105, 255), width=int(W * 0.012))
+    elif name == 'leaves':
+        for i in range(15):
+            t = i / 15
+            y = H * (0.97 - 0.88 * t)
+            for side in (0, 1):
+                a = (-0.55 if side == 0 else math.pi + 0.55) + rng.normal(0, 0.16)
+                blade(W / 2, y, a, W * (0.44 - 0.16 * t) * (0.8 + 0.3 * rng.random()), W * 0.075, int(135 + 95 * rng.random()), -0.3 if side == 0 else 0.3)
+        blade(W / 2, H * 0.12, -math.pi / 2, H * 0.11, W * 0.07, 210)
+        d.line([(W / 2, H), (W / 2, H * 0.08)], fill=(80, 255), width=int(W * 0.014))
+    else:
+        for i in range(150):
+            t = rng.random()
+            y = H * (0.99 - 0.93 * t)
+            side = rng.choice([-1, 1])
+            a = -math.pi / 2 + side * (0.95 - 0.3 * t + rng.normal(0, 0.12))
+            blade(W / 2, y, a, W * 0.47 * (1 - 0.65 * t ** 2) * (0.7 + 0.3 * rng.random()), W * 0.012, int(110 + 110 * rng.random()))
+        d.line([(W / 2, H), (W / 2, H * 0.05)], fill=(70, 255), width=int(W * 0.02))
+    a = np.asarray(im.resize((w, h), Image.LANCZOS), np.float32) / 255
+    lum = np.clip(a[..., 0] / np.maximum(a[..., 1], 0.05), 0, 1)
+    m = a[..., 1]
+    lum = lum * (m > 0.02) + 0.62 * (m <= 0.02)
+    return np.dstack([lum, lum, lum, np.clip(m * 1.15, 0, 1)])
+
+
+def fronds(name, roots, dirs, ups, length, width, col, mat, droop=1.2, seg=8, fold=0.35, rng=None, rise=0.6):
+    """Arching leaves: each starts along dirs lifted by `rise` and bends down by `droop` radians along its length."""
+    n = len(roots)
+    dirs = np.array(dirs, float)
+    dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
+    ups = np.broadcast_to(np.array(ups, float), dirs.shape)
+    S = np.cross(ups, dirs)
+    S /= np.linalg.norm(S, axis=1, keepdims=True) + 1e-9
+    U = np.cross(dirs, S)
+    length, width = np.broadcast_to(length, n), np.broadcast_to(width, n)
+    rise, droop = np.broadcast_to(rise, n), np.broadcast_to(droop, n)
+    p = np.array(roots, float)
+    V, UV = [], []
+    for i in range(seg + 1):
+        t = i / seg
+        a = rise - droop * t
+        T = dirs * np.cos(a)[:, None] + U * np.sin(a)[:, None]
+        B = -dirs * np.sin(a)[:, None] + U * np.cos(a)[:, None]
+        for s in (-1, 0, 1):
+            V.append(p + S * (s * width * 0.5)[:, None] - B * (abs(s) * fold * width * 0.5)[:, None])
+            UV.append(np.stack([np.full(n, 0.5 + s * 0.495), np.full(n, t)], 1))
+        p = p + T * (length / seg)[:, None]
+    k = 3 * (seg + 1)
+    V, UV = np.stack(V, 1).reshape(-1, 3), np.stack(UV, 1).reshape(-1, 2)
+    q = np.array([[i * 3 + s, i * 3 + s + 1, (i + 1) * 3 + s + 1, (i + 1) * 3 + s] for i in range(seg) for s in range(2)])
+    F = (q[None] + (np.arange(n) * k)[:, None, None]).reshape(-1, 4)
+    col = np.asarray(col, float)
+    cc = np.repeat(np.broadcast_to(col, (n, 3)), k, 0) * np.tile(np.repeat(np.linspace(0.75, 1.15, seg + 1), 3), n)[:, None]
+    return mesh_obj(name, V, F, mat, uvs=UV, cols=np.clip(cc, 0, 1))
+
+
+GREENS = (C(0.022, 0.052, 0.014), C(0.055, 0.108, 0.026), C(0.120, 0.185, 0.044))
+
+
+def greens(rng, n, pal=GREENS):
+    m = np.clip(rng.normal(0.45, 0.25, n), 0, 1)[:, None]
+    return np.where(m < 0.5, pal[0] + (pal[1] - pal[0]) * m * 2, pal[1] + (pal[2] - pal[1]) * (m - 0.5) * 2)
+
+
+def fern(rng, size=1.0, n=13, seg=8, pal=GREENS):
+    a = np.arange(n) * 2.39996 + rng.random() * 6
+    e = np.sqrt(np.arange(n) / n)
+    d = np.stack([np.cos(a), np.sin(a), 0 * a], 1)
+    ln = size * (0.75 + 0.45 * e) * (0.85 + 0.3 * rng.random(n))
+    return fronds('fern', d * 0.04 * size, d, (0, 0, 1), ln, ln * 0.30, greens(rng, n, pal), leafmat('frond'), droop=1.55, rise=1.25 - 0.55 * e, seg=seg)
+
+
+def ponga(rng, h=3.2, n=22, seg=9, size=2.0):
+    """Tree fern: a shaggy dark trunk and a wide crown of arching fronds."""
+    bend = rng.normal(0, 0.12, 2)
+    pts = [C(bend[0] * t * t * h, bend[1] * t * t * h, h * t - 0.1) for t in np.linspace(0, 1, 6)]
+    t = tube('trunk', pts, 0.17, M.bark(0.25, (0.050, 0.032, 0.022)), 12, taper=[1.35, 1.0, 0.95, 1.05, 1.25])
+    top = pts[-1]
+    a = np.arange(n) * 2.39996
+    e = np.sqrt(np.arange(n) / n)
+    d = np.stack([np.cos(a), np.sin(a), 0 * a], 1)
+    f = fronds('crown', top + d * 0.10, d, (0, 0, 1), size * (0.80 + 0.25 * rng.random(n)), size * 0.36, greens(rng, n), leafmat('frond'), droop=1.75, rise=1.15 - 0.75 * e, seg=seg)
+    m = 14  # dead skirt hanging under the crown
+    a = rng.random(m) * 6.28
+    d = np.stack([np.cos(a), np.sin(a), 0 * a], 1)
+    s = fronds('skirt', top + d * 0.12 - C(0, 0, 0.12), d, (0, 0, 1), size * 0.55, size * 0.16, np.tile(C(0.10, 0.055, 0.025), (m, 1)) * (0.6 + 0.8 * rng.random((m, 1))), leafmat('frond'), droop=1.0, rise=-0.45, seg=max(3, seg // 2))
+    return [t, f, s]
+
+
+def tree(rng, h=4.2, r=0.42, crown=2.3, n=420, roots=6, bloom=False, pal=None, res=0.05, mossy=0.5):
+    """A broad podocarp-like tree: flared buttress roots, mossy bark, a crown built from leafy sprigs."""
+    s = Sculpt()
+    lean = rng.normal(0, 0.10, 2)
+    spine = [C(lean[0] * t * h * 0.5, lean[1] * t * h * 0.5, h * 0.72 * t) for t in np.linspace(0, 1, 6)]
+    s.path(spine, [r * v for v in (1.25, 0.98, 0.88, 0.80, 0.72, 0.6)], 0.1)
+    for i in range(roots):
+        a = i / roots * 6.283 + rng.normal(0, 0.25)
+        d = C(math.cos(a), math.sin(a), 0)
+        ln = r * (2.0 + rng.random())
+        s.path([spine[0] + C(0, 0, r * 1.1) + d * r * 0.5, d * ln * 0.55 + C(0, 0, r * 0.28), d * ln + C(0, 0, -r * 0.15)], [r * 0.42, r * 0.33, r * 0.14], 0.14)
+    tips = []
+    top = spine[-1]
+    for i in range(6):
+        a = i / 6 * 6.283 + rng.normal(0, 0.3)
+        d = C(math.cos(a), math.sin(a), 0.75 + 0.5 * rng.random())
+        e = top + d * crown * 0.46
+        s.path([top - C(0, 0, h * 0.10), (top + e) / 2 + C(0, 0, 0.12), e], [r * 0.45, r * 0.27, r * 0.13], 0.08)
+        tips.append(e)
+    trunk = s.mesh('trunk', res, M.bark(mossy), noise=lambda P: 0.05 * r / 0.42 * vnoise(P * C(1.6, 1.6, 0.35), 4.2, 2))
+    blobs = [(top + C(0, 0, crown * 0.42), crown * 0.62)] + [(t + C(0, 0, 0.12), crown * (0.40 + 0.12 * rng.random())) for t in tips]
+    P, D = [], []
+    w = np.array([b[1] ** 2 for b in blobs])
+    for i in rng.choice(len(blobs), n, p=w / w.sum()):
+        d = rng.normal(size=3)
+        d /= np.linalg.norm(d)
+        d[2] = abs(d[2]) * 0.9 - 0.25 * (rng.random() < 0.35)
+        d /= np.linalg.norm(d)
+        P.append(blobs[i][0] + d * blobs[i][1] * C(1, 1, 0.72) * (0.55 + 0.45 * rng.random() ** 0.5))
+        D.append(d + rng.normal(0, 0.45, 3))
+    P, D = np.array(P), np.array(D)
+    zz = np.clip((P[:, 2] - P[:, 2].min()) / np.ptp(P[:, 2]), 0, 1)[:, None]
+    pal = pal or (C(0.022, 0.052, 0.014), C(0.060, 0.120, 0.026), C(0.135, 0.215, 0.045))
+    sz = crown * 0.36 * (0.75 + 0.5 * rng.random(n)) * (420 / n) ** 0.45
+    leaves = fronds('leaves', P, D, (0, 0, 1), sz, sz * 0.62, greens(rng, n, pal) * (0.45 + 0.85 * zz), leafmat('leaves'), droop=0.7, rise=0.25, seg=3)
+    out = [trunk, leaves]
+    if bloom:  # pōhutukawa: crimson brushes on the outer crown
+        m = n // 3
+        i = rng.choice(n, m, replace=False)
+        d = D[i] / np.linalg.norm(D[i], axis=1, keepdims=True)
+        d[:, 2] = np.abs(d[:, 2])
+        c = np.tile(C(0.42, 0.012, 0.016), (m, 1)) * (0.7 + 0.8 * rng.random((m, 1)))
+        out.append(fronds('bloom', P[i] + d * sz[i, None] * 0.55, d, (0, 0, 1), sz[i] * 0.42, sz[i] * 0.42, c, leafmat('needles'), droop=0.3, rise=0.2, seg=2))
+    return out
+
+
+def pine(rng, h=4.6, tiers=11, seg=3, snow=True, r=1.75):
+    t = tube('trunk', [C(0, 0, -0.1), C(0.02, 0, h * 0.5), C(0, 0, h)], 0.20, M.bark(0.05, (0.060, 0.042, 0.032)), 9, taper=[1.4, 0.8, 0.12])
+    P, D, L = [], [], []
+    for i in range(tiers):
+        f = i / (tiers - 1)
+        z = h * (0.20 + 0.76 * f)
+        ln = r * (1 - f) ** 0.85 + 0.26
+        m = max(5, int(13 - 7 * f))
+        for j in range(m):
+            a = j / m * 6.283 + i * 0.7 + rng.normal(0, 0.12)
+            P.append(C(0, 0, z + rng.normal(0, 0.05)))
+            D.append(C(math.cos(a), math.sin(a), 0))
+            L.append(ln * (0.85 + 0.3 * rng.random()))
+    P, D, L = np.array(P), np.array(D), np.array(L)
+    pal = (C(0.012, 0.034, 0.022), C(0.026, 0.066, 0.040), C(0.052, 0.105, 0.058))
+    out = [t, fronds('boughs', P, D, (0, 0, 1), L, L * 0.62, greens(rng, len(P), pal), leafmat('needles', 0.15), droop=0.65, rise=0.12, seg=seg, fold=0.45)]
+    if snow:
+        V = fronds('snow', P + C(0, 0, 0.055), D, (0, 0, 1), L * 0.93, L * 0.44, np.tile(C(0.80, 0.86, 0.93), (len(P), 1)), leafmat('needles', 0.15), droop=0.65, rise=0.14, seg=seg, fold=0.40)
+        out.append(V)
+    return out
+
+
+def boulder(seed, r=1.0, flat=0.72, mat=None, res=0.05, sharp=0.5):
+    """A weathered rock: a lump cut by random planes, roughened with noise."""
+    rng = np.random.default_rng(seed)
+    pl = rng.normal(size=(11, 3))
+    pl /= np.linalg.norm(pl, axis=1, keepdims=True)
+    dd = 0.70 + 0.26 * rng.random(11)
+
+    class Rock(Sculpt):
+        def bounds(self):
+            return C(-1.25, -1.25, -1.25), C(1.25, 1.25, 1.25)
+
+        def field(self, P):
+            d = np.linalg.norm(P, axis=-1) - 1.0
+            for n, h in zip(pl, dd):
+                e = P @ n - h
+                k = 0.10 * (1.2 - sharp)
+                hh = np.clip(0.5 - 0.5 * (d - e) / k, 0, 1)
+                d = d * (1 - hh) + e * hh + k * hh * (1 - hh)
+            return (d + 0.050 * fbm(P, 2.6, 4, seed) + 0.018 * vnoise(P, 11, seed)).astype(np.float32)
+    o = Rock().mesh('rock', res, mat or M.rock())
+    o.data.transform(Matrix.Diagonal((r, r * (0.85 + 0.25 * rng.random()), r * flat, 1)))
+    o.data.update()
+    return o
+
+
+def log(seed, length=3.0, r=0.38, mat=None, res=0.045, snow=False):
+    """A fallen trunk along X, with broken ends, stubs and shelf fungus."""
+    rng = np.random.default_rng(seed)
+    s = Sculpt().path([C(-length / 2 + r, 0, 0), C(0, 0.03, 0.02), C(length / 2 - r, 0, 0)], [r * 0.96, r * 0.90, r * 0.84], 0.05)
+    s.ell((-length / 2 + 0.02, 0, 0), (r * 0.42, r * 0.66, r * 0.66), k=0.05, cut=True).ell((length / 2 - 0.02, 0, 0), (r * 0.42, r * 0.58, r * 0.58), k=0.05, cut=True)
+    for i in range(3):
+        a, x = rng.random() * 2.2 + 0.5, (rng.random() - 0.5) * length * 0.6
+        d = C(0.25, math.cos(a), math.sin(a))
+        s.cap(C(x, 0, 0) + d * r * 0.6, C(x, 0, 0) + d * r * 1.55, r * 0.24, r * 0.15, 0.06)
+    o = s.mesh('log', res, mat or M.bark(0.55, (0.085, 0.055, 0.036)), noise=lambda P: 0.035 * vnoise(P * C(0.35, 1.8, 1.8), 4.5, seed) + 0.02 * vnoise(P, 9, seed))
+    return o
+
+
+def crate():
+    """A battered supply crate: planks, iron corners and the fern stencil."""
+    w, i = M.wood((0.20, 0.115, 0.06)), M.metal('rust')
+    o = [box('core', (0, 0, 0.5), (0.90, 0.90, 0.90), M.wood((0.06, 0.036, 0.02)), bevel=0)]
+    for f in range(3):
+        z = 0.20 + 0.30 * f
+        for s in (-1, 1):
+            o.append(box('plank', (0, s * 0.46, z), (0.96, 0.06, 0.27), w, bevel=0.015))
+            o.append(box('plank', (s * 0.46, 0, z), (0.06, 0.96, 0.27), w, bevel=0.015))
+        o.append(box('plank', (0, -0.32 + 0.32 * f, 0.96), (0.98, 0.29, 0.06), w, bevel=0.015))
+    for x in (-1, 1):
+        for y in (-1, 1):
+            o.append(box('post', (x * 0.475, y * 0.475, 0.5), (0.10, 0.10, 1.0), i, bevel=0.02))
+            for z in (0.12, 0.88):
+                o.append(rivet((x * 0.53, y * 0.475, z), (x, 0, 0), 0.028, M.metal('steel')))
+                o.append(rivet((x * 0.475, y * 0.53, z), (0, y, 0), 0.028, M.metal('steel')))
+    q = C([-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5])
+    for c, a, b in (((0.496, 0, 0.5), (0, 1, 0), (0, 0, 1)), ((0, -0.496, 0.5), (1, 0, 0), (0, 0, 1)), ((-0.496, 0, 0.5), (0, -1, 0), (0, 0, 1)), ((0, 0.496, 0.5), (-1, 0, 0), (0, 0, 1)), ((0, 0, 0.996), (1, 0, 0), (0, 1, 0))):
+        o.append(mesh_obj('fern', [C(*c) + C(*a) * u * 0.42 + C(*b) * v * 0.74 for u, v in q], [[0, 1, 2, 3]], M.emblem(), uvs=q + 0.5))
+    return o
+
+
+def honey():
+    """A pot of mānuka honey."""
+    pot = lathe('pot', (0, 0, 0), (0, 0, 1), [(0.0, 0.0), (0.0, 0.30), (0.10, 0.40), (0.35, 0.45), (0.58, 0.38), (0.68, 0.30), (0.74, 0.30), (0.74, 0.35), (0.82, 0.35), (0.82, 0.26), (0.72, 0.25)], M.leather((0.20, 0.085, 0.035)), 28, up=(1, 0, 0), bevel=0.012)
+    gold = M.N('honeygold')
+    gold.to((0.75, 0.33, 0.03, 1), 'Base Color').to(0.12, 'Roughness')
+    top = Sculpt().ell((0, 0, 0.80), (0.30, 0.30, 0.10))
+    for a, d in ((0.4, 0.30), (2.4, 0.42), (4.1, 0.20), (5.3, 0.36)):
+        x, y = math.cos(a), math.sin(a)
+        top.path([C(x * 0.28, y * 0.28, 0.83), C(x * 0.37, y * 0.37, 0.80), C(x * 0.41, y * 0.41, 0.78 - d)], [0.05, 0.055, 0.045], 0.05)
+    lid = top.mesh('honey', 0.02, gold.m)
+    stick = tube('dipper', [C(0, 0, 0.75), C(0.16, 0.05, 1.25)], 0.028, M.wood(), 8, up=(1, 0, 0))
+    band = lathe('band', (0, 0, 0.33), (0, 0, 1), [(-0.05, 0.445), (-0.05, 0.47), (0.05, 0.47), (0.05, 0.445)], M.cloth(), 28, up=(1, 0, 0))
+    return [pot, lid, stick, band]
+
+
+def plume(rng):
+    """The charge pickup: a fan of glowing blue feathers bound with cord."""
+    a = np.linspace(-0.65, 0.65, 7)
+    d = np.stack([np.sin(a), 0.05 * a, np.cos(a)], 1)
+    n = np.tile(C(0, 1, 0), (7, 1))
+    f = cards('plume', C(0, 0, 0.12) + 0 * d, n, d, 0.95 - 0.25 * np.abs(a), np.full(7, 0.26), np.tile(C(0.10, 0.45, 0.75), (7, 1)), M.feather(), rng, lift=0.05, curl=0.1, seg=4, twist=0)
+    cord = lathe('cord', (0, 0, 0.12), (0, 0, 1), [(-0.10, 0.0), (-0.10, 0.07), (-0.04, 0.09), (0.06, 0.09), (0.10, 0.07), (0.10, 0)], M.leather(), 12, up=(1, 0, 0))
+    return [f, cord]
+
+
+def portal(rng):
+    """An arch of weathered stones, wound with roots. The light inside is added by the game."""
+    st = [boulder(40 + i, 0.46, 0.8, M.rock(0.5, 0.75), res=0.06) for i in range(5)]
+    out = []
+    for i in range(13):
+        a = math.pi * (i / 12) * 1.16 - 0.08 * math.pi
+        o = link(bpy.data.objects.new('stone', st[i % 5].data.copy()))
+        o.location = (0, math.cos(a) * 1.75, 1.45 + math.sin(a) * 1.75)
+        o.rotation_euler = (a + rng.normal(0, 0.2), rng.normal(0, 0.2), rng.random() * 6)
+        o.scale = (1.0, 1.0, 1.1 if 2 < i < 10 else 1.35)
+        out.append(o)
+    for o in st:
+        bpy.data.objects.remove(o)
+    for k in range(3):
+        out.append(tube('root', [C(0.40 * math.cos(3 * t + k * 2), math.cos(a) * (1.75 + 0.30 * math.sin(3 * t + k * 2)), 1.45 + math.sin(a) * (1.75 + 0.30 * math.sin(3 * t + k * 2))) for t in np.linspace(0, 3.4, 16) for a in [t * 0.95 - 0.1 + 0.05 * k]], 0.075, M.bark(0.8), 7, taper=[1.4, 1, 0.8, 0.5], up=(1, 0, 0)))
+    P = np.array([C(0.1 * rng.normal(), math.cos(a) * 1.85, 1.45 + math.sin(a) * 1.95) for a in rng.uniform(0.1, 3.0, 16)])
+    D = P - C(0, 0, 1.45) + rng.normal(0, 0.6, P.shape)
+    out.append(fronds('ferns', P, D, (0, 0, 1), 0.75, 0.24, greens(rng, 16), leafmat('frond'), droop=1.3, rise=0.7, seg=4))
+    return out

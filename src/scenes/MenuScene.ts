@@ -3,24 +3,20 @@ import { sfx } from '../audio/sfx';
 import { readBest } from '../systems/bestScore';
 import { FRESH_RUN } from '../systems/run';
 import { loadViewMode, otherMode, saveViewMode } from '../view/viewMode';
-import { view3dIfLoaded } from '../view3d/loader';
+import { loadView3D, view3dIfLoaded, view3dProgress, view3dSettled } from '../view3d/loader';
 import { loadQuality, saveQuality } from '../view/quality';
 import { loadMet } from '../systems/bestiary';
 import { GALLERY } from '../config/gallery';
-
-const FONT = 'sans-serif';
+import { backdrop, body, button, C, embers, FONT, gild, heading, keyHint, rule } from '../ui/theme';
 
 const CONTROLS: [string, string][] = [
   ['WASD', 'move'],
-  ['Mouse', 'aim · hold left click to fire'],
-  ['1 2 3 / wheel', 'switch weapon'],
-  ['Space', 'dodge'],
-  ['E / right click', 'Kiwi Call (when charged)'],
-  ['Esc / P', 'pause'],
-  ['M', 'sound on/off'],
-  ['V', 'switch 2D / 3D view'],
-  ['G', 'character gallery'],
-  ['F', 'show frame rate (in game)'],
+  ['MOUSE', 'aim, hold to fire'],
+  ['1 2 3', 'weapon'],
+  ['SPACE', 'dodge'],
+  ['E', 'Kiwi Call'],
+  ['ESC', 'pause'],
+  ['F', 'frame rate'],
 ];
 
 export class MenuScene extends Phaser.Scene {
@@ -30,117 +26,111 @@ export class MenuScene extends Phaser.Scene {
 
   create(): void {
     const { width, height } = this.scale;
-    const cx = width / 2;
     this.input.setDefaultCursor('default');
-    view3dIfLoaded()?.hide(); // the menu is 2D
+    view3dIfLoaded()?.hide(); // the menu has its own picture
 
-    // Bush backdrop.
-    this.add.tileSprite(0, 0, width, height, 'ground').setOrigin(0, 0);
-    const rng = new Phaser.Math.RandomDataGenerator(['kiwi']);
-    for (let i = 0; i < 14; i++) {
-      const x = rng.between(0, width);
-      const y = rng.between(0, height);
-      if (Math.abs(x - cx) < 260 && y > 60 && y < height - 60) continue; // keep the centre readable
-      this.add.image(x, y, 'tree').setScale(rng.realInRange(0.9, 1.4)).setAlpha(0.9);
-    }
-    this.add.rectangle(cx, height / 2, 560, Math.min(560, height - 40), 0x0b1a08, 0.72).setStrokeStyle(2, 0x6fd04a, 0.4);
+    // The key art, drifting very slowly, with embers in front of it.
+    const art = backdrop(this);
+    if (art) this.tweens.add({ targets: art, scale: art.scale * 1.045, duration: 22000, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    embers(this);
+    // Darker on the left, where the words are.
+    const shade = this.add.graphics();
+    const reach = Math.max(460, width * 0.46);
+    shade.fillGradientStyle(0x050c0c, 0x050c0c, 0x050c0c, 0x050c0c, 0.92, 0, 0.92, 0).fillRect(0, 0, reach, height);
+    shade.fillGradientStyle(0x050c0c, 0x050c0c, 0x050c0c, 0x050c0c, 0, 0, 0.9, 0.9).fillRect(0, height - 110, width, 110);
 
-    let y = height / 2 - Math.min(250, height / 2 - 40);
-    const kiwi = this.add.image(cx, y + 30, 'kiwi').setScale(2.2);
-    this.tweens.add({ targets: kiwi, y: kiwi.y - 6, yoyo: true, repeat: -1, duration: 500, ease: 'Sine.InOut' });
-    y += 80;
-    this.add
-      .text(cx, y, 'KIWI SHOOTER', { fontFamily: FONT, fontSize: '52px', color: '#ffffff', stroke: '#0b1a08', strokeThickness: 8 })
-      .setOrigin(0.5);
-    y += 44;
-    this.add
-      .text(cx, y, 'Defend the bush from introduced predators', { fontFamily: FONT, fontSize: '18px', color: '#cfe8b8' })
-      .setOrigin(0.5);
+    // Everything scales with the window's height, within reason.
+    const k = Phaser.Math.Clamp(Math.min(height / 900, width / 1400), 0.62, 1.25);
+    const left = Math.round(64 * k);
+    let y = Math.round(height * 0.09);
 
-    y += 44;
-    for (const [key, what] of CONTROLS) {
-      this.add.text(cx - 20, y, key, { fontFamily: FONT, fontSize: '16px', color: '#ffe27a' }).setOrigin(1, 0.5);
-      this.add.text(cx, y, what, { fontFamily: FONT, fontSize: '16px', color: '#ffffff' }).setOrigin(0, 0.5);
-      y += 24;
-    }
+    heading(this, left + 4, y, 'SMALL BIRD. BIG FIGHT.', 30 * k, C.bone, { letterSpacing: 2 });
+    y += 40 * k;
+    const title = gild(this.add.text(left - 4, y, 'KIWI', { fontFamily: FONT.title, fontSize: `${Math.round(138 * k)}px`, padding: { x: 8, y: 6 } }));
+    y += title.height - 26 * k;
+    heading(this, left + 6, y, 'SHOOTER', 54 * k, C.gold, { letterSpacing: Math.round(17 * k) });
+    y += 62 * k;
+    rule(this, left + 4, y, 360 * k);
+    y += 14 * k;
+    body(this, left + 4, y, 'Defend the bush from introduced predators.', 21 * k, C.dim);
+    y += 50 * k;
 
-    y += 18;
-    const best = readBest();
-    if (best > 0) {
-      this.add.text(cx, y, `Best score ${best}`, { fontFamily: FONT, fontSize: '18px', color: '#ffe27a' }).setOrigin(0.5);
-    }
-    y += 40;
-    const start = this.add
-      .text(cx, y, 'Click or press Enter to start', { fontFamily: FONT, fontSize: '24px', color: '#ffffff', stroke: '#0b1a08', strokeThickness: 4 })
-      .setOrigin(0.5);
-    this.tweens.add({ targets: start, alpha: 0.4, yoyo: true, repeat: -1, duration: 700 });
-
-    const soundLabel = this.add
-      .text(width - 16, height - 14, '', { fontFamily: FONT, fontSize: '14px', color: '#cfe8b8' })
-      .setOrigin(1, 1);
-    const refreshSound = () => soundLabel.setText(sfx.muted ? 'Sound off (M)' : 'Sound on (M)');
-    refreshSound();
-
-    // View: 2D / 3D, remembered. Click it or press V.
-    const viewLabel = this.add
-      .text(width - 16, height - 38, '', { fontFamily: FONT, fontSize: '16px', color: '#ffe27a' })
-      .setOrigin(1, 1)
-      .setInteractive({ useHandCursor: true });
-    const refreshView = () => viewLabel.setText(`View: ${loadViewMode() === '3d' ? '3D' : '2D'}  (V to switch)`);
-    const toggleView = () => {
-      saveViewMode(otherMode(loadViewMode()));
-      refreshView();
+    const w = Math.round(350 * k);
+    const h = Math.round(46 * k);
+    const gap = Math.round(9 * k);
+    const click = (fn: () => void) => () => {
+      sfx.unlock();
       sfx.play('click');
+      fn();
     };
-    refreshView();
-    viewLabel.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: { stopPropagation(): void }) => {
-      ev.stopPropagation(); // don't also start the game
-      toggleView();
-    });
-    this.input.keyboard?.on('keydown-V', toggleView);
 
-    // 3D quality: High (shadows, sharper) or Low (smoother on slower computers).
-    const qualityLabel = this.add
-      .text(width - 16, height - 62, '', { fontFamily: FONT, fontSize: '16px', color: '#ffe27a' })
-      .setOrigin(1, 1)
-      .setInteractive({ useHandCursor: true });
-    const refreshQuality = () => qualityLabel.setText(`3D quality: ${loadQuality() === 'high' ? 'High' : 'Low'}`);
-    refreshQuality();
-    qualityLabel.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: { stopPropagation(): void }) => {
-      ev.stopPropagation();
-      saveQuality(loadQuality() === 'high' ? 'low' : 'high');
-      refreshQuality();
-      sfx.play('click');
+    let begun = false;
+    const begin = click(() => {
+      if (begun) return;
+      begun = true;
+      if (loadViewMode() === '2d' || view3dSettled()) return void this.scene.start('Game', FRESH_RUN);
+      // Wait for the 3D art, so the game doesn't open in 2D and switch mid-fight. If it fails, 2D it is.
+      const show = () => play.setLabel(`ENTERING THE BUSH  ${Math.round(view3dProgress() * 100)}%`);
+      show();
+      this.time.addEvent({ delay: 100, loop: true, callback: show });
+      void loadView3D().then(() => this.scene.isActive() && this.scene.start('Game', FRESH_RUN));
     });
+    const play = button(this, left, y, w, Math.round(62 * k), 'PLAY', 'ENTER', begin, true);
+    y += Math.round(62 * k) + gap;
 
-    // Character gallery.
     const met = loadMet();
-    const galleryLabel = this.add
-      .text(16, height - 14, `Gallery · met ${GALLERY.filter((g) => met.has(g.id)).length} of ${GALLERY.length}  (G)`, { fontFamily: FONT, fontSize: '16px', color: '#ffe27a' })
-      .setOrigin(0, 1)
-      .setInteractive({ useHandCursor: true });
-    const openGallery = () => {
-      sfx.unlock();
-      sfx.play('click');
-      this.scene.start('Gallery');
-    };
-    galleryLabel.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: { stopPropagation(): void }) => {
-      ev.stopPropagation(); // don't also start the game
-      openGallery();
-    });
-    this.input.keyboard?.on('keydown-G', openGallery);
+    const openGallery = click(() => this.scene.start('Gallery'));
+    button(this, left, y, w, h, `CHARACTERS   ${GALLERY.filter((g) => met.has(g.id)).length} / ${GALLERY.length}`, 'G', openGallery);
+    y += h + gap;
 
-    const begin = () => {
-      sfx.unlock();
-      sfx.play('click');
-      this.scene.start('Game', FRESH_RUN);
-    };
-    this.input.once('pointerdown', begin);
-    this.input.keyboard?.once('keydown-ENTER', begin);
-    this.input.keyboard?.on('keydown-M', () => {
+    // View: 3D / 2D, remembered.
+    const viewText = () => `VIEW   ${loadViewMode() === '3d' ? '3D' : 'CLASSIC 2D'}`;
+    const toggleView = click(() => {
+      saveViewMode(otherMode(loadViewMode()));
+      view.setLabel(viewText());
+      if (loadViewMode() === '3d') void loadView3D();
+    });
+    const view = button(this, left, y, w, h, viewText(), 'V', toggleView);
+    y += h + gap;
+
+    const qualityText = () => `3D QUALITY   ${loadQuality() === 'high' ? 'HIGH' : 'LOW'}`;
+    const toggleQuality = click(() => {
+      saveQuality(loadQuality() === 'high' ? 'low' : 'high');
+      quality.setLabel(qualityText());
+    });
+    const quality = button(this, left, y, w, h, qualityText(), 'Q', toggleQuality);
+    y += h + gap;
+
+    const soundText = () => `SOUND   ${sfx.muted ? 'OFF' : 'ON'}`;
+    const toggleSound = () => {
       sfx.unlock();
       sfx.toggleMute();
-      refreshSound();
-    });
+      sound.setLabel(soundText());
+    };
+    const sound = button(this, left, y, w, h, soundText(), 'M', toggleSound);
+
+    const best = readBest();
+    if (best > 0) {
+      heading(this, width - left, height * 0.085, 'BEST SCORE', 20 * k, C.dim, { letterSpacing: 2 }).setOrigin(1, 0);
+      heading(this, width - left, height * 0.085 + 20 * k, best.toLocaleString('en'), 46 * k, C.gold).setOrigin(1, 0);
+    }
+
+    let x = left;
+    for (const [key, what] of CONTROLS) x += keyHint(this, x, height - 34, key, what, Math.max(13, Math.round(15 * k))) + 20 * k;
+
+    const kb = this.input.keyboard;
+    kb?.on('keydown-ENTER', begin);
+    kb?.on('keydown-G', openGallery);
+    kb?.on('keydown-V', toggleView);
+    kb?.on('keydown-Q', toggleQuality);
+    kb?.on('keydown-M', toggleSound);
+    this.cameras.main.fadeIn(500, 5, 12, 12);
+
+    // Fetch the 3D view while the player reads the menu, so the first game starts in it.
+    if (loadViewMode() === '3d') void loadView3D();
+    // The layout is fixed at creation; build it again if the window changes size.
+    const relayout = () => this.scene.restart();
+    this.scale.on('resize', relayout);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off('resize', relayout));
   }
 }

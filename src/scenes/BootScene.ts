@@ -1,12 +1,36 @@
 import Phaser from 'phaser';
 
-/** Draws placeholder textures in code, so the game runs with no asset files. */
+const PORTRAITS = ['kiwi', 'rat', 'cat', 'possum', 'dog', 'stoat', 'matriarch', 'hedgehog', 'bighog', 'boar'];
+const ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy'];
+
+/** Loads the pictures (menus, icons) and draws the 2D view's sprites in code. A picture that fails to load is simply not shown. */
 export class BootScene extends Phaser.Scene {
   constructor() {
     super('Boot');
   }
 
+  preload(): void {
+    this.load.setPath(`${import.meta.env.BASE_URL}art/`);
+    this.load.image('key', 'key.webp');
+    for (const i of ICONS) this.load.image(`icon-${i}`, `icon-${i}.webp`);
+    this.load.image('portrait-kiwi', 'portrait-kiwi.webp');
+  }
+
   create(): void {
+    // The other portraits are only needed later: fetch them without holding up the menu.
+    for (const p of PORTRAITS) if (p !== 'kiwi') this.load.image(`portrait-${p}`, `portrait-${p}.webp`);
+    this.load.start();
+    const emberTex = this.textures.createCanvas('ember', 32, 32);
+    if (emberTex) {
+      const x = emberTex.getContext();
+      const r = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+      r.addColorStop(0, 'rgba(255,236,190,1)');
+      r.addColorStop(0.25, 'rgba(255,150,60,0.8)');
+      r.addColorStop(1, 'rgba(255,90,20,0)');
+      x.fillStyle = r;
+      x.fillRect(0, 0, 32, 32);
+      emberTex.refresh();
+    }
     const g = this.make.graphics({ x: 0, y: 0 }, false);
 
     // Kiwi: brown body, long beak pointing right (angle 0), little eye.

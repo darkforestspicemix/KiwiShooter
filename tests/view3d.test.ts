@@ -43,16 +43,16 @@ describe('view mode', () => {
     const m = new Map<string, string>();
     return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
   };
-  it('defaults to 2D and remembers the choice', () => {
+  it('defaults to 3D and remembers the choice', () => {
     const st = mem();
-    expect(loadViewMode(st)).toBe('2d');
-    saveViewMode('3d', st);
     expect(loadViewMode(st)).toBe('3d');
+    saveViewMode('2d', st);
+    expect(loadViewMode(st)).toBe('2d');
     expect(otherMode('3d')).toBe('2d');
   });
   it('survives blocked storage', () => {
     const broken = { getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('no'); } };
-    expect(loadViewMode(broken)).toBe('2d');
+    expect(loadViewMode(broken)).toBe('3d');
     expect(() => saveViewMode('3d', broken)).not.toThrow();
   });
 });

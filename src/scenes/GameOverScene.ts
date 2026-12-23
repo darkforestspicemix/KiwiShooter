@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { FRESH_RUN } from '../systems/run';
+import { body, C, heading, rule } from '../ui/theme';
+import { choices, playAgain, toMenu } from './overlay';
 
 export interface GameOverData {
   score: number;
@@ -9,7 +10,7 @@ export interface GameOverData {
   newBest: boolean;
 }
 
-/** Overlay shown on top of the frozen Game scene. Click or press R to restart. */
+/** Overlay shown on top of the frozen Game scene. */
 export class GameOverScene extends Phaser.Scene {
   constructor() {
     super('GameOver');
@@ -19,33 +20,35 @@ export class GameOverScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const cx = width / 2;
     const cy = height / 2;
-    const text = (y: number, s: string, size: number, color = '#ffffff') =>
-      this.add.text(cx, y, s, { fontFamily: 'sans-serif', fontSize: `${size}px`, color }).setOrigin(0.5);
-
     this.input.setDefaultCursor('default');
-    this.add.rectangle(0, 0, width, height, 0x000000, 0.6).setOrigin(0, 0);
-    text(cy - 70, 'The kiwi has fallen', 40);
-    text(cy - 15, `Reached wave ${data.wave}  ·  Predators stopped ${data.kills}`, 20, '#cfe8b8');
-    const isBest = data.newBest;
-    text(cy + 20, `Score ${data.score}  ·  ${isBest ? 'New best!' : `Best ${data.best}`}`, 20, isBest ? '#ffe27a' : '#cfe8b8');
-    text(cy + 70, 'Click or press R to try again  ·  Esc for the menu', 18);
+    const shade = this.add.graphics();
+    shade.fillGradientStyle(0x1a0705, 0x1a0705, 0x050c0c, 0x050c0c, 0.72, 0.72, 0.94, 0.94).fillRect(0, 0, width, height);
 
-    const restart = () => {
-      this.scene.stop();
-      this.scene.get('Game').scene.restart(FRESH_RUN);
-    };
-    // Ignore input for a moment, so the click or shot held at death doesn't restart instantly.
-    // Real time (Date.now), not scene time, so it is the same at any frame rate.
-    const readyAt = Date.now() + 400;
-    const when = (fn: () => void) => () => Date.now() >= readyAt && fn();
-    this.input.on('pointerdown', when(restart));
-    this.input.keyboard?.on('keydown-R', when(restart));
-    this.input.keyboard?.on(
-      'keydown-ESC',
-      when(() => {
-        this.scene.stop('Game');
-        this.scene.start('Menu');
-      }),
-    );
+    heading(this, cx, cy - 178, 'THE BUSH FALLS SILENT', 24, C.ember, { letterSpacing: 5 }).setOrigin(0.5);
+    heading(this, cx, cy - 122, 'THE KIWI HAS FALLEN', 84, C.bone, { letterSpacing: 3 }).setOrigin(0.5);
+    rule(this, cx, cy - 72, 620, 'centre');
+    stats(this, cx, cy - 46, [
+      ['SCORE', data.score.toLocaleString('en')],
+      [data.newBest ? 'NEW BEST' : 'BEST', data.best.toLocaleString('en')],
+      ['WAVE', `${data.wave}`],
+      ['PREDATORS STOPPED', `${data.kills}`],
+    ]);
+    rule(this, cx, cy + 52, 620, 'centre');
+    body(this, cx, cy + 78, 'Every predator stopped is a nest that made it through the night.', 20, C.dim).setOrigin(0.5);
+    choices(this, cy + 112, [
+      { label: 'TRY AGAIN', key: 'R', code: 'R', run: () => playAgain(this) },
+      { label: 'MENU', key: 'ESC', code: 'ESC', run: () => toMenu(this) },
+    ], 400);
+    this.cameras.main.fadeIn(350, 20, 6, 4);
   }
+}
+
+/** A row of numbers with small labels. */
+export function stats(s: Phaser.Scene, cx: number, y: number, items: [string, string][]): void {
+  const w = 160;
+  items.forEach(([label, value], i) => {
+    const x = cx + (i - (items.length - 1) / 2) * w;
+    heading(s, x, y, value, 46, i === 0 ? C.gold : C.bone).setOrigin(0.5, 0);
+    heading(s, x, y + 50, label, 17, C.dim, { letterSpacing: 1 }).setOrigin(0.5, 0);
+  });
 }

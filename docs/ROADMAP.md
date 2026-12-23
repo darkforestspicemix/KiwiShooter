@@ -55,3 +55,4 @@ Decisions:
 | G4 ✅ | Character gallery | Menu screen: 2D sprite and rotatable 3D model side by side, stats and tips; unmet characters as silhouettes |
 | G5 ✅ | 3D maps | Bush, winter, coast: props from the same map data, per-map lighting, map edges, animated tide water |
 | G6 ✅ | Polish and performance | Effects, frame-rate tuning, 2D fallback on weak devices |
+| G7 ✅ | Cinematic overhaul | Look set by the mood board: sculpted, furred and feathered models, real materials, misty light per map, bloom and film grade, key art and portraits, new menu, HUD, cards and gallery. 3D is now the default view |

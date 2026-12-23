@@ -8,6 +8,16 @@ import { UpgradeScene } from './scenes/UpgradeScene';
 import { PrizeScene } from './scenes/PrizeScene';
 import { GalleryScene } from './scenes/GalleryScene';
 import { sfx } from './audio/sfx';
+import { fontsReady } from './ui/theme';
+import '@fontsource/alfa-slab-one/latin-400.css';
+import '@fontsource/bebas-neue/latin-400.css';
+import '@fontsource/barlow-condensed/latin-500.css';
+import '@fontsource/barlow-condensed/latin-700.css';
+import '@fontsource/barlow-condensed/latin-ext-500.css';
+import '@fontsource/barlow-condensed/latin-ext-700.css';
+import '@fontsource/bebas-neue/latin-ext-400.css';
+
+await fontsReady();
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,

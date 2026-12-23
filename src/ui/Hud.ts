@@ -3,83 +3,124 @@ import type { Kiwi } from '../entities/Kiwi';
 import type { Weapon } from '../weapons/Weapon';
 import type { WaveManager } from '../systems/waves';
 import type { Enemy } from '../entities/Enemy';
+import { body, C, heading, INK } from './theme';
 
-const FONT = 'sans-serif';
+type Obj = Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text | Phaser.GameObjects.Graphics | Phaser.GameObjects.Image;
 
-/** Fixed-to-camera health bar, weapon, score, wave info and centre banners. */
+/** Size of the portrait beside a banner. */
+const FACE = { w: 200, h: 156 };
+
+/** Fixed-to-camera health, weapon, score, wave and boss readouts, and the centre banners. */
 export class Hud {
   private bar: Phaser.GameObjects.Graphics;
+  private healthText: Phaser.GameObjects.Text;
   private weaponText: Phaser.GameObjects.Text;
+  private scoreLabel: Phaser.GameObjects.Text;
   private scoreText: Phaser.GameObjects.Text;
   private waveText: Phaser.GameObjects.Text;
+  private waveSub: Phaser.GameObjects.Text;
+  private bannerBack: Phaser.GameObjects.Graphics;
   private banner: Phaser.GameObjects.Text;
   private subBanner: Phaser.GameObjects.Text;
+  /** Who the banner is about: a framed portrait beside the words. */
+  private face: Phaser.GameObjects.Image;
+  private frame: Phaser.GameObjects.Rectangle;
   private hint: Phaser.GameObjects.Text;
   private bossBar: Phaser.GameObjects.Graphics;
   private fpsText: Phaser.GameObjects.Text;
   private bossName: Phaser.GameObjects.Text;
+  /** Health shown by the pale trail behind the bar: catches up slowly, so a hit is easy to read. */
+  private trail = 1;
+  private bossTrail = 1;
+  private last = 0;
 
   constructor(private scene: Phaser.Scene) {
-    const fixed = <T extends Phaser.GameObjects.Text | Phaser.GameObjects.Graphics>(o: T) =>
-      o.setScrollFactor(0).setDepth(100) as T;
-    // Dark outline so the HUD reads on any map, from dark bush to white snow.
-    const style = { fontFamily: FONT, fontSize: '16px', color: '#ffffff', stroke: '#0b1a08', strokeThickness: 4 };
+    const fixed = <T extends Obj>(o: T, depth = 100) => o.setScrollFactor(0).setDepth(depth) as T;
     this.bar = fixed(scene.add.graphics());
-    this.weaponText = fixed(scene.add.text(16, 44, '', style));
-    this.scoreText = fixed(scene.add.text(0, 14, '', { ...style, fontSize: '20px' }).setOrigin(1, 0));
-    this.waveText = fixed(scene.add.text(0, 14, '', { ...style, fontSize: '20px' }).setOrigin(0.5, 0));
-    this.banner = fixed(
-      scene.add
-        .text(0, 0, '', { fontFamily: FONT, fontSize: '48px', color: '#ffffff', stroke: '#0b1a08', strokeThickness: 6 })
-        .setOrigin(0.5)
-        .setAlpha(0),
-    );
-    this.subBanner = fixed(
-      scene.add
-        .text(0, 0, '', { fontFamily: FONT, fontSize: '22px', color: '#cfe8b8', stroke: '#0b1a08', strokeThickness: 4 })
-        .setOrigin(0.5)
-        .setAlpha(0),
-    );
-    this.hint = fixed(
-      scene.add
-        .text(16, 0, 'WASD move · mouse aim · left click fire · 1/2/3 or wheel switch · Space dodge · E or right click Kiwi Call · V 2D/3D · F fps', { fontFamily: FONT, fontSize: '14px', color: '#e4f5d6', stroke: '#0b1a08', strokeThickness: 4 })
-        .setOrigin(0.5, 1),
-    );
+    if (scene.textures.exists('portrait-kiwi')) {
+      // The kiwi's face, cropped from its portrait, in the corner of the health panel.
+      const p = fixed(scene.add.image(0, 0, 'portrait-kiwi'), 101);
+      const size = Math.round(p.width * 0.34);
+      const [cx, cy] = [Math.round(p.width * 0.31), Math.round(p.height * 0.08)];
+      p.setCrop(cx, cy, size, size).setOrigin(0, 0).setScale(60 / size).setPosition(20 - (cx * 60) / size, 20 - (cy * 60) / size);
+    }
+    this.healthText = fixed(heading(scene, 94, 21, '', 19), 102);
+    this.weaponText = fixed(heading(scene, 94, 58, '', 21, C.gold), 101);
+    this.scoreLabel = fixed(heading(scene, 0, 16, 'SCORE', 17, C.dim, { letterSpacing: 2 }).setOrigin(1, 0));
+    this.scoreText = fixed(heading(scene, 0, 31, '', 38, C.bone).setOrigin(1, 0));
+    this.waveText = fixed(heading(scene, 0, 12, '', 34, C.bone, { letterSpacing: 2 }).setOrigin(0.5, 0));
+    this.waveSub = fixed(body(scene, 0, 46, '', 18, C.dim).setOrigin(0.5, 0));
+    this.bannerBack = fixed(scene.add.graphics().setAlpha(0), 99);
+    this.banner = fixed(heading(scene, 0, 0, '', 66, C.bone, { letterSpacing: 3 }).setOrigin(0.5).setAlpha(0));
+    this.subBanner = fixed(body(scene, 0, 0, '', 24, C.gold, { fontStyle: '700' }).setOrigin(0.5).setAlpha(0));
+    this.face = fixed(scene.add.image(0, 0, '__DEFAULT').setAlpha(0), 101);
+    this.frame = fixed(scene.add.rectangle(0, 0, 10, 10).setStrokeStyle(2, 0xc79a5b).setAlpha(0), 102);
+    this.hint = fixed(body(scene, 16, 0, 'WASD move  ·  mouse aim, hold to fire  ·  1 2 3 or wheel switch  ·  Space dodge  ·  E Kiwi Call  ·  V 2D/3D  ·  F fps', 17, C.bone).setOrigin(0.5, 1));
     this.bossBar = fixed(scene.add.graphics());
-    this.fpsText = fixed(scene.add.text(0, 44, '', { ...style, fontSize: '14px' }).setOrigin(1, 0));
-    this.bossName = fixed(
-      scene.add
-        .text(0, 52, '', { fontFamily: FONT, fontSize: '16px', color: '#ffd9c9', stroke: '#0b1a08', strokeThickness: 3 })
-        .setOrigin(0.5, 0),
-    );
+    this.fpsText = fixed(body(scene, 0, 74, '', 16, C.dim).setOrigin(1, 0));
+    this.bossName = fixed(heading(scene, 0, 76, '', 24, C.bone, { letterSpacing: 2 }).setOrigin(0.5, 0));
     // Controls hint: visible at the start of a run, then gets out of the way.
     scene.tweens.add({ targets: this.hint, alpha: 0, delay: 15000, duration: 1500 });
   }
 
   update(kiwi: Kiwi, weapon: Weapon, waves: WaveManager, score: number, now: number): void {
     const { width, height } = this.scene.scale;
-    const w = 220;
-    const h = 18;
+    const dt = Phaser.Math.Clamp(now - this.last, 0, 100);
+    this.last = now;
     const pct = Phaser.Math.Clamp(kiwi.health.fraction, 0, 1);
-    this.bar.clear();
-    this.bar.fillStyle(0x000000, 0.5).fillRect(14, 14, w + 4, h + 4);
-    this.bar.fillStyle(pct > 0.3 ? 0x6fd04a : 0xe0583a).fillRect(16, 16, w * pct, h);
-    this.weaponText.setText(weapon.stats.name);
-    this.scoreText.setText(`Score ${score}`).setX(width - 16);
+    this.trail = pct > this.trail ? pct : Math.max(pct, this.trail - dt * 0.0006);
 
-    let waveLine = '';
-    if (waves.state === 'active') waveLine = `Wave ${waves.wave} · ${waves.remaining} left`;
-    else if (waves.state === 'intermission') waveLine = `Next wave in ${Math.ceil(waves.timeToNextWave(now) / 1000)}`;
-    this.waveText.setText(waveLine).setX(width / 2);
+    const g = this.bar;
+    g.clear();
+    // Health panel: a dark plate that fades to the right.
+    g.fillGradientStyle(INK, INK, INK, INK, 0.85, 0, 0.85, 0).fillRect(14, 14, 380, 72);
+    g.lineStyle(1.5, 0xc79a5b, 0.7).strokeRect(19.5, 19.5, 61, 61);
+    bar(g, 94, 40, 250, 14, pct, this.trail, pct > 0.3 ? [0xb8d86a, 0x5f8f2c] : [0xff8a5c, 0xb02a18], 10);
+    if (pct <= 0.3 && pct > 0) g.lineStyle(2, 0xff5a34, 0.4 + 0.4 * Math.sin(now / 130)).strokeRect(92, 38, 254, 18);
+    this.healthText.setText(`${Math.max(0, Math.ceil(kiwi.health.current))} / ${kiwi.health.max}`);
+    this.weaponText.setText(weapon.stats.name.toUpperCase());
 
-    this.banner.setPosition(width / 2, height / 2 - 120);
-    this.subBanner.setPosition(width / 2, height / 2 - 75);
-    this.hint.setPosition(width / 2, height - 72); // just above the slot bar
+    // Soft dark behind the score and the wave, so they read over snow too.
+    g.fillGradientStyle(INK, INK, INK, INK, 0, 0.8, 0, 0.8).fillRect(width - 260, 12, 260, 62);
+    g.fillGradientStyle(INK, INK, INK, INK, 0, 0.75, 0, 0.75).fillRect(width / 2 - 190, 8, 190, 62);
+    g.fillGradientStyle(INK, INK, INK, INK, 0.75, 0, 0.75, 0).fillRect(width / 2, 8, 190, 62);
+    this.scoreLabel.setX(width - 20);
+    this.scoreText.setText(score.toLocaleString('en')).setX(width - 20);
+
+    let line = '';
+    let sub = '';
+    if (waves.state === 'active') {
+      line = `WAVE ${waves.wave}`;
+      sub = `${waves.remaining} left`;
+    } else if (waves.state === 'intermission') {
+      line = 'NEXT WAVE';
+      sub = `in ${Math.ceil(waves.timeToNextWave(now) / 1000)}`;
+    }
+    this.waveText.setText(line).setX(width / 2);
+    this.waveSub.setText(sub).setX(width / 2);
+
+    const by = Math.round(height * 0.27);
+    // With a portrait, picture and words are centred together.
+    const pic = this.face.visible ? FACE.w + 28 : 0;
+    const words = Math.max(this.banner.displayWidth, this.subBanner.displayWidth);
+    const mid = width / 2 + pic / 2;
+    this.banner.setPosition(mid, by);
+    this.subBanner.setPosition(mid, by + 46);
+    this.face.setPosition(mid - words / 2 - 28 - FACE.w / 2, by + 12);
+    this.frame.setPosition(this.face.x, this.face.y);
+    this.bannerBack.clear();
+    this.bannerBack.fillGradientStyle(INK, INK, INK, INK, 0, 0.8, 0, 0.8).fillRect(width / 2 - 480, by - 46, 480, 116);
+    this.bannerBack.fillGradientStyle(INK, INK, INK, INK, 0.8, 0, 0.8, 0).fillRect(width / 2, by - 46, 480, 116);
+    for (const y of [by - 46, by + 69]) {
+      this.bannerBack.fillGradientStyle(0xc79a5b, 0xc79a5b, 0xc79a5b, 0xc79a5b, 0, 0.9, 0, 0.9).fillRect(width / 2 - 360, y, 360, 1.5);
+      this.bannerBack.fillGradientStyle(0xc79a5b, 0xc79a5b, 0xc79a5b, 0xc79a5b, 0.9, 0, 0.9, 0).fillRect(width / 2, y, 360, 1.5);
+    }
+    this.hint.setScale(Math.min(1, (width - 24) / this.hint.width)).setPosition(width / 2, height - 104); // just above the slot bar
   }
 
   /** Frame-rate readout under the score (F toggles it); '' hides it. */
   setFps(text: string): void {
-    this.fpsText.setText(text).setX(this.scene.scale.width - 16);
+    this.fpsText.setText(text).setX(this.scene.scale.width - 20);
   }
 
   /** Boss health bar under the wave line; pass null to hide. */
@@ -87,26 +128,48 @@ export class Hud {
     this.bossBar.clear();
     if (!boss || !boss.active) {
       this.bossName.setVisible(false);
+      this.bossTrail = 1;
       return;
     }
     const { width } = this.scene.scale;
-    const w = Math.min(460, width - 300);
+    const w = Math.min(560, width - 320);
     const x = width / 2 - w / 2;
     const pct = Phaser.Math.Clamp(boss.health.fraction, 0, 1);
-    this.bossBar.fillStyle(0x000000, 0.55).fillRect(x - 2, 74, w + 4, 16);
-    this.bossBar.fillStyle(boss.enraged ? 0xff3b1f : 0xc0392b).fillRect(x, 76, w * pct, 12);
+    this.bossTrail = Math.max(pct, this.bossTrail - 0.004);
+    bar(this.bossBar, x, 104, w, 14, pct, this.bossTrail, boss.enraged ? [0xff9a3a, 0xd0260c] : [0xe2553c, 0x7c1a10], 20);
+    this.bossBar.lineStyle(1, 0xc79a5b, 0.8).strokeRect(x - 3.5, 100.5, w + 7, 21);
     this.bossName
       .setVisible(true)
       .setX(width / 2)
-      .setText(boss.enraged ? `${boss.stats.name} — ENRAGED` : boss.stats.name);
+      .setColor(boss.enraged ? '#ffb27a' : C.bone)
+      .setText(`${boss.stats.name.toUpperCase()}${boss.enraged ? '  ·  ENRAGED' : ''}`);
   }
 
-  /** Big centred message that fades out. */
-  announce(title: string, subtitle = '', holdMs = 1200): void {
-    for (const [t, text] of [[this.banner, title], [this.subBanner, subtitle]] as const) {
-      this.scene.tweens.killTweensOf(t);
-      t.setText(text).setAlpha(1);
-      this.scene.tweens.add({ targets: t, alpha: 0, delay: holdMs, duration: 500 });
-    }
+  /** Big centred message that fades out, with a character's portrait if it's about one. */
+  announce(title: string, subtitle = '', holdMs = 1200, who?: string): void {
+    const key = `portrait-${who}`;
+    const show = !!who && this.scene.textures.exists(key);
+    this.face.setVisible(show);
+    this.frame.setVisible(show).setSize(FACE.w, FACE.h);
+    if (show) this.face.setTexture(key).setDisplaySize(FACE.w, FACE.h);
+    this.banner.setText(title.toUpperCase());
+    // Long titles shrink to fit instead of running off the screen.
+    const room = this.scene.scale.width - 80 - (show ? FACE.w + 28 : 0);
+    this.banner.setScale(Math.min(1, room / Math.max(1, this.banner.width)));
+    this.subBanner.setText(subtitle);
+    const all = [this.banner, this.subBanner, this.bannerBack, this.face, this.frame];
+    this.scene.tweens.killTweensOf(all);
+    this.scene.tweens.add({ targets: all, alpha: { from: 0.2, to: 1 }, duration: 160 });
+    this.scene.tweens.add({ targets: all, alpha: 0, delay: holdMs + 200, duration: 450 });
   }
+}
+
+/** A gauge with a lit top edge, a pale trail for recent loss, and tick marks. */
+function bar(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, pct: number, trail: number, [top, foot]: number[], ticks: number): void {
+  g.fillStyle(0x000000, 0.7).fillRect(x - 2, y - 2, w + 4, h + 4);
+  g.fillStyle(0xf3dcb0, 0.75).fillRect(x, y, w * trail, h);
+  g.fillGradientStyle(top, top, foot, foot, 1).fillRect(x, y, w * pct, h);
+  g.fillStyle(0xffffff, 0.28).fillRect(x, y, w * pct, 2);
+  g.fillStyle(0x000000, 0.35);
+  for (let i = 1; i < ticks; i++) g.fillRect(x + (w * i) / ticks, y, 1, h);
 }

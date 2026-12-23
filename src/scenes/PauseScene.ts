@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
+import { C, heading, panel } from '../ui/theme';
+import { choices, toMenu } from './overlay';
 
 /** Overlay on top of the frozen Game scene. The game's own clock stops, so no timer runs on while paused. */
 export class PauseScene extends Phaser.Scene {
@@ -9,33 +11,25 @@ export class PauseScene extends Phaser.Scene {
 
   create(): void {
     const { width, height } = this.scale;
-    const text = (y: number, s: string, size: number, color = '#ffffff') =>
-      this.add.text(width / 2, y, s, { fontFamily: 'sans-serif', fontSize: `${size}px`, color }).setOrigin(0.5);
     this.input.setDefaultCursor('default');
-    this.add.rectangle(0, 0, width, height, 0x000000, 0.55).setOrigin(0, 0);
-    // Solid panel, so frozen banners underneath don't show through the text.
-    this.add.rectangle(width / 2, height / 2, 560, 170, 0x0b1a08, 0.95).setStrokeStyle(2, 0x6fd04a, 0.4);
-    text(height / 2 - 40, 'Paused', 44);
-    text(height / 2 + 15, 'Esc or P to resume  ·  Q to quit to the menu', 18, '#cfe8b8');
-    const sound = text(height / 2 + 45, '', 16, '#cfe8b8');
-    const refresh = () => sound.setText(sfx.muted ? 'Sound off (M)' : 'Sound on (M)');
-    refresh();
+    this.add.rectangle(0, 0, width, height, 0x050c0c, 0.62).setOrigin(0, 0);
+    // Nearly solid panel, so frozen banners underneath don't show through the text.
+    const g = this.add.graphics();
+    const w = Math.min(800, width - 8);
+    panel(g, width / 2 - w / 2, height / 2 - 100, w, 200, { alpha: 0.95 });
+    heading(this, width / 2, height / 2 - 42, 'PAUSED', 68, C.bone, { letterSpacing: 6 }).setOrigin(0.5);
 
-    const kb = this.input.keyboard!;
     const resume = () => {
       this.scene.stop();
       this.scene.resume('Game');
       this.scene.get('Game').input.setDefaultCursor('none');
     };
-    kb.once('keydown-ESC', resume);
-    kb.once('keydown-P', resume);
-    kb.once('keydown-Q', () => {
-      this.scene.stop('Game');
-      this.scene.start('Menu');
-    });
-    kb.on('keydown-M', () => {
-      sfx.toggleMute();
-      refresh();
-    });
+    const sound = () => `SOUND ${sfx.muted ? 'OFF' : 'ON'}`;
+    choices(this, height / 2 + 20, [
+      { label: 'RESUME', key: 'ESC', code: 'ESC', run: resume },
+      { label: sound(), key: 'M', code: 'M', run: () => (sfx.toggleMute(), this.scene.restart()) },
+      { label: 'QUIT TO MENU', key: 'Q', code: 'Q', run: () => toMenu(this) },
+    ]);
+    this.input.keyboard?.once('keydown-P', resume);
   }
 }

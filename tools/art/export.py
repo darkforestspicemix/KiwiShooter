@@ -1,0 +1,293 @@
+"""Bakes the sculpts down to light game models (.glb): python export.py <name> ...
+
+Opaque parts share one baked texture set per model (colour with occlusion, normal, metal/roughness).
+Feathers, fur and leaves stay as cards: vertex colours here, their few shared textures are added by the game.
+"""
+import os
+import sys
+import time
+
+import numpy as np
+from PIL import Image
+
+import kit
+from kit import *
+import critters
+import kiwi
+import mats as M
+import nature as T
+
+OUT = os.environ.get('ART_OUT', CACHE)
+CARD = {'feather': 'feather', 'fur': 'fur', 'leaf_frond': 'frond', 'leaf_leaves': 'leaves', 'leaf_needles': 'needles', 'emblem': 'emblem'}
+
+
+def is_card(o):
+    return o.data.materials and o.data.materials[0].name.split('.')[0] in CARD
+
+
+def tris(o):
+    return sum(len(p.vertices) - 2 for p in o.data.polygons)
+
+
+def decimate(objs, budget):
+    total = sum(tris(o) for o in objs)
+    # Big smooth volumes give up most; small hard parts keep their shape.
+    for o in objs:
+        t = tris(o)
+        r = min(1.0, budget / total * (1.0 if t > 3000 else 1.8))
+        if r < 0.98 and t > 60:
+            m = o.modifiers.new('d', 'DECIMATE')
+            m.ratio = max(r, 40 / t)
+        kit._apply(o)
+        for p in o.data.polygons:
+            p.use_smooth = True
+
+
+def select(objs):
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+
+
+def bake(objs, name, size, samples=12):
+    """One shared atlas for all objs. Returns the baked material."""
+    for o in objs:
+        for l in list(o.data.uv_layers):
+            o.data.uv_layers.remove(l)
+        o.data.uv_layers.new(name='UVMap')
+        if o.data.users > 1:
+            o.data = o.data.copy()
+    select(objs)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.0025, area_weight=0.3)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    mats = {m for o in objs for m in o.data.materials}
+    s = bpy.context.scene
+    s.cycles.samples = samples
+    s.cycles.use_denoising = False
+    s.render.bake.margin = 4
+    s.render.bake.use_clear = False
+
+    def run(kind, tag, srgb=False, prep=None, n=3, **kw):
+        s.cycles.samples = n
+        im = bpy.data.images.new(f'{name}_{tag}', size, size, float_buffer=False)
+        im.colorspace_settings.name = 'sRGB' if srgb else 'Non-Color'
+        undo = []
+        for m in mats:
+            nt = m.node_tree
+            t = nt.nodes.new('ShaderNodeTexImage')
+            t.image = im
+            nt.nodes.active = t
+            if prep:
+                b = nt.nodes['Principled BSDF']
+                undo += prep(nt, b) or []
+        select(objs)
+        bpy.ops.object.bake(type=kind, **kw)
+        for f in undo:
+            f()
+        a = np.empty(size * size * 4, np.float32)
+        im.pixels.foreach_get(a)
+        return a.reshape(size, size, 4)[..., :3]
+
+    def swap(nt, b, dst, src=None, val=None):
+        """Feed input `dst` from what drives `src` (or a constant) for one bake; returns the undo step."""
+        d = b.inputs[dst]
+        old = d.links[0].from_socket if d.links else None
+        oldv = d.default_value
+        if d.links:
+            nt.links.remove(d.links[0])
+        if src and b.inputs[src].links:
+            nt.links.new(b.inputs[src].links[0].from_socket, d)
+        else:
+            d.default_value = val if val is not None else b.inputs[src].default_value
+
+        def undo():
+            for l in list(d.links):
+                nt.links.remove(l)
+            d.default_value = oldv
+            if old:
+                nt.links.new(old, d)
+        return undo
+
+    col = run('DIFFUSE', 'col', True, lambda nt, b: [swap(nt, b, 'Metallic', val=0.0)], pass_filter={'COLOR'})
+    nrm = run('NORMAL', 'nrm')
+    rgh = run('ROUGHNESS', 'rgh')
+    met = run('ROUGHNESS', 'met', False, lambda nt, b: [swap(nt, b, 'Roughness', src='Metallic')])
+    ao = run('AO', 'ao', n=samples)
+    ao = 0.35 + 0.65 * np.clip(ao, 0, 1)
+    # Occlusion goes into the colour (linear), so it also shows on a sunlit side: grounded and chunky.
+    lin = lambda c: np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    srgb = lambda c: np.where(c <= 0.0031308, c * 12.92, 1.055 * np.clip(c, 0, 1) ** (1 / 2.4) - 0.055)
+    col = srgb(lin(col) * ao)
+    orm = np.dstack([ao[..., 0], rgh[..., 0], met[..., 0]])
+
+    def image(tag, a, sr):
+        p = os.path.join(CACHE, f'{name}_{tag}.png')
+        Image.fromarray((np.clip(a[::-1], 0, 1) * 255 + 0.5).astype(np.uint8)).save(p)
+        im = bpy.data.images.load(p)
+        im.name = f'{name}_{tag}'
+        im.colorspace_settings.name = 'sRGB' if sr else 'Non-Color'
+        return im
+
+    m = bpy.data.materials.new('solid')
+    m.use_nodes = True
+    nt, b = m.node_tree, m.node_tree.nodes['Principled BSDF']
+    t = nt.nodes.new('ShaderNodeTexImage')
+    t.image = image('color', col, True)
+    nt.links.new(t.outputs[0], b.inputs['Base Color'])
+    t = nt.nodes.new('ShaderNodeTexImage')
+    t.image = image('orm', orm, False)
+    sp = nt.nodes.new('ShaderNodeSeparateColor')
+    nt.links.new(t.outputs[0], sp.inputs[0])
+    nt.links.new(sp.outputs[1], b.inputs['Roughness'])
+    nt.links.new(sp.outputs[2], b.inputs['Metallic'])
+    t = nt.nodes.new('ShaderNodeTexImage')
+    t.image = image('normal', nrm, False)
+    nm = nt.nodes.new('ShaderNodeNormalMap')
+    nt.links.new(t.outputs[0], nm.inputs[1])
+    nt.links.new(nm.outputs[0], b.inputs['Normal'])
+    for o in objs:
+        o.data.materials.clear()
+        o.data.materials.append(m)
+        for a in list(o.data.color_attributes):
+            o.data.color_attributes.remove(a)
+    return m
+
+
+def finish_cards(objs):
+    """Skin normals for soft fur shading, and darker undersides baked into the vertex colours."""
+    for o in objs:
+        me = o.data
+        n = len(me.vertices)
+        if 'sn' in me.attributes:
+            sn = np.empty(n * 3, np.float32)
+            me.attributes['sn'].data.foreach_get('vector', sn)
+            sn = sn.reshape(-1, 3)
+            vn = np.empty(n * 3, np.float32)
+            me.vertices.foreach_get('normal', vn)
+            vn = vn.reshape(-1, 3)
+            vn *= np.sign((vn * sn).sum(1, keepdims=True) + 1e-9)
+            nn = sn * 0.72 + vn * 0.28
+            nn /= np.linalg.norm(nn, axis=1, keepdims=True) + 1e-9
+            c = np.empty(n * 4, np.float32)
+            me.color_attributes['Col'].data.foreach_get('color', c)
+            c = c.reshape(-1, 4)
+            c[:, :3] *= (0.62 + 0.38 * np.clip(sn[:, 2:3] * 0.9 + 0.55, 0, 1))
+            me.color_attributes['Col'].data.foreach_set('color', c.ravel())
+            me.attributes.remove(me.attributes['sn'])
+            me.normals_split_custom_set_from_vertices(nn.tolist())
+
+
+def export(name, nodes, pivots=None, size=1024, budget=9000):
+    """nodes: {node name: [objects]}."""
+    t0 = time.time()
+    bpy.context.view_layer.update()
+    allo = [o for v in nodes.values() for o in v]
+    solid = [o for o in allo if not is_card(o)]
+    cards_ = [o for o in allo if is_card(o)]
+    for o in solid + cards_:
+        if o.modifiers:
+            kit._apply(o)
+    if solid:
+        decimate(solid, budget)
+        for o in cards_:
+            o.hide_render = True
+        bake(solid, name, size)
+    finish_cards(cards_)
+    plain = {}
+    for o in cards_:
+        k = CARD[o.data.materials[0].name.split('.')[0]]
+        if k not in plain:
+            plain[k] = bpy.data.materials.new(k)
+            plain[k].use_nodes = True
+        o.data.materials.clear()
+        o.data.materials.append(plain[k])
+    out = []
+    count = {}
+    for node, objs in nodes.items():
+        e = link(bpy.data.objects.new(node, None))
+        pv = Vector((pivots or {}).get(node, (0, 0, 0)))
+        e.location = pv
+        groups = {}
+        for o in objs:
+            groups.setdefault(o.data.materials[0].name.split('.')[0], []).append(o)
+        bpy.context.view_layer.update()
+        for mat, g in groups.items():
+            select(g)
+            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+            o = join(g, f'{node}_{mat}') if len(g) > 1 else g[0]
+            o.name = f'{node}_{mat}'
+            count[mat] = count.get(mat, 0) + tris(o)
+            o.data.transform(Matrix.Translation(-pv))
+            o.parent = e
+            out.append(o)
+        out.append(e)
+    select(out)
+    path = os.path.join(OUT, name + '.glb')
+    bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format='GLB', export_yup=True, export_apply=False, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True, export_image_format='AUTO', export_tangents=False, export_animations=False)
+    print('exported', name, count, f'{os.path.getsize(path) / 1e6:.2f} MB', f'{time.time() - t0:.0f}s')
+
+
+def character(name):
+    kit.CARD_SEG = 2
+    if name == 'kiwi':
+        p = kiwi.build(0.16, 0.05)
+        export(name, p, kiwi.PIVOTS, 1024, 15000)
+    else:
+        big = name in ('boar', 'matriarch', 'bighog')
+        p, pv = critters.ALL[name](0.10 if big else 0.065)
+        p = {k: v for k, v in p.items() if v}
+        export(name, p, pv, 1024 if big else 512, 8000 if big else 4500)
+
+
+def scenery(name):
+    r = np.random.default_rng(sum(map(ord, name)))
+    one = lambda o, **kw: export(name, {name: o if isinstance(o, list) else [o]}, **kw)
+    bare = M.rock(0.5, -1.2, (0.085, 0.078, 0.070), (0.30, 0.275, 0.24))
+    if name == 'tree1' or name == 'tree2':
+        one(T.tree(r, h=4.4, r=0.44, crown=2.2, n=150, res=0.06, mossy=0.7, bloom=name == 'tree2'), size=512, budget=2600)
+    elif name == 'bigtree':
+        one(T.tree(r, h=8.5, r=0.62, crown=3.6, n=150, res=0.10, mossy=0.7), size=512, budget=2000)
+    elif name == 'ponga':
+        one(T.ponga(r, h=3.2, n=18, seg=5, size=2.2), size=256, budget=500)
+    elif name == 'pine':
+        one(T.pine(r, tiers=10, seg=2), size=128, budget=200)
+    elif name == 'fern':
+        one(T.fern(r, 1.0, 11, 5))
+    elif name in ('rock1', 'rock2', 'rock3'):
+        one(T.boulder(4 + ord(name[-1]), 1.0, 0.78, res=0.04), size=512, budget=1300)
+    elif name in ('snowrock', 'drift'):
+        snow = M.rock(0.1, 3.0 if name == 'drift' else 0.75, (0.10, 0.115, 0.135), (0.30, 0.32, 0.35))
+        for n in snow.node_tree.nodes:  # the moss layer becomes settled snow
+            if n.type == 'VALTORGB' and len(n.color_ramp.elements) == 3 and n.color_ramp.elements[1].color[1] > n.color_ramp.elements[1].color[0] * 1.2:
+                for e, c in zip(n.color_ramp.elements, ((0.70, 0.78, 0.88), (0.82, 0.88, 0.95), (0.90, 0.94, 0.98))):
+                    e.color = (*c, 1)
+        one(T.boulder(9 if name == 'drift' else 14, 1.0, 0.62 if name == 'drift' else 0.78, snow, res=0.045, sharp=0.1 if name == 'drift' else 0.6), size=512, budget=1300)
+    elif name == 'seastack':
+        one(T.boulder(17, 1.0, 0.85, bare, res=0.04, sharp=0.8), size=512, budget=1300)
+    elif name == 'log':
+        one(T.log(2, 3.6, 0.45), size=512, budget=1500)
+    elif name == 'driftlog':
+        one(T.log(6, 3.6, 0.45, M.wood((0.34, 0.285, 0.225))), size=512, budget=1500)
+    elif name == 'crate':
+        one(T.crate(), size=512, budget=3000)
+    elif name == 'honey':
+        one(T.honey(), size=256, budget=2400)
+    elif name == 'plume':
+        one(T.plume(r), size=64, budget=200)
+    elif name == 'portal':
+        one(T.portal(r), size=1024, budget=6000)
+
+
+CHARS = ['kiwi', *critters.ALL]
+SCEN = ['tree1', 'tree2', 'bigtree', 'ponga', 'pine', 'fern', 'rock1', 'rock2', 'rock3', 'snowrock', 'drift', 'seastack', 'log', 'driftlog', 'crate', 'honey', 'plume', 'portal']
+
+if __name__ == '__main__':
+    for n in sys.argv[1:]:
+        reset()
+        M._cache.clear()
+        bpy.context.scene.render.threads_mode = 'FIXED'
+        bpy.context.scene.render.threads = int(os.environ.get('ART_THREADS', '2'))
+        (character if n in CHARS else scenery)(n)

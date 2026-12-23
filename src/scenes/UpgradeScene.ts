@@ -1,24 +1,26 @@
 import Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
 import { countOf, type UpgradeDef, type UpgradeId } from '../systems/upgrades';
+import { body, C, FONT, heading, hex, rule } from '../ui/theme';
 
 export interface UpgradeSceneData {
   cards: UpgradeDef[];
   owned: UpgradeId[];
+  /** Picture of the current main weapon. */
+  mainIcon: string;
   onPick(id: UpgradeId): void;
 }
 
-const FONT = 'sans-serif';
-const CARD_W = 230;
-const CARD_H = 250;
-const GROUP_COLOR: Record<UpgradeDef['group'], number> = {
-  'Main weapon': 0x6fd04a,
-  Scatter: 0xc89a58,
-  Mortar: 0xffd27a,
-  Kiwi: 0x6fd0ff,
+const W = 268;
+const H = 372;
+const GROUP: Record<UpgradeDef['group'], { ink: string; icon: string | null }> = {
+  'Main weapon': { ink: '#46601f', icon: null },
+  Scatter: { ink: '#7a4a1c', icon: 'icon-kauri' },
+  Mortar: { ink: '#8a5a12', icon: 'icon-mortar' },
+  Kiwi: { ink: '#2c5f66', icon: 'icon-dodge' },
 };
 
-/** "Choose 1 of 3" after a boss. Shown over the paused Game scene; click a card or press 1/2/3. */
+/** "Choose 1 of 3" after a boss: field-journal cards over the paused game. Click a card or press 1/2/3. */
 export class UpgradeScene extends Phaser.Scene {
   constructor() {
     super('Upgrade');
@@ -28,13 +30,13 @@ export class UpgradeScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const cx = width / 2;
     this.input.setDefaultCursor('default');
-    this.add.rectangle(0, 0, width, height, 0x000000, 0.65).setOrigin(0, 0);
-    this.add
-      .text(cx, height / 2 - CARD_H / 2 - 70, 'Boss defeated! Choose an upgrade', { fontFamily: FONT, fontSize: '34px', color: '#ffffff', stroke: '#0b1a08', strokeThickness: 6 })
-      .setOrigin(0.5);
-    this.add
-      .text(cx, height / 2 - CARD_H / 2 - 32, 'Click a card or press 1, 2 or 3', { fontFamily: FONT, fontSize: '17px', color: '#cfe8b8' })
-      .setOrigin(0.5);
+    this.add.rectangle(0, 0, width, height, 0x050c0c, 0.86).setOrigin(0, 0);
+    if (!this.textures.exists('parchment')) paintParchment(this);
+
+    const top = height / 2 - H / 2 + 30;
+    heading(this, cx, top - 122, 'BOSS DEFEATED', 26, C.gold, { letterSpacing: 6 }).setOrigin(0.5);
+    heading(this, cx, top - 78, 'CHOOSE AN UPGRADE', 60, C.bone, { letterSpacing: 3 }).setOrigin(0.5);
+    rule(this, cx, top - 40, 640, 'centre');
 
     let picked = false;
     const pick = (id: UpgradeId) => {
@@ -45,26 +47,103 @@ export class UpgradeScene extends Phaser.Scene {
       data.onPick(id);
     };
 
-    const gap = 26;
-    const total = data.cards.length * CARD_W + (data.cards.length - 1) * gap;
+    const gap = 34;
+    const scale = Math.min(1, (width - 40) / (data.cards.length * (W + gap)));
     data.cards.forEach((card, i) => {
-      const x = cx - total / 2 + CARD_W / 2 + i * (CARD_W + gap);
-      const y = height / 2 + 10;
-      const color = GROUP_COLOR[card.group];
-      const bg = this.add.rectangle(x, y, CARD_W, CARD_H, 0x13250f, 0.97).setStrokeStyle(3, color, 0.6).setInteractive({ useHandCursor: true });
-      const top = y - CARD_H / 2;
-      this.add.text(x, top + 22, `${i + 1}`, { fontFamily: FONT, fontSize: '16px', color: '#ffe27a' }).setOrigin(0.5);
-      this.add.text(x, top + 52, card.group.toUpperCase(), { fontFamily: FONT, fontSize: '13px', color: Phaser.Display.Color.IntegerToColor(color).rgba }).setOrigin(0.5);
-      this.add.text(x, top + 92, card.name, { fontFamily: FONT, fontSize: '24px', color: '#ffffff', align: 'center', wordWrap: { width: CARD_W - 30 } }).setOrigin(0.5);
-      this.add.text(x, top + 150, card.text, { fontFamily: FONT, fontSize: '17px', color: '#cfe8b8', align: 'center', wordWrap: { width: CARD_W - 36 } }).setOrigin(0.5);
+      const x = cx + (i - (data.cards.length - 1) / 2) * (W + gap) * scale;
+      const y = top + H / 2;
+      const { ink, icon } = GROUP[card.group];
+      const dark = '#2a1c10';
+      const flat = (t: Phaser.GameObjects.Text) => t.setShadow(0, 1, 'rgba(255,248,225,0.6)', 0, false, true).setOrigin(0.5);
+      const parts: Phaser.GameObjects.GameObject[] = [this.add.image(0, 0, 'parchment')];
+      parts.push(flat(heading(this, 0, -H / 2 + 32, card.group.toUpperCase(), 20, ink, { letterSpacing: 3 })));
+      // The picture sits on a dark roundel, like a stamp.
+      const stamp = this.add.graphics();
+      stamp.fillStyle(0x14211e, 1).fillCircle(0, -66, 58);
+      stamp.lineStyle(2, hex(ink), 0.9).strokeCircle(0, -66, 63);
+      parts.push(stamp);
+      const tex = icon ?? data.mainIcon;
+      if (this.textures.exists(tex)) parts.push(this.add.image(0, -66, tex).setDisplaySize(104, 104));
+      parts.push(flat(this.add.text(0, 32, card.name, { fontFamily: FONT.head, fontSize: '32px', color: dark, align: 'center', lineSpacing: -4, wordWrap: { width: W - 48 } })));
+      parts.push(flat(this.add.text(0, 94, card.text, { fontFamily: FONT.body, fontStyle: '700', fontSize: '20px', color: '#4a3826', align: 'center', wordWrap: { width: W - 56 } })));
       const level = countOf(data.owned, card.id) + 1;
-      this.add
-        .text(x, top + CARD_H - 28, card.maxStacks > 1 ? `Level ${level} of ${card.maxStacks}` : 'One-off', { fontFamily: FONT, fontSize: '14px', color: '#9fb894' })
-        .setOrigin(0.5);
-      bg.on('pointerover', () => bg.setStrokeStyle(4, color, 1).setFillStyle(0x1b3315, 0.97));
-      bg.on('pointerout', () => bg.setStrokeStyle(3, color, 0.6).setFillStyle(0x13250f, 0.97));
-      bg.on('pointerdown', () => pick(card.id));
+      if (card.maxStacks > 1) {
+        const pips = this.add.graphics();
+        for (let n = 0; n < card.maxStacks; n++) {
+          const px = (n - (card.maxStacks - 1) / 2) * 18;
+          if (n < level) pips.fillStyle(hex(ink), 1).fillCircle(px, H / 2 - 48, 6);
+          pips.lineStyle(1.5, hex(ink), 1).strokeCircle(px, H / 2 - 48, 6);
+        }
+        parts.push(pips);
+      }
+      const card3 = this.add.container(x, y + 30, parts).setSize(W, H).setScale(scale).setAlpha(0).setAngle((i - 1) * 1.2);
+      const key = this.add.circle(x, y + (H / 2) * scale + 22, 17, 0x0b1413, 0.9).setStrokeStyle(1.5, 0xe0b36a);
+      const num = heading(this, x, key.y + 1, `${i + 1}`, 24, C.gold).setOrigin(0.5);
+      this.tweens.add({ targets: card3, y, alpha: 1, duration: 320, delay: 90 * i, ease: 'Cubic.Out' });
+      card3.setInteractive({ useHandCursor: true });
+      const hover = (on: boolean) => {
+        this.tweens.add({ targets: card3, scale: scale * (on ? 1.06 : 1), angle: on ? 0 : (i - 1) * 1.2, duration: 130 });
+        num.setColor(on ? '#ffffff' : C.gold);
+      };
+      card3.on('pointerover', () => hover(true));
+      card3.on('pointerout', () => hover(false));
+      card3.on('pointerdown', () => pick(card.id));
       this.input.keyboard?.once(`keydown-${['ONE', 'TWO', 'THREE'][i]}`, () => pick(card.id));
     });
+    body(this, cx, top + H + 62, 'Click a card, or press its number', 18, C.dim).setOrigin(0.5);
   }
+}
+
+/** Old paper: stains, fibres, darkened torn edges and a drop shadow. Painted once. */
+function paintParchment(s: Phaser.Scene): void {
+  const pad = 14;
+  const tex = s.textures.createCanvas('parchment', W + pad * 2, H + pad * 2);
+  if (!tex) return;
+  const x = tex.getContext();
+  let seed = 5;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  x.beginPath();
+  const edge: [number, number][] = [];
+  const step = 7;
+  for (let i = 0; i <= W; i += step) edge.push([i, rnd() * 3.5]);
+  for (let i = 0; i <= H; i += step) edge.push([W - rnd() * 3.5, i]);
+  for (let i = W; i >= 0; i -= step) edge.push([i, H - rnd() * 3.5]);
+  for (let i = H; i >= 0; i -= step) edge.push([rnd() * 3.5, i]);
+  edge.forEach(([a, b]) => x.lineTo(a + pad, b + pad));
+  x.closePath();
+  x.shadowColor = 'rgba(0,0,0,0.8)';
+  x.shadowBlur = 12;
+  x.shadowOffsetY = 4;
+  const g = x.createLinearGradient(0, 0, W * 0.6, H);
+  g.addColorStop(0, '#e6d5ae');
+  g.addColorStop(0.5, '#d9c393');
+  g.addColorStop(1, '#bd9f6b');
+  x.fillStyle = g;
+  x.fill();
+  x.shadowColor = 'transparent';
+  x.clip();
+  for (let i = 0; i < 46; i++) {
+    const [px, py, r] = [rnd() * W + pad, rnd() * H + pad, 14 + rnd() * 70];
+    const f = x.createRadialGradient(px, py, 0, px, py, r);
+    const dark = rnd() < 0.55;
+    f.addColorStop(0, dark ? 'rgba(110,70,28,0.13)' : 'rgba(255,246,220,0.16)');
+    f.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = f;
+    x.fillRect(px - r, py - r, r * 2, r * 2);
+  }
+  for (let i = 0; i < 1500; i++) {
+    x.fillStyle = rnd() < 0.5 ? 'rgba(70,42,14,0.14)' : 'rgba(255,250,230,0.16)';
+    x.fillRect(rnd() * W + pad, rnd() * H + pad, 1 + rnd() * 5, 0.8);
+  }
+  // Scorched edges.
+  x.lineWidth = 26;
+  x.strokeStyle = 'rgba(74,38,10,0.10)';
+  for (const w of [30, 20, 11, 5]) {
+    x.lineWidth = w;
+    x.strokeRect(pad, pad, W, H);
+  }
+  x.lineWidth = 1;
+  x.strokeStyle = 'rgba(74,44,16,0.45)';
+  x.strokeRect(pad + 14.5, pad + 14.5, W - 29, H - 29);
+  tex.refresh();
 }

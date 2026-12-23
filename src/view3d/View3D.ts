@@ -1,12 +1,17 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ActorView, MapDescription, ViewEvent, WorldSnapshot } from '../view/types';
 import { PX_PER_UNIT, cameraPosition, DEFAULT_RIG, groundHit, headingToYaw, toScene, toWorld } from './coords';
-import { geo, toon } from './materials';
-import { buildObstacle, buildPickup, buildPortal, buildProjectile } from './models';
+import { geo } from './materials';
+import { buildPickup, buildPortal, buildProjectile, shotColor } from './models';
 import { buildCharacter, type CharacterId, type CharacterRig } from './characters';
 import { bodyScale, motion } from './anim';
-import { mergeStatic } from './merge';
-import { buildScenery, LOOK, type Scenery } from './scenery';
+import { buildScenery, sculptedObstacle, type Scenery } from './scenery';
+import { Air, environment, Lens, MOOD, type Mood } from './atmosphere';
+import { Particles } from './particles';
+import { SHARED } from './pbr';
+import { glow, glowMap, scorchTexture } from './glow';
+import { createRng } from '../systems/rng';
 import type { Quality } from '../view/quality';
 
 const u = (px: number) => px / PX_PER_UNIT;
@@ -50,37 +55,59 @@ export class View3D {
   /** Where the camera looks (scene units): follows the kiwi with a little lag, like the 2D camera. */
   private focus: THREE.Vector3 | null = null;
   private quality: Quality = 'high';
+  private back: THREE.DirectionalLight;
+  private flash: THREE.PointLight;
+  /** Follows the kiwi, so its face reads even in deep shade. */
+  private lantern = new THREE.PointLight(0xffcf9a, 55, 20, 1.6);
+  private flashUntil = 0;
+  private sparks = new Particles(700, 'spark');
+  private smoke = new Particles(260, 'smoke');
+  private lens: Lens;
+  private air: Air | null = null;
+  private mood: Mood = MOOD.bush;
+  private hurtAt = -1e9;
+  private kiwiRig: CharacterRig | null = null;
 
   constructor(parent: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(this.ratio());
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping; // Low quality; High uses the lens' own film curve
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.canvas = this.renderer.domElement;
     this.canvas.className = 'view3d';
     parent.prepend(this.canvas); // behind Phaser's canvas
 
     this.camera = new THREE.PerspectiveCamera(DEFAULT_RIG.fovDeg, 1, 0.5, 400);
-    this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1.4);
-    this.sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
+    this.sun = new THREE.DirectionalLight(0xffffff, 3);
+    this.back = new THREE.DirectionalLight(0xffffff, 1);
+    this.flash = new THREE.PointLight(0xffb050, 0, 22, 1.6);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     const s = this.sun.shadow.camera;
-    s.left = -40;
-    s.right = 40;
-    s.top = 40;
-    s.bottom = -40;
+    s.left = -34;
+    s.right = 34;
+    s.top = 30;
+    s.bottom = -30;
     s.near = 1;
     s.far = 160;
-    this.sun.shadow.bias = -0.0005;
-    this.scene.add(this.hemi, this.sun, this.sun.target, this.mapGroup, this.actorGroup);
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.05;
+    this.sun.shadow.radius = 2.5;
+    this.scene.add(this.hemi, this.sun, this.sun.target, this.back, this.back.target, this.flash, this.lantern, this.mapGroup, this.actorGroup, this.smoke.points, this.sparks.points);
+    this.lens = new Lens(this.renderer, this.scene, this.camera);
 
     this.crosshair = new THREE.Mesh(
-      geo('crosshair', () => new THREE.RingGeometry(0.45, 0.6, 32)),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthTest: false }),
+      geo('crosshair', () => crosshairShape()),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.25, 0.8), transparent: true, opacity: 0.95, depthTest: false, fog: false }),
     );
     this.crosshair.rotation.x = -Math.PI / 2;
     this.crosshair.renderOrder = 10;
+    // Dark edge, so it also shows on snow and sand.
+    const edge = new THREE.Mesh(geo('crosshairEdge', () => crosshairShape(0.055)), new THREE.MeshBasicMaterial({ color: 0x0b0f0e, transparent: true, opacity: 0.6, depthTest: false, fog: false }));
+    edge.renderOrder = 9;
+    this.crosshair.add(edge);
     this.scene.add(this.crosshair);
 
     const resize = () => this.resize();
@@ -93,7 +120,6 @@ export class View3D {
   setQuality(q: Quality): void {
     if (q === this.quality) return;
     this.quality = q;
-    this.renderer.setPixelRatio(q === 'high' ? Math.min(window.devicePixelRatio, 1.5) : 0.75);
     this.resize();
     this.renderer.shadowMap.enabled = q === 'high';
     this.sun.castShadow = q === 'high';
@@ -102,6 +128,11 @@ export class View3D {
       for (const mat of Array.isArray(m) ? m : m ? [m] : []) mat.needsUpdate = true; // recompile for the shadow change
     });
     this.scenery?.setDensity(q === 'high' ? 1 : 0.5);
+  }
+
+  /** Pixels per CSS pixel: sharp on High without drowning 4K screens. */
+  private ratio(): number {
+    return this.quality === 'high' ? Math.min(window.devicePixelRatio, 1.5) : 0.75;
   }
 
   show(): void {
@@ -115,85 +146,61 @@ export class View3D {
   private resize(): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    this.renderer.setPixelRatio(this.ratio());
     this.renderer.setSize(w, h, true);
+    this.lens?.setSize(w, h, this.ratio());
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
 
   /** Builds the scenery for a chapter. Call once per chapter (each game scene start). */
-  setMap(map: MapDescription, groundSource: CanvasImageSource | null): void {
+  setMap(map: MapDescription): void {
     for (const obj of [...this.mapGroup.children]) this.mapGroup.remove(obj);
     for (const obj of [...this.actorGroup.children]) this.actorGroup.remove(obj);
+    for (const f of this.fx) this.scene.remove(f.obj);
+    if (this.portal) this.scene.remove(this.portal);
+    this.air?.dispose();
     this.obstacles.clear();
     this.canopies = [];
     this.actors.clear();
     this.fx = [];
     this.rings.clear();
+    this.sparks.clear();
+    this.smoke.clear();
     this.portal = null;
+    this.kiwiRig = null;
     this.focus = null; // snap to the kiwi on the first frame of a chapter
 
-    const look = LOOK[map.biome];
-    this.scene.background = new THREE.Color(look.horizon);
-    this.scene.fog = new THREE.Fog(look.horizon, 90, 260);
-    this.hemi.color.set(look.hemi[0]);
-    this.hemi.groundColor.set(look.hemi[1]);
-    this.hemi.intensity = look.hemi[2];
-    this.sun.color.set(look.sun[0]);
-    this.sun.intensity = look.sun[1];
+    const mood = (this.mood = MOOD[map.biome]);
+    this.scene.background = new THREE.Color(mood.fog);
+    this.scene.fog = new THREE.FogExp2(mood.fog, mood.fogDensity);
+    this.scene.environment?.dispose();
+    this.scene.environment = environment(this.renderer, mood);
+    this.scene.environmentIntensity = 0.75;
+    this.hemi.color.set(mood.hemi[0]);
+    this.hemi.groundColor.set(mood.hemi[1]);
+    this.hemi.intensity = mood.hemi[2];
+    this.sun.color.set(mood.sun[0]);
+    this.sun.intensity = mood.sun[1];
+    this.back.color.set(mood.back[0]);
+    this.back.intensity = mood.back[1];
+    SHARED.uRim.value.setRGB(...mood.rim);
+    this.lantern.intensity = mood.lantern;
+    this.lens.setMood(mood);
+    this.renderer.toneMappingExposure = mood.grade.exposure * 1.05;
 
-    const W = u(map.width);
-    const H = u(map.height);
-    // Ground, textured with the same tile the 2D view uses.
-    const groundMat = new THREE.MeshToonMaterial({ color: groundSource ? 0xffffff : look.horizon });
-    if (groundSource) {
-      const tex = new THREE.CanvasTexture(groundSource as HTMLCanvasElement);
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(map.width / 64, map.height / 64);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      groundMat.map = tex;
-    }
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(W, H), groundMat);
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(W / 2, 0, H / 2);
-    ground.receiveShadow = true;
-    // Sky, decoration, edges and water around and on the arena.
     this.scenery = buildScenery(map);
     this.scenery.setDensity(this.quality === 'high' ? 1 : 0.5);
-    this.mapGroup.add(ground, this.scenery.group);
-
+    this.air = new Air(mood, { w: u(map.width), h: u(map.height) }, createRng(map.width + 3));
+    this.mapGroup.add(this.scenery.group, this.air.group);
     for (const o of map.obstacles) {
-      const obj = buildObstacle(o.type, map.biome, o.w, o.h, o.id);
-      mergeStatic(obj);
+      const obj = sculptedObstacle(o.type, map.biome, o.w, o.h, o.id);
       const p = toScene(o.x, o.y);
       obj.position.set(p.x, 0, p.z);
-      obj.rotation.y = (o.id * 1.7) % (Math.PI * 2) * (o.type === 'tree' || o.type === 'rock' ? 1 : 0); // vary trees and rocks
       this.obstacles.set(o.id, obj);
       if (obj.userData.canopy) this.canopies.push(obj);
       this.mapGroup.add(obj);
     }
-    const flat = (e: { x: number; y: number; rx: number; ry: number }, color: number, y: number, opacity: number) => {
-      const m = new THREE.Mesh(geo('disc', () => new THREE.CircleGeometry(1, 40)), new THREE.MeshStandardMaterial({ color, roughness: 0.05, metalness: 0.15, transparent: true, opacity }));
-      m.rotation.x = -Math.PI / 2;
-      m.scale.set(u(e.rx), u(e.ry), 1);
-      const p = toScene(e.x, e.y, y);
-      m.position.set(p.x, y, p.z);
-      m.receiveShadow = true;
-      this.mapGroup.add(m);
-    };
-    for (const e of map.ice) {
-      flat(e, 0xcdeeff, 0.02, 0.9);
-      // Light streaks so it reads as glossy ice.
-      for (const k of [-0.3, 0.15]) {
-        const streak = new THREE.Mesh(geo('streak', () => new THREE.PlaneGeometry(1, 0.12)), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 }));
-        streak.rotation.set(-Math.PI / 2, 0, 0.6);
-        streak.scale.set(u(e.rx) * 0.7, u(e.ry) * 0.8, 1);
-        const p = toScene(e.x + e.rx * k, e.y - e.ry * k * 0.6);
-        streak.position.set(p.x, 0.03, p.z);
-        this.mapGroup.add(streak);
-      }
-    }
-    for (const e of map.rockPools) flat(e, 0x2f7f9b, 0.02, 0.9);
-
   }
 
   /** Visual effect from the game: build it now, animate it in render(). */
@@ -211,54 +218,58 @@ export class View3D {
     const basic = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
     switch (e.type) {
       case 'hit': {
-        const m = glow(e.tint, 1.4, 0.9);
-        m.position.copy(at(e.x, e.y, 0.9));
-        add(m, 160, (t) => {
-          m.scale.setScalar(1.4 + t * 1.2);
-          m.material.opacity = 0.9 * (1 - t);
+        const p = at(e.x, e.y, 0.9);
+        const m = glow(e.tint, 1.6, 1);
+        m.position.copy(p);
+        add(m, 140, (t) => {
+          m.scale.setScalar(1.6 + t * 1.4);
+          m.material.opacity = 1 - t;
         });
+        this.sparks.burst({ n: 9, at: p, color: e.tint, speed: 7, up: 5, size: 0.16, life: 320, gain: 2.5, gravity: 16 }, this.now);
         break;
       }
       case 'death':
       case 'snowPuff': {
-        const color = e.type === 'snowPuff' ? 0xffffff : 0xdddddd;
-        const m = new THREE.Mesh(geo('fxPuff', () => new THREE.SphereGeometry(1, 12, 8)), basic(color, 0.7));
-        m.position.copy(at(e.x, e.y, 0.6));
-        add(m, 320, (t) => {
-          m.scale.setScalar(0.5 + t * 1.6);
-          (m.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - t);
-        });
+        const snow = e.type === 'snowPuff';
+        const p = at(e.x, e.y, 0.5);
+        this.smoke.burst({ n: snow ? 12 : 9, at: p, color: snow ? 0xf2f7ff : 0x9a938a, speed: 2.6, up: 2.2, size: 1.7, grow: 1.4, life: 650, alpha: snow ? 0.75 : 0.5, gravity: 0.4, drag: 3, spread: 0.6 }, this.now);
+        if (!snow) this.smoke.burst({ n: 12, at: p, color: 0x4a3a2c, speed: 5, up: 6, size: 0.30, life: 800, alpha: 1, gravity: 9, drag: 2.2, spread: 0.5 }, this.now);
         break;
       }
       case 'blast': {
         const r = u(e.radius);
-        const m = new THREE.Mesh(geo('fxBlast', () => new THREE.SphereGeometry(1, 20, 12)), basic(0xfff1c4, 0.7));
-        m.position.copy(at(e.x, e.y, 0.2));
-        add(m, 280, (t) => {
-          m.scale.set(r * (0.4 + t * 0.7), r * 0.5 * (1 - t), r * (0.4 + t * 0.7));
-          (m.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - t);
-        });
-        const flash = glow(0xffd890, r * 2.6, 1);
-        flash.position.copy(at(e.x, e.y, 1.2));
-        add(flash, 260, (t) => (flash.material.opacity = 1 - t));
+        const p = at(e.x, e.y, 0.5);
+        const flash = glow(0xffc070, r * 3, 1);
+        flash.material.depthTest = false; // or the ground would cut it off in a straight line
+        flash.position.set(p.x, 1.2, p.z);
+        add(flash, 240, (t) => (flash.material.opacity = 1 - t));
+        this.sparks.burst({ n: 26, at: p, color: 0xff7a26, speed: r * 2.6, up: r * 1.6, size: r * 0.62, grow: 0.8, life: 300, gain: 1.6, gravity: 1, drag: 4, spread: r * 0.4 }, this.now);
+        this.sparks.burst({ n: 34, at: p, color: 0xffb04a, speed: r * 5, up: r * 3.2, size: 0.17, life: 750, gain: 3, gravity: 15, drag: 1.2 }, this.now);
+        this.smoke.burst({ n: 16, at: p, color: 0x2c2723, speed: r * 1.5, up: 3, size: r * 0.75, grow: 1.3, life: 1300, alpha: 0.6, gravity: -1.2, drag: 2.4, spread: r * 0.5 }, this.now);
+        this.smoke.burst({ n: 14, at: p, color: 0x3a2c1e, speed: r * 3, up: r * 3, size: 0.26, life: 900, alpha: 1, gravity: 18, drag: 0.8 }, this.now);
+        this.light(p, 0xff9a40, 90, 260);
         if (e.scorch) {
-          const s = new THREE.Mesh(geo('disc', () => new THREE.CircleGeometry(1, 40)), basic(0x1b120a, 0.35));
-          s.rotation.x = -Math.PI / 2;
-          s.scale.setScalar(r * 0.55);
+          const s = new THREE.Mesh(geo('scorch', () => new THREE.PlaneGeometry(2, 2)), new THREE.MeshBasicMaterial({ map: scorchTexture(), color: 0x0c0806, transparent: true, opacity: 0.75, depthWrite: false }));
+          s.rotation.set(-Math.PI / 2, 0, (e.x + e.y) % 6);
+          s.scale.setScalar(r * 0.95);
           s.position.copy(at(e.x, e.y, 0.03));
-          add(s, 4000, (t) => ((s.material as THREE.MeshBasicMaterial).opacity = t < 0.6 ? 0.35 : 0.35 * (1 - (t - 0.6) / 0.4)));
+          add(s, 5000, (t) => ((s.material as THREE.MeshBasicMaterial).opacity = t < 0.6 ? 0.75 : 0.75 * (1 - (t - 0.6) / 0.4)));
         }
         break;
       }
       case 'shockwave': {
-        const m = new THREE.Mesh(geo('fxWave', () => new THREE.TorusGeometry(1, 0.08, 8, 48)), basic(0xffd23f, 0.9));
+        const m = new THREE.Mesh(geo('fxWave', () => new THREE.TorusGeometry(1, 0.08, 8, 48)), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.7, 0.5), transparent: true, depthWrite: false }));
         m.rotation.x = -Math.PI / 2;
         m.position.copy(at(e.x, e.y, 0.4));
         add(m, 400, (t) => {
           m.scale.setScalar(0.5 + u(e.radius) * t);
           (m.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t);
         });
+        this.sparks.burst({ n: 60, at: at(e.x, e.y, 0.5), color: 0xffd26a, speed: u(e.radius) * 3, up: 3, size: 0.2, life: 600, gain: 2.4, gravity: 5, drag: 2.5 }, this.now);
+        this.smoke.burst({ n: 18, at: at(e.x, e.y, 0.2), color: 0xb9ab92, speed: u(e.radius) * 2.2, up: 0.8, size: 1.8, grow: 1.2, life: 700, alpha: 0.35, gravity: 0, drag: 3 }, this.now);
+        this.light(at(e.x, e.y, 1.5), 0xffd070, 80, 380);
         const flash = glow(0xffd23f, 6, 1);
+        flash.material.depthTest = false;
         flash.position.copy(at(e.x, e.y, 1.2));
         add(flash, 450, (t) => {
           flash.scale.setScalar(6 + u(e.radius) * 1.5 * t);
@@ -267,7 +278,7 @@ export class View3D {
         break;
       }
       case 'lob': {
-        const m = new THREE.Mesh(geo('fxEgg', () => new THREE.SphereGeometry(0.35, 12, 8)), toon(0xf4ecd8));
+        const m = new THREE.Mesh(geo('fxEgg', () => new THREE.SphereGeometry(0.35, 12, 8)), new THREE.MeshStandardMaterial({ color: 0xf1e6cc, roughness: 0.35 }));
         m.scale.set(0.9, 1.2, 0.9);
         m.castShadow = true;
         const from = at(e.fromX, e.fromY);
@@ -313,8 +324,16 @@ export class View3D {
         this.shakeAmp = Math.min(1.2, e.intensity * 60);
         break;
       case 'kiwiHurt':
-        break; // the red screen-edge flash is part of the HUD, already on top
+        this.hurtAt = this.now; // the lens reacts; the red screen-edge flash is part of the HUD
     }
+  }
+
+  /** A brief burst of light on everything around it. One lamp, reused: the newest flash wins. */
+  private light(at: THREE.Vector3, color: number, power: number, ms: number): void {
+    this.flash.position.set(at.x, 2.4, at.z);
+    this.flash.color.set(color);
+    this.flash.userData = { power, ms };
+    this.flashUntil = this.now + ms;
   }
 
   /** Draws one frame from the game's snapshot. */
@@ -324,23 +343,36 @@ export class View3D {
     this.now = s.time;
     const seen = new Set<number>();
 
-    this.syncCharacter(s.kiwi, 'kiwi', s.kiwi.pose, 1, dtMs, seen);
+    SHARED.uTime.value = s.time / 1000;
+    this.kiwiRig = this.syncCharacter(s.kiwi, 'kiwi', s.kiwi.pose, 1, dtMs, seen).userData.rig as CharacterRig;
     for (const e of s.enemies) {
       // Underground (the Matriarch tunnelling): the game hides her; the 3D view shows her snow mound.
       const burrowed = e.untargetable && !e.visible;
       this.syncCharacter({ ...e, visible: e.visible || burrowed }, e.kind, burrowed ? 'burrowed' : e.pose, e.boss ? 1.15 : 1, dtMs, seen);
     }
     for (const p of s.projectiles) {
-      const obj = this.ensure(p.id, `shot:${p.texture}`, () => buildProjectile(p.texture), seen);
       const pos = toScene(p.x, p.y);
+      const fresh = !this.actors.has(p.id);
+      const obj = this.ensure(p.id, `shot:${p.texture}`, () => buildProjectile(p.texture, p.hostile), seen);
+      if (fresh && !p.hostile) {
+        // Muzzle flash and recoil.
+        this.kiwiRig?.kick?.();
+        const at = new THREE.Vector3(pos.x, 1.2, pos.z);
+        const m = glow(shotColor(p.texture), 1.9, 0.9);
+        m.position.copy(at);
+        this.scene.add(m);
+        this.fx.push({ obj: m, start: this.now, end: this.now + 70, update: (t) => (m.material.opacity = 0.9 * (1 - t)) });
+        this.sparks.burst({ n: 4, at, color: shotColor(p.texture), speed: 5, up: 2, size: 0.13, life: 200, gain: 2.5 }, this.now);
+      }
       obj.position.set(pos.x, 0, pos.z);
       obj.rotation.y = headingToYaw(p.rotation);
     }
     for (const p of s.pickups) {
       const obj = this.ensure(p.id, `pickup:${p.kind}`, () => {
         const pick = buildPickup(p.kind);
-        const halo = glow(p.kind === 'honey' ? 0xffd23f : p.kind === 'feather' ? 0x6fd0ff : 0xff7a3a, 2.6, 0.7);
+        const halo = glow(p.kind === 'honey' ? 0xffb52e : p.kind === 'feather' ? 0x4fc0ff : 0xff7a3a, 4.2, 0.55);
         halo.position.y = 0.9;
+        halo.material.depthTest = false; // or the ground would cut it off in a straight line
         pick.add(halo);
         return pick;
       }, seen);
@@ -348,8 +380,8 @@ export class View3D {
       obj.position.set(pos.x, 0, pos.z);
       obj.visible = p.visible;
       const spin = obj.userData.spin as THREE.Object3D;
-      spin.rotation.y = s.time / 400;
-      spin.position.y = 0.9 + Math.sin(s.time / 220) * 0.15;
+      spin.rotation.y = p.kind === 'feather' ? -Math.PI / 2 + Math.sin(s.time / 600) * 0.7 : s.time / 700; // a feather is flat: it sways, facing the camera
+      spin.position.y = 0.35 + Math.sin(s.time / 320) * 0.14;
     }
     for (const [id, obj] of this.actors) {
       if (!seen.has(id)) {
@@ -361,9 +393,6 @@ export class View3D {
     // Portal.
     if (s.portal && !this.portal) {
       this.portal = buildPortal();
-      const halo = glow(0x9b7aff, 7, 0.9);
-      halo.position.y = 1.9;
-      this.portal.add(halo);
       this.scene.add(this.portal);
     }
     if (this.portal) {
@@ -373,7 +402,7 @@ export class View3D {
       } else {
         const p = toScene(s.portal.x, s.portal.y);
         this.portal.position.set(p.x, 0, p.z);
-        (this.portal.userData.spin as THREE.Object3D).rotation.z = s.time / 300;
+        if (Math.random() < 0.3) this.sparks.burst({ n: 1, at: new THREE.Vector3(p.x, 0.3, p.z), color: 0x7fe8e0, speed: 0.6, up: 3.5, size: 0.2, life: 1300, gain: 2, gravity: -0.6, spread: 1.6 }, this.now);
         this.portal.lookAt(this.camera.position.x, 0, this.camera.position.z);
       }
     }
@@ -388,11 +417,14 @@ export class View3D {
       }
     }
 
-    // Canopies fade when the kiwi or an enemy is under them, like in 2D.
+    // Crowns fade when the kiwi or an enemy is under them, or hidden behind them from the camera.
     const movers = [s.kiwi, ...s.enemies].map((a) => toScene(a.x, a.y));
     for (const c of this.canopies) {
-      const under = movers.some((m) => Math.hypot(m.x - c.position.x, m.z - c.position.z) < 2.6);
-      setOpacity(c, under ? 0.35 : 1);
+      const under = movers.some((m) => {
+        const dz = c.position.z - m.z;
+        return Math.abs(m.x - c.position.x) < 3.8 && dz > -3 && dz < 8;
+      });
+      fadeLeaves(c, under ? 0.22 : 1);
     }
 
     // Water: waves, and the tide sliding in from the sea.
@@ -409,13 +441,25 @@ export class View3D {
       return true;
     });
 
+    const viewHeight = this.canvas.height;
+    this.sparks.update(s.time, viewHeight);
+    this.smoke.update(s.time, viewHeight);
+    const left = this.flashUntil - s.time;
+    const f = this.flash.userData as { power?: number; ms?: number };
+    this.flash.intensity = left > 0 ? (f.power ?? 0) * (left / (f.ms ?? 1)) : 0;
+
     // Crosshair on the ground.
     const aim = toScene(s.aim.x, s.aim.y);
     this.crosshair.position.set(aim.x, 0.06, aim.z);
+    this.crosshair.rotation.z = s.time / 1400;
 
     // Camera: angled, following the kiwi with a little lag (the 2D camera is switched off in 3D, so it
     // doesn't update and can't be used); plus shake.
+    // It also leans a little toward the crosshair, to show more of what you're shooting at.
     const k = toScene(s.kiwi.x, s.kiwi.y);
+    this.lantern.position.set(k.x + 1.5, 8, k.z + 5);
+    k.x += Math.max(-2.5, Math.min(2.5, (aim.x - k.x) * 0.1));
+    k.z += Math.max(-2.5, Math.min(2.5, (aim.z - k.z) * 0.1));
     if (!this.focus) this.focus = new THREE.Vector3(k.x, 0, k.z);
     else this.focus.lerp(new THREE.Vector3(k.x, 0, k.z), 0.12);
     const target = { x: this.focus.x, y: 0, z: this.focus.z };
@@ -424,10 +468,19 @@ export class View3D {
     this.camera.position.set(cam.x + (Math.random() - 0.5) * shake, cam.y, cam.z + (Math.random() - 0.5) * shake);
     this.camera.lookAt(target.x, 0, target.z);
     // Sun and its shadow box follow the action.
-    this.sun.position.set(target.x - 25, 50, target.z - 15);
-    this.sun.target.position.set(target.x, 0, target.z);
+    // Snapped to whole shadow pixels, or shadow edges would crawl as the camera moves.
+    const step = 68 / 2048;
+    const sx = Math.round(target.x / step) * step;
+    const sz = Math.round((target.z - 3) / step) * step;
+    const [ax, ay, az] = this.mood.sunAt;
+    this.sun.position.set(sx + ax * 1.6, ay * 1.6, sz + az * 1.6);
+    this.sun.target.position.set(sx, 0, sz);
+    this.back.position.set(target.x + 18, 16, target.z - 26);
+    this.back.target.position.set(target.x, 0, target.z);
+    this.air?.update(s.time / 1000, this.focus, viewHeight);
 
-    this.renderer.render(this.scene, this.camera);
+    if (this.quality === 'high') this.lens.render(s.time / 1000, Math.max(0, 1 - (s.time - this.hurtAt) / 350));
+    else this.renderer.render(this.scene, this.camera);
   }
 
   /** World point (pixels) under a screen point (pixels), for aiming. */
@@ -469,6 +522,7 @@ export class View3D {
       const rig = buildCharacter(id);
       rig.root.userData.rig = rig;
       rig.root.userData.tintTarget = rig.body;
+      rig.root.add(contactShadow(rig, id));
       return rig.root;
     }, seen);
     const rig = obj.userData.rig as CharacterRig;
@@ -486,14 +540,12 @@ export class View3D {
     obj.scale.set(sc.length * size, sc.height * size, sc.width * size);
     obj.visible = a.visible && a.alpha > 0.5; // the kiwi blinks while it can't be hurt
     rig.animate({ dtMs, time: this.now, speed: m.speed, pose });
-    // Hit flash and frost tint on the body.
-    const body = obj.userData.tintTarget as THREE.Mesh | undefined;
-    if (body) {
-      const mat = body.material as THREE.MeshToonMaterial;
-      if (mat.emissive) {
-        mat.emissive.set(a.tint ?? 0x000000);
-        mat.emissiveIntensity = a.tint === 0xffffff ? 0.9 : 0.45;
-      }
+    // Hit flash and frost tint, on the whole character (or just the body of a code-built one).
+    const mats = rig.materials ?? [(obj.userData.tintTarget as THREE.Mesh).material as THREE.MeshStandardMaterial];
+    for (const mat of mats) {
+      if (!mat.emissive) continue;
+      mat.emissive.set(a.tint ?? 0x000000);
+      mat.emissiveIntensity = a.tint === 0xffffff ? 0.75 : 0.28;
     }
     // "!" before attacks, stars while dazed.
     let icon = obj.userData.icon as THREE.Sprite | undefined;
@@ -514,18 +566,53 @@ export class View3D {
   }
 }
 
-function setOpacity(obj: THREE.Object3D, target: number): void {
-  obj.traverse((o) => {
-    const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-    if (!m || (o as THREE.Mesh).material === undefined) return;
-    if (!o.userData.ownMat) {
-      (o as THREE.Mesh).material = m.clone(); // fade this tree only
-      o.userData.ownMat = true;
+/** Eases a tree's crown toward an opacity. The cut-out threshold follows, or faint leaves would vanish entirely. */
+function fadeLeaves(tree: THREE.Object3D, target: number): void {
+  const leaves = tree.userData.leaves as THREE.MeshStandardMaterial[] | undefined;
+  const mats = leaves ?? [];
+  if (!leaves)
+    tree.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (!o.userData.ownMat) {
+        mesh.material = (mesh.material as THREE.Material).clone(); // fade this tree only
+        o.userData.ownMat = true;
+      }
+      mats.push(mesh.material as THREE.MeshStandardMaterial);
+    });
+  for (const m of mats) {
+    const next = m.opacity + (target - m.opacity) * 0.2;
+    m.opacity = Math.abs(next - target) < 0.01 ? target : next;
+    const clear = m.opacity < 1;
+    if (m.transparent !== clear) {
+      m.transparent = clear;
+      if (leaves) m.alphaToCoverage = !clear; // smooth edges while solid; plain blending while faded
+      m.needsUpdate = true;
     }
-    const mat = (o as THREE.Mesh).material as THREE.Material;
-    mat.transparent = true;
-    mat.opacity += (target - mat.opacity) * 0.25;
-  });
+    if (leaves) m.alphaTest = (m.userData.cut as number) * m.opacity;
+  }
+}
+
+/** A soft dark patch under a character: grounds it in both qualities, and is the only shadow in Low. */
+function contactShadow(rig: CharacterRig, id: CharacterId): THREE.Mesh {
+  const box = new THREE.Box3().setFromObject(rig.root);
+  const size = box.getSize(new THREE.Vector3());
+  const m = new THREE.Mesh(
+    geo('contact', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)),
+    new THREE.MeshBasicMaterial({ map: glowMap(), color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false }),
+  );
+  m.scale.set(size.x * (id === 'kiwi' ? 0.95 : 1.05), 1, size.z * 1.35);
+  m.position.y = 0.025;
+  m.userData.contact = true;
+  return m;
+}
+
+/** Four ticks and a dot: easy to see on any ground without hiding what's under it. */
+function crosshairShape(grow = 0): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [new THREE.CircleGeometry(0.075 + grow, 12)];
+  const a = 0.35 - grow * 1.6;
+  for (let i = 0; i < 4; i++) parts.push(new THREE.RingGeometry(0.5 - grow, 0.6 + grow, 8, 1, i * (Math.PI / 2) + a, Math.PI / 2 - 2 * a));
+  return mergeGeometries(parts)!;
 }
 
 const textCache = new Map<string, THREE.SpriteMaterial>();
@@ -537,7 +624,7 @@ function textSprite(text: string, color: string, size: number): THREE.Sprite {
   if (!mat) {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d')!;
-    const font = `bold ${size * 2}px sans-serif`;
+    const font = `700 ${size * 2}px 'Barlow Condensed', sans-serif`;
     ctx.font = font;
     canvas.width = Math.ceil(ctx.measureText(text).width) + 24;
     canvas.height = size * 2 + 24;
@@ -561,6 +648,8 @@ function textSprite(text: string, color: string, size: number): THREE.Sprite {
   return sprite;
 }
 
+export { loadAssets } from './assets';
+
 /** Creates the 3D view; null if WebGL isn't available (then the game stays 2D). */
 export function createView3D(): View3D | null {
   try {
@@ -569,25 +658,4 @@ export function createView3D(): View3D | null {
     console.warn('3D view unavailable, staying in 2D', err);
     return null;
   }
-}
-
-let glowTexture: THREE.CanvasTexture | null = null;
-
-/** A soft additive light sprite: cheap glow for effects, portal and pickups. */
-export function glow(color: number, size: number, opacity = 0.8): THREE.Sprite {
-  if (!glowTexture) {
-    const c = document.createElement('canvas');
-    c.width = c.height = 64;
-    const ctx = c.getContext('2d')!;
-    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, 'rgba(255,255,255,1)');
-    g.addColorStop(0.35, 'rgba(255,255,255,0.45)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 64, 64);
-    glowTexture = new THREE.CanvasTexture(c);
-  }
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color, blending: THREE.AdditiveBlending, transparent: true, opacity, depthWrite: false }));
-  s.scale.setScalar(size);
-  return s;
 }

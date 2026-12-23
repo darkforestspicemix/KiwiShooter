@@ -34,7 +34,7 @@ export interface CameraRig {
   fovDeg: number;
 }
 
-export const DEFAULT_RIG: CameraRig = { pitchDeg: 55, distance: 46, fovDeg: 40 };
+export const DEFAULT_RIG: CameraRig = { pitchDeg: 49, distance: 34.5, fovDeg: 38 };
 
 /** Where the camera sits to look at `target` from the rig's angle, with the top of the screen pointing to -Z (up the map). */
 export function cameraPosition(target: V3, rig: CameraRig = DEFAULT_RIG): V3 {

@@ -1,0 +1,370 @@
+"""Key art and portraits: python scenes.py key|portrait:<id>|weapon... [scale] [samples]"""
+import math
+import os
+import sys
+
+import numpy as np
+
+from kit import *
+import critters
+import kiwi
+import mats as M
+import nature as T
+from PIL import Image
+from scipy.ndimage import gaussian_filter as blur
+
+REGRADE = bool(os.environ.get('REGRADE'))  # reuse the last render, redo only mist and grade
+OUT = os.environ.get('ART_OUT', CACHE)
+C = lambda *v: np.array(v, float)
+
+
+def pose(parts, pivots, rot):
+    """rot: {node: (rx, ry, rz)} about each part's pivot."""
+    bpy.context.view_layer.update()
+    for node, e in rot.items():
+        pv = Matrix.Translation(Vector(pivots[node]))
+        m = pv @ Matrix.Rotation(e[2], 4, 'Z') @ Matrix.Rotation(e[1], 4, 'Y') @ Matrix.Rotation(e[0], 4, 'X') @ pv.inverted()
+        for o in parts[node]:
+            o.matrix_world = m @ o.matrix_world
+    bpy.context.view_layer.update()
+
+
+def place(objs, loc, rz=0.0, s=1.0, tilt=(0, 0)):
+    bpy.context.view_layer.update()
+    m = Matrix.Translation(Vector(loc)) @ Matrix.Rotation(rz, 4, 'Z') @ Matrix.Rotation(tilt[1], 4, 'Y') @ Matrix.Rotation(tilt[0], 4, 'X') @ Matrix.Scale(s, 4)
+    for o in objs:
+        o.matrix_world = m @ o.matrix_world
+
+
+def dup(objs, loc, rz=0.0, s=1.0, tilt=(0, 0)):
+    out = [link(bpy.data.objects.new(o.name, o.data)) for o in objs]
+    place(out, loc, rz, s, tilt)
+    return out
+
+
+def flat(parts, skip=()):
+    return [o for k, v in parts.items() if k not in skip for o in v]
+
+
+def hide(objs):
+    for o in objs:
+        o.hide_render = True
+
+
+def critter(kind, loc, rz, s, rot=None, detail=0.7):
+    p, pv = critters.ALL[kind](detail)
+    if 'ball' in p:
+        hide(p['ball'])
+    if rot:
+        pose(p, pv, rot)
+    o = flat(p, ('ball',))
+    place(o, loc, rz, s)
+    return o
+
+
+def shoot(name, w, h, samples, fog, mist, grade, flip=False, shafts=0.0, seed=1, embers=0, ember_box=None):
+    """Renders with depth, then adds mist, light shafts, embers and a film grade."""
+    import OpenEXR
+    s = bpy.context.scene
+    vl = s.view_layers[0]
+    vl.use_pass_z = True
+    path = os.path.join(CACHE, name + '.exr')
+    s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = w, h, 100
+    c = s.cycles
+    c.samples, c.use_denoising, c.denoiser = samples, True, 'OPENIMAGEDENOISE'
+    c.use_adaptive_sampling, c.adaptive_threshold = True, 0.03
+    c.max_bounces, c.transparent_max_bounces = 5, 14
+    s.render.image_settings.media_type = 'MULTI_LAYER_IMAGE'
+    s.render.image_settings.file_format = 'OPEN_EXR_MULTILAYER'
+    s.render.image_settings.color_depth = '32'
+    s.render.filepath = path
+    if not REGRADE:
+        bpy.ops.render.render(write_still=True)
+    ch = {k: v for p in OpenEXR.File(path, separate_channels=True).parts for k, v in p.channels.items()}
+    g = lambda end: next(np.array(v.pixels) for k, v in ch.items() if k.endswith(end))
+    rgb = np.dstack([g('Combined.R'), g('Combined.G'), g('Combined.B')]).astype(np.float32)
+    zk = next(k for k in ch if 'Depth' in k)
+    z = np.array(ch[zk].pixels).astype(np.float32)
+    col, near, far, dens = fog
+    f = 1 - np.exp(-np.clip((z - near) / (far - near), 0, 40) * dens)
+    f = blur(f, w / 900)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    u, v = xx / w, yy / h
+    rng = np.random.default_rng(seed)
+    n = fbm(np.stack([u * 3.2, v * 5.5, 0 * u], -1), 1.0, 5, seed) * 0.5 + 0.5
+    cx, cy, rad, boost = mist
+    glow = np.exp(-(((u - cx) * w / h) ** 2 + (v - cy) ** 2) / rad ** 2)
+    fc = np.array(col)[None, None] * (0.55 + boost * glow)[..., None] * (0.72 + 0.55 * n)[..., None]
+    rgb = rgb * (1 - f[..., None]) + fc * f[..., None]
+    if shafts:
+        a = np.arctan2(v - (cy - 0.75), (u - cx + 0.12) * w / h)
+        ray = np.clip(fbm(np.stack([a * 9, 0 * a, 0 * a], -1), 1.0, 3, 5) * 1.6 + 0.05, 0, 1) * np.clip(1.15 - v * 1.05, 0, 1)
+        rgb += np.array(col)[None, None] * (ray * shafts * (0.25 + 0.75 * f))[..., None] * 1.4
+    if embers:
+        layer = np.zeros((h, w), np.float32)
+        x0, x1, y0, y1 = ember_box
+        for _ in range(embers):
+            x, y, r = int((x0 + (x1 - x0) * rng.random()) * w), int((y0 + (y1 - y0) * rng.random()) * h), h * (0.0007 + 0.0022 * rng.random() ** 3)
+            q = int(r * 4 + 2)
+            ys, xs = slice(max(0, y - q), min(h, y + q)), slice(max(0, x - q), min(w, x + q))
+            layer[ys, xs] += np.exp(-(((xx[ys, xs] - x) * 0.8) ** 2 + (yy[ys, xs] - y) ** 2) / (r * r)) * (0.5 + 1.5 * rng.random())
+        soft = blur(layer, h / 130)
+        rgb += (layer * 5 + soft * 5)[..., None] * np.array([1.0, 0.36, 0.08])
+    # Bloom.
+    br = np.clip(rgb - 0.85, 0, 6)
+    for sg, k in ((h / 200, 0.10), (h / 50, 0.07), (h / 16, 0.05)):
+        rgb += k * np.dstack([blur(br[..., i], sg) for i in range(3)])
+    exp, sat, tint_lo, tint_hi, vig = grade
+    x = np.clip(rgb * exp, 0, None)
+    x = np.clip((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0, 1)  # filmic curve
+    lum = x @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    x = lum[..., None] + (x - lum[..., None]) * sat
+    x = x * (1 - lum[..., None]) * np.array(tint_lo) + x * lum[..., None] * np.array(tint_hi)
+    x = np.power(np.clip(x, 0, 1), 1 / 2.2)
+    r2 = ((u - 0.5) ** 2 * 1.15 + (v - 0.5) ** 2) * 2
+    x *= (1 - vig * r2 ** 1.3)[..., None]
+    x += rng.normal(0, 0.008, (h, w, 1))
+    im = Image.fromarray((np.clip(x, 0, 1) * 255).astype(np.uint8))
+    if flip:
+        im = im.transpose(Image.FLIP_LEFT_RIGHT)
+    im.save(os.path.join(OUT, name + '.png'))
+    print('saved', name)
+    return im
+
+
+def ground(rng, seed=3, size=16, amp=0.5, mat=None):
+    n = 220
+    g = np.linspace(-size, size, n)
+    X, Y = np.meshgrid(g, g, indexing='ij')
+    P = np.stack([X, Y, 0 * X], -1)
+    Z = amp * fbm(P, 0.28, 4, seed) + 0.08 * fbm(P, 1.7, 3, seed)
+    V = np.stack([X, Y, Z], -1).reshape(-1, 3)
+    i = np.arange(n - 1)
+    a = (i[:, None] * n + i[None]).ravel()
+    return mesh_obj('ground', V, np.stack([a, a + n, a + n + 1, a + 1], 1), mat or M.rock(0.5, 0.62, (0.018, 0.014, 0.010), (0.062, 0.048, 0.034)))
+
+
+def forest(rng, spots, near):
+    """Trunks fading into mist, tree ferns, undergrowth."""
+    trees = [T.tree(np.random.default_rng(i), h=9, r=0.62, crown=3.6, n=260, res=0.09, mossy=0.75) for i in (1, 2, 3)]
+    pongas = [T.ponga(np.random.default_rng(i), h=3.0 + 0.7 * i, size=2.3) for i in (1, 2)]
+    ferns = [[T.fern(np.random.default_rng(i), 1.0)] for i in range(4)]
+    for i, (x, y, k, s) in enumerate(spots):
+        src = trees[i % 3] if k == 't' else pongas[i % 2]
+        dup(src, (x, y, -0.15), rng.random() * 6.28, s)
+    for x, y, z, s in near:
+        dup(ferns[rng.integers(4)], (x, y, z), rng.random() * 6.28, s, (rng.normal(0, 0.12), rng.normal(0, 0.12)))
+    hide([o for t in trees + pongas + ferns for o in t])
+
+
+def hero(rot=None):
+    p = kiwi.build(1.0)
+    if rot:
+        pose(p, kiwi.PIVOTS, rot)
+    return flat(p)
+
+
+def key(scale=1.0, samples=48):
+    """Menu art. Built facing right and mirrored at the end, so the kiwi looks toward the menu on the left."""
+    rng = np.random.default_rng(11)
+    reset()
+    if REGRADE:
+        return finish_key(scale, samples)
+    ground(rng, amp=0.55)
+    slab = T.boulder(21, 1.9, 0.42, M.rock(0.75, 0.30), res=0.02, sharp=0.9)
+    slab.location = (0.15, -0.05, -0.62)
+    slab2 = T.boulder(5, 1.2, 0.5, M.rock(0.6, 0.7), res=0.025)
+    slab2.location = (1.7, 1.5, -0.35)
+    k = hero({'head': (0.0, 0.06, 0.34), 'armR': (0, -0.10, 0.12), 'armL': (0.0, -0.42, 0.12), 'body': (0, 0, 0)})
+    place(k, (0, 0, 0.12), -0.12)
+    # Watchers: a mossy bank and a fallen trunk behind the kiwi's back (right side after mirroring).
+    for i, (x, y, z, r) in enumerate(((-2.7, -1.3, 0.15, 1.15), (-3.3, 0.1, 0.55, 1.2), (-2.1, -2.7, -0.30, 1.0), (-4.2, -2.4, 0.3, 1.6))):
+        b = T.boulder(30 + i, r, 0.62, M.rock(0.4, 0.95), res=0.03)
+        b.location = (x, y, z)
+    face = -0.55
+    critter('possum', (-3.25, 0.15, 1.14), face + 0.15, 0.62, {'head': (0, 0.05, -0.15)})
+    critter('rat', (-2.75, -1.25, 0.74), face, 0.50)
+    critter('cat', (-1.80, -1.98, 0.17), face + 0.25, 0.50, {'head': (0, 0.10, -0.25)})
+    critter('rat', (-2.2, -0.35, 0.55), face - 0.2, 0.42)
+    critter('boar', (-7.2, 1.6, 0.1), -0.35, 1.45, None, 0.5)
+    critter('stoat', (-3.55, -0.75, 1.10), face, 0.44)
+    lg = T.log(4, 5.0, 0.36)
+    place([lg], (2.8, 1.9, 0.12), 2.2, 1.0, (0, 0.10))
+    spots = [(-6.5, 5.0, 't', 1.0), (-9.5, -1.0, 't', 1.15), (-3.2, 6.6, 't', 0.95), (1.6, 7.8, 't', 1.1), (-13, 3.5, 't', 1.3), (-8, 9, 't', 1.2), (5.0, 9.5, 't', 1.2), (-15, -4, 't', 1.3),
+             (-5.6, 2.6, 'p', 0.95), (-1.0, 5.2, 'p', 1.0), (-7.4, -3.4, 'p', 1.0), (3.6, 6.4, 'p', 1.0), (-11, 7, 'p', 1.2), (-4.5, 9.5, 'p', 1.2)]
+    near = [(1.9, 0.85, 0.05, 0.9), (1.35, 1.9, 0.05, 1.0), (2.6, 2.6, 0.1, 1.2), (-1.3, 1.6, 0.0, 1.1), (-0.6, 2.6, 0.1, 1.3), (-3.9, 1.3, 0.8, 0.9), (-2.4, 1.1, 0.7, 0.8), (-3.2, -2.0, 0.6, 0.8), (-1.5, -1.3, -0.05, 0.7), (-0.9, -2.2, -0.1, 0.7), (0.8, -1.7, -0.15, 0.6), (2.5, -0.6, -0.1, 0.7), (-4.6, 3.2, 0.2, 1.3), (0.5, 4.0, 0.1, 1.4), (3.3, 0.6, 0.0, 0.9), (-5.2, -0.6, 0.5, 1.2)]
+    forest(rng, spots, near)
+    world((0.08, 0.19, 0.20), 0.38)
+    area((4.5, -4.2, 5.2), (0.2, 0, 1.6), 1.3, 560, (1.0, 0.80, 0.58))
+    area((-4.5, 5.0, 6.5), (0, 0, 1.8), 2.4, 1500, (0.42, 0.88, 0.90))
+    area((-2.5, -6.0, 4.2), (-1.8, -1, 1.0), 2.0, 330, (0.55, 0.92, 0.92))
+    area((2.6, -1.2, 0.35), (0.4, -0.4, 1.1), 0.35, 26, (1.0, 0.42, 0.12))
+    camera((6.9, -4.75, 1.35), (-0.66, 0.60, 1.66), lens=46, dof=8.1, fstop=1.6)
+    finish_key(scale, samples)
+
+
+def finish_key(scale, samples):
+    shoot('key', int(1920 * scale), int(1080 * scale), samples, ((0.050, 0.115, 0.118), 8.6, 17.0, 0.85), (0.60, 0.26, 0.50, 1.55), (1.25, 0.94, (0.84, 1.00, 1.05), (1.06, 1.00, 0.92), 0.80), True, 0.34, embers=70, ember_box=(0.55, 0.98, 0.40, 1.0))
+
+
+PORTRAIT = {  # camera target height, distance, pose, scale, yaw
+    'kiwi': (1.62, 6.7, None, 1.0, -0.35), 'rat': (0.72, 5.2, {'head': (0, -0.10, -0.25)}, 1.0, -0.25), 'cat': (1.05, 5.4, {'head': (0, 0.08, -0.30)}, 1.0, -0.25), 'possum': (0.86, 5.2, {'head': (0, -0.05, -0.30)}, 1.0, -0.25),
+    'dog': (1.12, 5.9, {'head': (0, 0.05, -0.30)}, 1.0, -0.25), 'stoat': (0.80, 4.9, {'head': (0, -0.05, -0.30)}, 1.0, -0.30), 'matriarch': (0.86, 4.7, {'head': (0, 0.05, -0.25)}, 1.05, -0.30), 'hedgehog': (0.62, 4.6, {'head': (0, -0.10, -0.15)}, 1.0, -0.35),
+    'bighog': (0.70, 4.5, {'head': (0, -0.05, -0.15)}, 1.05, -0.35), 'boar': (1.02, 6.2, {'head': (0, 0.05, -0.28)}, 1.0, -0.30),
+}
+TONE = {'bush': ((0.050, 0.115, 0.118), (0.42, 0.88, 0.90)), 'winter': (( 0.16, 0.225, 0.30), (0.62, 0.84, 1.0)), 'coast': ((0.17, 0.165, 0.135), (0.55, 0.85, 0.95))}
+HOME = {'stoat': 'winter', 'matriarch': 'winter', 'hedgehog': 'coast', 'bighog': 'coast'}
+
+
+def portrait(kind, scale=1.0, samples=32):
+    rng = np.random.default_rng(3)
+    reset()
+    M._cache.clear()
+    biome = HOME.get(kind, 'bush')
+    fogc, rimc = TONE[biome]
+    ty, dist, rot, sc, yaw = PORTRAIT[kind]
+    stage = {'bush': M.rock(0.6, 0.55), 'winter': M.rock(0.2, 0.2, (0.42, 0.50, 0.58), (0.80, 0.86, 0.92)), 'coast': M.rock(0.7, -1.0, (0.10, 0.085, 0.066), (0.30, 0.25, 0.19))}[biome]
+    ground(rng, amp=0.4, mat=stage)
+    slab = T.boulder(21, 2.0, 0.34, stage, res=0.03, sharp=0.9)
+    slab.location = (0.1, 0, -0.52)
+    if kind == 'kiwi':
+        o = hero({'head': (0, 0.05, -0.12), 'armR': (0, -0.10, 0.12), 'armL': (0, -0.40, 0.10)})
+        place(o, (0, 0, 0.08), yaw)
+    else:
+        critter(kind, (0, 0, 0.10), yaw, sc, rot, 1.0)
+    if biome == 'bush':
+        forest(rng, [(-6, 3, 't', 1.0), (-8, -1.5, 't', 1.1), (-5, 6, 'p', 1.0), (-9, 4, 't', 1.2), (-4.5, -3.5, 'p', 1.0)], [(-1.8, 1.7, 0, 1.0), (-2.4, 0.3, 0, 1.1), (-2.0, -1.4, 0, 1.0), (-3.2, 2.6, 0, 1.4), (0.2, 2.2, -0.1, 0.8)])
+    elif biome == 'winter':
+        for x, y, k in ((-6, 3, 1.1), (-7, -1, 1.2), (-5, 5.5, 1.0), (-9, 1.5, 1.5), (-5.5, -3.6, 1.0)):
+            place(T.pine(rng), (x, y, -0.1), 0, k)
+    else:
+        for i, (x, y, z, r) in enumerate(((-5, 2.6, 0.3, 1.3), (-6.5, -1.2, 0.5, 1.8), (-4.4, -3.2, 0.1, 0.9), (-7.5, 4.6, 0.9, 2.2))):
+            b = T.boulder(60 + i, r, 1.15, M.rock(0.6, -1.0), res=0.04)
+            b.location = (x, y, z)
+    world((0.08, 0.17, 0.19), 0.40)
+    warm = (1.0, 0.50, 0.30) if kind in ('boar', 'matriarch', 'bighog') else (1.0, 0.80, 0.58)
+    area((4.2, -3.6, 4.0), (0, 0, ty), 1.4, 400, warm)
+    area((-4.0, 4.0, 5.0), (0, 0, ty), 2.0, 1150, rimc)
+    area((-2.5, -5.0, 3.2), (0, 0, ty), 1.6, 360, rimc)
+    a = 0.62
+    camera((dist * math.cos(a), -dist * math.sin(a), ty + 0.35), (0.12, 0, ty), lens=52, dof=dist - 0.5, fstop=2.0)
+    shoot('portrait-' + kind, int(900 * scale), int(700 * scale), samples, (fogc, dist + 1.2, dist + 9, 1.0), (0.42, 0.34, 0.55, 1.5), (1.30, 0.97, (0.84, 1.0, 1.05), (1.06, 1.0, 0.92), 0.85), True, 0.25 if biome == 'bush' else 0, embers=22 if biome == 'bush' else 0, ember_box=(0.05, 0.95, 0.35, 1.0))
+
+
+def icon(name, px=192, samples=40):
+    """Weapon and ability icons on transparent ground."""
+    rng = np.random.default_rng(4)
+    reset()
+    M._cache.clear()
+    if name == 'fern':
+        n = 5
+        a = np.linspace(-0.55, 0.55, n)
+        d = np.stack([0 * a, np.sin(a), np.cos(a)], 1)
+        T.fronds('f', np.zeros((n, 3)) + C(0, 0, -0.95), d, (1, 0, 0), 2.05 - 0.4 * np.abs(a), 0.80, T.greens(rng, n) * 2.4, T.leafmat('frond', 0.1), droop=0.25, rise=0.12, seg=8)
+    elif name == 'frost':
+        ice = M.N('ice')
+        ice.to((0.45, 0.78, 0.95, 1), 'Base Color').to(0.08, 'Roughness').to((0.15, 0.45, 0.70, 1), 'Emission Color').to(0.55, 'Emission Strength')
+        for a, ln, r in ((0.15, 1.75, 0.27), (-0.42, 1.2, 0.19), (0.72, 1.1, 0.17), (-0.95, 0.75, 0.13), (1.25, 0.7, 0.12)):
+            ax = C(0.1, math.sin(a), math.cos(a))
+            o = lathe('shard', C(0, 0, -0.85), ax, [(0, r * 0.6), (0.15 * ln, r), (0.72 * ln, r * 0.72), (ln, 0)], ice.m, 6)
+            for p in o.data.polygons:
+                p.use_smooth = False
+    elif name == 'paua':
+        k = M.N('paua')
+        v = k.n('ShaderNodeTexWave', {'Vector': k.coord(1.0), 'Scale': 1.5, 'Distortion': 6.0, 'Detail': 4.0}, bands_direction='Z').outputs[1]
+        k.to(k.ramp(v, [(0.0, (0.02, 0.20, 0.32)), (0.3, (0.02, 0.50, 0.42)), (0.55, (0.20, 0.72, 0.38)), (0.8, (0.45, 0.16, 0.60)), (1.0, (0.05, 0.35, 0.60))]), 'Base Color').to(0.18, 'Roughness').to(0.65, 'Metallic')
+        s = Sculpt().ell((0, 0, 0), (0.34, 1.0, 0.82)).ell((0.42, 0.05, 0.04), (0.40, 0.84, 0.66), k=0.05, cut=True)
+        o = s.mesh('shell', 0.03, k.m, noise=lambda P: 0.02 * np.sin(np.hypot(P[..., 1] + 0.4, P[..., 2]) * 26))
+        for i in range(5):
+            lathe('hole', (0.02, -0.62 + 0.24 * i, 0.60 + 0.10 * math.sin(i * 0.8)), (1, 0, 0), [(-0.3, 0.05), (0.3, 0.05)], M.leather((0.02, 0.02, 0.02)), 10)
+    elif name == 'kauri':
+        for i, (y, z, r) in enumerate(((0, 0.30, 0.50), (-0.52, -0.32, 0.44), (0.52, -0.36, 0.44))):
+            P = []
+            m = 90
+            core = Sculpt().ell((0, y, z), (r * 0.85,) * 3).mesh('core', 0.04, M.wood((0.16, 0.08, 0.035)))
+            v = np.arange(m) + 0.5
+            ph, th = np.arccos(1 - 2 * v / m), v * 2.39996
+            nn = np.stack([np.cos(th) * np.sin(ph), np.sin(th) * np.sin(ph), np.cos(ph)], 1)
+            for q in nn:
+                lathe('scale', C(0, y, z) + q * r * 0.8, q + C(0, 0, 0.7), [(-0.02, 0.08), (0.06, 0.095), (0.12, 0.05), (0.15, 0.0)], M.wood((0.30, 0.165, 0.075)), 6)
+    elif name == 'mortar':
+        e = M.N('egg')
+        n = e.noise(9, 4)
+        e.to(e.mix(e.val(e.noise(22, 5, 0.8), [(0.58, 0), (0.62, 1)]), (0.72, 0.62, 0.44), (0.24, 0.16, 0.09)), 'Base Color').to(0.35, 'Roughness').to(e.bump(n, 0.15, 0.01), 'Normal')
+        lathe('egg', (0, 0, 0), (0, 0.25, 0.97), [(-0.88 * math.cos(a) * (1 if a < 1.57 else 1.18), 0.70 * math.sin(a)) for a in np.linspace(0, math.pi, 30)], e.m, 40)
+        lathe('ring', (0, -0.02, -0.10), (0, 0.25, 0.97), [(-0.10, 0.68), (-0.10, 0.75), (0.10, 0.75), (0.10, 0.66)], M.metal('rust'), 40)
+        tube('fuse', [(0, 0.24, 1.0), (0.05, 0.30, 1.16), (0, 0.44, 1.22)], 0.035, M.leather(), 8, up=(1, 0, 0))
+    elif name == 'hail':
+        ice = M.N('ice')
+        ice.to((0.72, 0.88, 0.97, 1), 'Base Color').to(0.12, 'Roughness').to((0.25, 0.5, 0.7, 1), 'Emission Color').to(0.35, 'Emission Strength').to(ice.bump(ice.noise(5, 5), 0.4, 0.05), 'Normal')
+        for y, z, r in ((-0.10, 0.05, 0.46), (0.55, 0.42, 0.28), (-0.62, 0.52, 0.24), (0.48, -0.42, 0.30), (-0.55, -0.48, 0.27), (0.02, 0.76, 0.17), (0.05, -0.76, 0.18)):
+            Sculpt().ell((0, y, z), (r, r * 1.05, r * 0.95)).mesh('stone', 0.03, ice.m, noise=lambda P: 0.03 * np.sin(P[..., 0] * 13 + 1) * np.sin(P[..., 1] * 11) * np.sin(P[..., 2] * 12 + 2))
+    elif name == 'boomerang':
+        w = M.wood((0.34, 0.33, 0.10))
+        pts = [C(0, 0.86, -0.52), C(0, 0.52, 0.18), C(0, 0.0, 0.62), C(0, -0.52, 0.18), C(0, -0.86, -0.52)]
+        tube('arm', pts, 0.20, w, 16, taper=[0.5, 1, 1.25, 1, 0.5], flat=0.45, up=(1, 0, 0))
+        for i in range(15):  # flax binding
+            t = i / 14
+            a = C(0.02, 0.62 - 1.24 * t, 0.02 + 0.56 * math.sin(math.pi * t))
+            tube('bind', [a + C(0.10, -0.10, -0.21), a + C(0.15, 0, 0), a + C(0.10, 0.10, 0.21)], 0.030, M.leather((0.42, 0.40, 0.17) if i % 3 else (0.09, 0.05, 0.02)), 8, up=(1, 0, 0))
+    elif name == 'huhu':
+        g = M.N('grub')
+        g.to((0.78, 0.62, 0.40, 1), 'Base Color').to(0.28, 'Roughness').to(0.35, 'Subsurface Weight').to(0.08, 'Subsurface Scale')
+        s = Sculpt()
+        for i in range(11):
+            t = i / 10
+            a = -0.35 + t * 3.7
+            r = 0.25 + 0.10 * math.sin(math.pi * min(1, t * 1.15))
+            s.ell((0, 0.56 * math.cos(a) + 0.05, 0.56 * math.sin(a) - 0.12), (r * 1.05,) * 3, k=0.035)
+        s.mesh('grub', 0.022, g.m)
+        a = -0.62
+        lathe('head', (0, 0.56 * math.cos(a) + 0.05, 0.56 * math.sin(a) - 0.12), (0.2, math.sin(-a), -math.cos(a)), [(0.17 * -math.cos(t), 0.19 * math.sin(t)) for t in np.linspace(0, math.pi, 14)], M.leather((0.10, 0.035, 0.01)), 20)
+    elif name == 'dodge':
+        n = 5
+        a = np.linspace(-0.15, 0.95, n)
+        d = np.stack([0 * a, -np.sin(a), np.cos(a)], 1)
+        c = np.array([(0.10, 0.045, 0.018), (0.25, 0.115, 0.042), (0.50, 0.37, 0.23), (0.25, 0.115, 0.042), (0.10, 0.045, 0.018)]) * 1.6
+        cards('f', C(0, 0.55, -0.85) + d * 0.02 + np.stack([0.02 * np.arange(n), 0 * a, 0 * a], 1), np.tile(C(1, 0, 0), (n, 1)), d, 1.9 - 0.35 * np.abs(a - 0.4), np.full(n, 0.55), c, M.feather(), rng, lift=0.05, curl=0.12, seg=8, twist=0)
+    elif name == 'call':
+        g = M.N('sound')
+        g.to((1.0, 0.55, 0.12, 1), 'Base Color').to((1.0, 0.45, 0.08, 1), 'Emission Color').to(1.6, 'Emission Strength')
+        p = kiwi.build(0.6)
+        hide(flat(p, ('head',)))
+        place(p['head'], (0, 0.86, -1.72), -math.pi / 2, 0.75)
+        for r in (0.50, 0.70, 0.90):
+            tube('wave', [C(0.2, -0.28 - r * math.cos(t), -0.05 + r * math.sin(t)) for t in np.linspace(-0.75, 0.75, 9)], 0.045, g.m, 8, up=(1, 0, 0), taper=[0.3, 1, 0.3])
+    elif name == 'trophy':
+        gold = M.N('gold')
+        gold.to((1.0, 0.62, 0.20, 1), 'Base Color').to(1.0, 'Metallic').to(0.24, 'Roughness').to(gold.bump(gold.noise(60, 3), 0.12, 0.01), 'Normal')
+        stand = M.wood((0.10, 0.045, 0.02))
+        o = hero({'head': (0, 0.10, 0), 'armR': (0, -0.10, 0.12), 'armL': (0, -0.40, 0.10)})
+        for m in [x for x in bpy.data.objects if x.type == 'MESH' and not x.hide_render]:
+            m.data.materials.clear()
+            m.data.materials.append(gold.m)
+        place(o, (0, 0, -0.66), -0.95, 0.50)
+        lathe('base', (0, 0, -1.22), (0, 0, 1), [(0, 0.66), (0.10, 0.70), (0.16, 0.60), (0.40, 0.54), (0.46, 0.60), (0.56, 0.58), (0.56, 0)], stand, 48)
+        lathe('band', (0, 0, -0.98), (0, 0, 1), [(0, 0.565), (0.0, 0.60), (0.09, 0.59), (0.09, 0.55)], gold.m, 48)
+    world((0.30, 0.36, 0.38), 0.8)
+    area((3.2, -2.4, 3.2), (0, 0, 0), 1.5, 260, (1.0, 0.84, 0.64))
+    area((-1.5, 3.2, 2.2), (0, 0, 0), 1.2, 340, (0.45, 0.88, 0.95))
+    camera((6, 0, 0.5), (0, 0, 0.02), ortho=2.55)
+    render(os.path.join(OUT, f'icon-{name}.png'), px, px, samples, transparent=True, exposure=0.35)
+    print('saved icon', name)
+
+
+ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy']
+
+if __name__ == '__main__':
+    what = sys.argv[1]
+    sc = float(sys.argv[2]) if len(sys.argv) > 2 else 1.0
+    sm = int(sys.argv[3]) if len(sys.argv) > 3 else 40
+    if what == 'key':
+        key(sc, sm)
+    elif what == 'icons':
+        for n in (sys.argv[4:] or ICONS):
+            icon(n, int((512 if n == 'trophy' else 192) * sc), sm)
+    elif what == 'portraits':
+        for n in (sys.argv[4:] or PORTRAIT):
+            portrait(n, sc, sm)
+    else:
+        portrait(what, sc, sm)

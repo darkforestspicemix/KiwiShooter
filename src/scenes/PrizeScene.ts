@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
-import { FRESH_RUN } from '../systems/run';
+import { backdrop, body, C, embers, FONT, gild, heading, rule } from '../ui/theme';
+import { stats } from './GameOverScene';
+import { choices, playAgain, toMenu } from './overlay';
 
 export interface PrizeData {
   score: number;
@@ -10,8 +12,6 @@ export interface PrizeData {
   best: number;
   newBest: boolean;
 }
-
-const FONT = 'sans-serif';
 
 /** The end of the game: the last boss is beaten. */
 export class PrizeScene extends Phaser.Scene {
@@ -23,59 +23,33 @@ export class PrizeScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const cx = width / 2;
     this.input.setDefaultCursor('default');
-    this.add.rectangle(0, 0, width, height, 0x06120a, 0.88).setOrigin(0, 0);
+    const art = backdrop(this, 0.62);
+    if (art) this.tweens.add({ targets: art, scale: art.scale * 1.06, duration: 20000, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    embers(this, 25); // a whole sky of them
+    const shade = this.add.graphics();
+    shade.fillGradientStyle(0x050c0c, 0x050c0c, 0x050c0c, 0x050c0c, 0, 0, 0.92, 0.92).fillRect(0, height * 0.25, width, height * 0.75);
 
-    // Confetti in bush colours and gold.
-    this.add.particles(0, -10, 'spark', {
-      x: { min: 0, max: width },
-      speedY: { min: 80, max: 200 },
-      speedX: { min: -40, max: 40 },
-      lifespan: 4500,
-      scale: { min: 0.6, max: 1.4 },
-      tint: [0xffd23f, 0x6fd04a, 0xff7a3a, 0x6fd0ff, 0xffffff],
-      frequency: 40,
-      rotate: { min: 0, max: 360 },
-    });
-
-    let y = height / 2 - 230;
-    const trophy = this.add.image(cx, y + 70, 'trophy').setScale(0);
-    this.tweens.add({ targets: trophy, scale: 1.6, duration: 700, ease: 'Back.Out' });
-    this.tweens.add({ targets: trophy, angle: { from: -4, to: 4 }, yoyo: true, repeat: -1, duration: 900, ease: 'Sine.InOut', delay: 700 });
-    y += 170;
-    const big = (t: string, size: number, color = '#ffffff') =>
-      this.add.text(cx, y, t, { fontFamily: FONT, fontSize: `${size}px`, color, stroke: '#0b1a08', strokeThickness: 6 }).setOrigin(0.5);
-    big('You saved the bush!', 46);
-    y += 48;
-    big('Awarded: the Golden Kiwi', 22, '#ffd23f');
-    y += 52;
-    const lines = [
-      `Score ${data.score}${data.newBest ? '  ·  New best!' : `  ·  Best ${data.best}`}`,
-      `Waves survived ${data.wave}  ·  Predators stopped ${data.kills}  ·  Upgrades ${data.upgrades}`,
-    ];
-    for (const l of lines) {
-      this.add.text(cx, y, l, { fontFamily: FONT, fontSize: '19px', color: '#cfe8b8' }).setOrigin(0.5);
-      y += 30;
-    }
-    y += 24;
-    this.add.text(cx, y, 'Click or press R to play again  ·  Esc for the menu', { fontFamily: FONT, fontSize: '18px', color: '#ffffff' }).setOrigin(0.5);
-
+    const y = height / 2 - 40;
+    const real = this.textures.exists('icon-trophy');
+    const trophy = this.add.image(cx, y - 215, real ? 'icon-trophy' : 'trophy').setScale(0);
+    this.tweens.add({ targets: trophy, scale: real ? 230 / trophy.height : 1.25, duration: 700, ease: 'Back.Out' });
+    heading(this, cx, y - 92, 'AWARDED: THE GOLDEN KIWI', 26, C.gold, { letterSpacing: 5 }).setOrigin(0.5);
+    const size = Math.round(Math.min(84, width / 14));
+    gild(this.add.text(cx, y - 28, 'YOU SAVED THE BUSH', { fontFamily: FONT.title, fontSize: `${size}px`, padding: { x: 10, y: 8 } }).setOrigin(0.5));
+    rule(this, cx, y + 34, 760, 'centre');
+    stats(this, cx, y + 54, [
+      ['SCORE', data.score.toLocaleString('en')],
+      [data.newBest ? 'NEW BEST' : 'BEST', data.best.toLocaleString('en')],
+      ['WAVES', `${data.wave}`],
+      ['PREDATORS', `${data.kills}`],
+      ['UPGRADES', `${data.upgrades}`],
+    ]);
+    rule(this, cx, y + 146, 760, 'centre');
+    body(this, cx, y + 170, 'The forest is loud again tonight.', 21, C.dim).setOrigin(0.5);
+    choices(this, y + 206, [
+      { label: 'PLAY AGAIN', key: 'R', code: 'R', run: () => playAgain(this) },
+      { label: 'MENU', key: 'ESC', code: 'ESC', run: () => toMenu(this) },
+    ], 800);
     sfx.play('victory');
-
-    const again = () => {
-      this.scene.stop();
-      this.scene.get('Game').scene.restart(FRESH_RUN);
-    };
-    // Ignore input briefly (real time, frame-rate independent) so a held fire button doesn't skip this.
-    const readyAt = Date.now() + 800;
-    const when = (fn: () => void) => () => Date.now() >= readyAt && fn();
-    this.input.on('pointerdown', when(again));
-    this.input.keyboard?.on('keydown-R', when(again));
-    this.input.keyboard?.on(
-      'keydown-ESC',
-      when(() => {
-        this.scene.stop('Game');
-        this.scene.start('Menu');
-      }),
-    );
   }
 }

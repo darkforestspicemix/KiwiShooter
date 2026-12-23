@@ -4,11 +4,11 @@ import { PX_PER_UNIT } from './coords';
 import { geo, outlined, toon } from './materials';
 import { walkAmount, walkPhase } from './anim';
 import { mergeStatic } from './merge';
+import { sculptedCharacter } from './sculpted';
 
 /**
- * 3D characters, built in code (G3). Each one is a factory returning a rig: the model plus how it
- * animates. The 3D view and the gallery only use this interface, so any character can later be
- * swapped for a glTF model by registering a different factory.
+ * 3D characters. `buildCharacter` returns a rig: the model plus how it animates. The sculpted models
+ * (sculpted.ts) are used once downloaded; the simple code-built ones below stand in if one is missing.
  * All characters face +X and stand on Y = 0.
  */
 export interface CharacterRig {
@@ -19,6 +19,10 @@ export interface CharacterRig {
   iconHeight: number;
   /** Called every frame. speed: scene units/s; pose: the 2D texture key or 'burrowed'. */
   animate(s: { dtMs: number; time: number; speed: number; pose: string }): void;
+  /** Every material of this one character, for flashes and tints. Without it, only `body` shows them. */
+  materials?: THREE.MeshStandardMaterial[];
+  /** Recoil from a shot. */
+  kick?(): void;
 }
 
 export type CharacterId = 'kiwi' | EnemyKind;
@@ -415,7 +419,7 @@ function boar(): CharacterRig {
   return rig(q.root, q.body, r * 4.2, q.animate);
 }
 
-/** Registry: swap any entry for a glTF-backed factory later without touching the view or the gallery. */
+/** The code-built stand-ins. */
 export const CHARACTERS: Record<CharacterId, CharacterFactory> = {
   kiwi,
   rat,
@@ -430,5 +434,5 @@ export const CHARACTERS: Record<CharacterId, CharacterFactory> = {
 };
 
 export function buildCharacter(id: CharacterId): CharacterRig {
-  return CHARACTERS[id]();
+  return sculptedCharacter(id) ?? CHARACTERS[id]();
 }

@@ -1,276 +1,324 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Biome } from '../config/chapters';
 import { createRng } from '../systems/rng';
-import type { MapDescription } from '../view/types';
+import type { MapDescription, ObstacleType } from '../view/types';
+import { model } from './assets';
+import { MOOD } from './atmosphere';
 import { PX_PER_UNIT } from './coords';
-import { ring, scatter, waveHeight, type Blocker } from './placement';
+import { buildObstacle } from './models';
+import { mergeStatic } from './merge';
+import { cardMaterial, groundMaterial } from './pbr';
+import { ring, scatter, type Blocker } from './placement';
+import { dress } from './sculpted';
+import { iceTexture, SHORE, waterMaterial } from './water';
 
 const u = (px: number) => px / PX_PER_UNIT;
 
-/** Per-map look: sky, light and colours. */
-export const LOOK: Record<Biome, { top: number; horizon: number; hemi: [number, number, number]; sun: [number, number] }> = {
-  bush: { top: 0x5fb3f0, horizon: 0xcfeeff, hemi: [0xf2fbff, 0x3f5a2a, 2.1], sun: [0xfff0cf, 2.3] },
-  winter: { top: 0x7fb2dc, horizon: 0xe9f3fb, hemi: [0xffffff, 0x9fb7cc, 2.0], sun: [0xeef6ff, 2.0] },
-  coast: { top: 0x48aee8, horizon: 0xd9f1ff, hemi: [0xfff6e0, 0xc2a46a, 2.1], sun: [0xfff0c8, 2.4] },
-};
-
-interface Piece {
-  geo: THREE.BufferGeometry;
-  color: number;
-  at?: [number, number, number];
-  scale?: [number, number, number];
-  rot?: [number, number, number];
+interface Place {
+  x: number;
+  z: number;
+  s?: number;
+  y?: number;
+  rot?: number;
 }
 
-/** Several coloured shapes baked into one vertex-coloured geometry, so many copies can be one instanced draw. */
-function baked(pieces: Piece[]): THREE.BufferGeometry {
-  const geos = pieces.map((p) => {
-    const g = (p.geo.index ? p.geo.toNonIndexed() : p.geo.clone()) as THREE.BufferGeometry;
-    const m = new THREE.Matrix4().compose(
-      new THREE.Vector3(...(p.at ?? [0, 0, 0])),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(...(p.rot ?? [0, 0, 0]))),
-      new THREE.Vector3(...(p.scale ?? [1, 1, 1])),
-    );
-    g.applyMatrix4(m);
-    const out = new THREE.BufferGeometry();
-    out.setAttribute('position', g.getAttribute('position'));
-    out.setAttribute('normal', g.getAttribute('normal'));
-    const c = new THREE.Color(p.color);
-    const n = g.getAttribute('position').count;
-    out.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => [c.r, c.g, c.b][i % 3]), 3));
-    return out;
-  });
-  return mergeGeometries(geos, false)!;
-}
-
-let gradient: THREE.DataTexture | null = null;
-function toonVC(): THREE.MeshToonMaterial {
-  if (!gradient) {
-    gradient = new THREE.DataTexture(new Uint8Array([90, 170, 255]), 3, 1, THREE.RedFormat);
-    gradient.minFilter = gradient.magFilter = THREE.NearestFilter;
-    gradient.needsUpdate = true;
+/** One of the sculpted obstacles, sized to the game's; the simple shape if its model is missing. */
+export function sculptedObstacle(type: ObstacleType, biome: Biome, w: number, h: number, id: number): THREE.Object3D {
+  const W = u(w);
+  const H = u(h);
+  const pick = (): [string, [number, number, number], number, number] => {
+    const turn = (id * 2.399) % (Math.PI * 2);
+    if (type === 'tree') {
+      if (biome === 'winter') return ['pine', [1.35, 1.25 + (id % 4) * 0.09, 1.35], turn, 0];
+      return [id % 3 === 0 ? 'tree2' : 'tree1', [1.38, 1.26 + (id % 5) * 0.06, 1.38], turn, 0];
+    }
+    if (type === 'rock') {
+      const r = W / 2;
+      if (biome === 'coast') return ['seastack', [r * 1.1, r * (1.0 + (id % 3) * 0.25), r * 1.1], turn, r * 0.35];
+      return [biome === 'winter' ? 'snowrock' : `rock${(id % 3) + 1}`, [r * 1.12, r * 1.05, r * 1.12], turn, r * 0.4];
+    }
+    if (type === 'drift') return ['drift', [W / 2 * 1.12, 1.25, H / 2 * 1.15], 0, 0.25];
+    const long = Math.max(W, H);
+    const thick = Math.min(W, H) / 2;
+    return [biome === 'coast' ? 'driftlog' : 'log', [long / 3.6, thick / 0.45, thick / 0.45], type === 'logV' ? Math.PI / 2 : id % 2 ? Math.PI : 0, thick * 0.82];
+  };
+  const [name, scale, turn, y] = pick();
+  const src = model(name);
+  if (!src) {
+    const o = buildObstacle(type, biome, w, h, id);
+    mergeStatic(o);
+    return o;
   }
-  return new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradient });
+  const g = new THREE.Group();
+  const m = src.clone(true);
+  const materials = dress(m, 0.35);
+  m.scale.set(...scale);
+  m.rotation.y = turn;
+  m.position.y = y;
+  if (biome === 'winter' && (type === 'log' || type === 'logV')) snowCap(m);
+  g.add(m);
+  if (type === 'tree') {
+    g.userData.canopy = true;
+    // Only the crown fades when someone walks beneath it; the trunk stays solid.
+    g.userData.leaves = materials.filter((x) => x.name !== 'solid');
+  }
+  return g;
 }
 
-/** Many copies of one shape in one draw call. */
-function instanced(geo: THREE.BufferGeometry, placements: { x: number; z: number; s?: number; y?: number; rot?: number }[], cast = false): THREE.InstancedMesh {
-  const mesh = new THREE.InstancedMesh(geo, toonVC(), placements.length);
+/** Fresh snow lying along the top of something. */
+function snowCap(o: THREE.Object3D): void {
+  o.traverse((c) => {
+    const m = (c as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    if (!m) return;
+    const before = m.onBeforeCompile.bind(m);
+    m.onBeforeCompile = (s, r) => {
+      before(s, r);
+      s.fragmentShader = s.fragmentShader.replace(
+        'float roughnessFactor = roughness;',
+        'float roughnessFactor = roughness;',
+      ).replace('#include <lights_physical_fragment>', `
+        { vec3 wn = inverseTransformDirection(normal, viewMatrix); float sn = smoothstep(0.35, 0.65, wn.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.85, 0.94), sn); }
+        #include <lights_physical_fragment>`);
+    };
+    m.customProgramCacheKey = () => 'solid-rim-snow';
+  });
+}
+
+/** Splits places into square cells, each its own draw, so everything out of view can be skipped. */
+function cells(places: Place[], size = 20): Place[][] {
+  const by = new Map<string, Place[]>();
+  for (const p of places) {
+    const k = `${Math.floor(p.x / size)},${Math.floor(p.z / size)}`;
+    const c = by.get(k);
+    if (c) c.push(p);
+    else by.set(k, [p]);
+  }
+  return [...by.values()];
+}
+
+/** Many copies of a sculpted model: one draw call per material and cell. */
+function many(name: string, places: Place[], cast: boolean): THREE.InstancedMesh[] {
+  const src = model(name);
+  if (!src || !places.length) return [];
+  const root = src.clone(true);
+  dress(root, 0.25);
+  root.updateMatrixWorld(true);
+  const parts: THREE.Mesh[] = [];
+  root.traverse((o) => (o as THREE.Mesh).isMesh && parts.push(o as THREE.Mesh));
+  return cells(places).flatMap((cell) => parts.map((p) => instances(p.geometry, p.material, cell, cast, p.matrixWorld)));
+}
+
+function instances(geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], places: Place[], cast: boolean, local = new THREE.Matrix4()): THREE.InstancedMesh {
+  const inst = new THREE.InstancedMesh(geometry, material, places.length);
   const m = new THREE.Matrix4();
-  placements.forEach((p, i) => {
+  const q = new THREE.Quaternion();
+  places.forEach((p, i) => {
     const s = p.s ?? 1;
-    m.compose(new THREE.Vector3(p.x, p.y ?? 0, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, p.rot ?? 0, 0)), new THREE.Vector3(s, s, s));
-    mesh.setMatrixAt(i, m);
+    q.setFromEuler(new THREE.Euler(0, p.rot ?? 0, 0));
+    inst.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y ?? 0, p.z), q, new THREE.Vector3(s, s, s)).multiply(local));
   });
-  mesh.castShadow = cast;
-  mesh.receiveShadow = true;
-  return mesh;
+  inst.castShadow = cast;
+  inst.receiveShadow = true;
+  return inst;
 }
 
-// --- Shapes ---
-
-const sphere = new THREE.SphereGeometry(1, 12, 8);
-const cone = new THREE.ConeGeometry(1, 1, 8);
-const cyl = new THREE.CylinderGeometry(1, 1, 1, 8);
-const ico = new THREE.IcosahedronGeometry(1, 0);
-
-const fern = () =>
-  baked(
-    Array.from({ length: 7 }, (_, i) => ({
-      geo: cone,
-      color: i % 2 ? 0x3f8a2e : 0x4fa03a,
-      scale: [0.18, 1.1, 0.05] as [number, number, number],
-      at: [Math.cos((i / 7) * Math.PI * 2) * 0.35, 0.35, Math.sin((i / 7) * Math.PI * 2) * 0.35] as [number, number, number],
-      rot: [Math.sin((i / 7) * Math.PI * 2) * 1.0, 0, -Math.cos((i / 7) * Math.PI * 2) * 1.0] as [number, number, number],
-    })),
-  );
-const grass = (color: number) =>
-  baked([0, 1, 2, 3].map((i) => ({ geo: cone, color, scale: [0.06, 0.55, 0.06] as [number, number, number], at: [(i - 1.5) * 0.08, 0.27, (i % 2) * 0.08] as [number, number, number], rot: [0, 0, (i - 1.5) * 0.25] as [number, number, number] })));
-const ponga = () =>
-  baked([
-    { geo: cyl, color: 0x4a3324, scale: [0.18, 3.2, 0.18], at: [0, 1.6, 0] },
-    ...Array.from({ length: 8 }, (_, i) => {
-      const a = (i / 8) * Math.PI * 2;
-      return { geo: cone, color: 0x3a7a2a, scale: [0.25, 1.9, 0.06] as [number, number, number], at: [Math.cos(a) * 0.8, 3.2, Math.sin(a) * 0.8] as [number, number, number], rot: [Math.sin(a) * 1.25, 0, -Math.cos(a) * 1.25] as [number, number, number] };
-    }),
-  ]);
-const edgeTree = (canopy: number) =>
-  baked([
-    { geo: cyl, color: 0x4e3320, scale: [0.4, 2.2, 0.4], at: [0, 1.1, 0] },
-    { geo: sphere, color: canopy, scale: [2.0, 1.7, 2.0], at: [0, 3.2, 0] },
-    { geo: sphere, color: canopy, scale: [1.3, 1.2, 1.3], at: [0.9, 3.8, -0.4] },
-  ]);
-const pine = (snow: boolean) =>
-  baked([
-    { geo: cyl, color: 0x4a3220, scale: [0.3, 1.2, 0.3], at: [0, 0.6, 0] },
-    ...[2.0, 1.5, 1.0].map((r, i) => ({ geo: cone, color: 0x1e4a35, scale: [r, 2, r] as [number, number, number], at: [0, 1.7 + i * 1.1, 0] as [number, number, number] })),
-    ...(snow ? [2.0, 1.5, 1.0].map((r, i) => ({ geo: cone, color: 0xf4f8fb, scale: [r * 0.5, 0.7, r * 0.5] as [number, number, number], at: [0, 2.4 + i * 1.1, 0] as [number, number, number] })) : []),
-  ]);
-const mountain = () =>
-  baked([
-    { geo: cone, color: 0x7f93a8, scale: [1, 1, 1], at: [0, 0.5, 0] },
-    { geo: cone, color: 0xf4f8fb, scale: [0.38, 0.38, 0.38], at: [0, 0.81, 0] },
-  ]);
-const hill = (color: number) => baked([{ geo: sphere, color, scale: [1, 0.35, 1] }]);
-const snowRock = () => baked([{ geo: ico, color: 0x8a9099, scale: [0.6, 0.4, 0.5], at: [0, 0.15, 0] }, { geo: sphere, color: 0xf4f8fb, scale: [0.45, 0.15, 0.38], at: [0, 0.42, 0] }]);
-const shell = () => baked([{ geo: cone, color: 0xf3e3d0, scale: [0.18, 0.12, 0.18], at: [0, 0.06, 0], rot: [0, 0, 0.3] }, { geo: sphere, color: 0xe8b8a0, scale: [0.06, 0.06, 0.06], at: [0.05, 0.12, 0] }]);
-const flax = () =>
-  baked(Array.from({ length: 6 }, (_, i) => ({ geo: cone, color: i % 2 ? 0x55722e : 0x6b8a3a, scale: [0.1, 1.5, 0.04] as [number, number, number], at: [Math.cos(i) * 0.1, 0.7, Math.sin(i) * 0.1] as [number, number, number], rot: [Math.sin(i * 1.1) * 0.4, i, Math.cos(i * 1.1) * 0.4] as [number, number, number] })));
-const seaweed = () => baked([{ geo: sphere, color: 0x4a5a22, scale: [0.5, 0.05, 0.18], at: [0, 0.03, 0] }, { geo: sphere, color: 0x5d6e2a, scale: [0.35, 0.05, 0.12], at: [0.3, 0.04, 0.12], rot: [0, 0.7, 0] }]);
-
-// --- Water ---
-
-/** A plane whose vertices bob in waves every frame. */
-class Water {
-  readonly mesh: THREE.Mesh;
-  private base: Float32Array;
-
-  constructor(width: number, depth: number, segX: number, segZ: number, color: number, opacity: number) {
-    const g = new THREE.PlaneGeometry(width, depth, segX, segZ);
-    g.rotateX(-Math.PI / 2);
-    this.base = (g.getAttribute('position').array as Float32Array).slice();
-    this.mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, roughness: 0.25, metalness: 0.05, flatShading: true }));
-    this.mesh.receiveShadow = true;
+/** A clump of bent grass blades: bush grass, golden tussock, coastal flax. */
+function tuft(rng: () => number, blades: number, height: number, width: number, colors: [number, number], bend: number): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const col: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  const a = new THREE.Color(colors[0]);
+  const b = new THREE.Color(colors[1]);
+  const seg = 3;
+  for (let i = 0; i < blades; i++) {
+    const dir = rng() * Math.PI * 2;
+    const h = height * (0.55 + rng() * 0.6);
+    const r0 = rng() * height * 0.16;
+    const lean = bend * (0.35 + rng() * 0.9);
+    const [c, s] = [Math.cos(dir), Math.sin(dir)];
+    const shade = 0.7 + rng() * 0.6;
+    const start = pos.length / 3;
+    for (let j = 0; j <= seg; j++) {
+      const t = j / seg;
+      const out = r0 + Math.sin(t * lean) * h * 0.75;
+      const y = (Math.sin(t * Math.PI * 0.5) * 0.35 + t * 0.65) * h * Math.cos(lean * 0.55 * t);
+      const w = width * (1 - t * 0.92);
+      const k = a.clone().lerp(b, t).multiplyScalar(shade * (0.45 + 0.75 * t));
+      for (const e of [-1, 1]) {
+        pos.push(c * out - s * w * e, y, s * out + c * w * e);
+        nor.push(c * 0.45, 0.85, s * 0.45);
+        col.push(k.r, k.g, k.b);
+        uv.push(0.5, 0.5);
+      }
+      if (j < seg) {
+        const v = start + j * 2;
+        idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+      }
+    }
   }
-
-  update(t: number): void {
-    const pos = this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const arr = pos.array as Float32Array;
-    const ox = this.mesh.position.x;
-    const oz = this.mesh.position.z;
-    for (let i = 0; i < arr.length; i += 3) arr[i + 1] = this.base[i + 1] + waveHeight(this.base[i] + ox, this.base[i + 2] + oz, t, 0.22);
-    pos.needsUpdate = true;
-    this.mesh.geometry.computeVertexNormals();
-  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
 }
 
-/** A wavy white strip along a line of constant z (foam at the water's edge). */
-class Foam {
-  readonly mesh: THREE.Mesh;
-  private base: Float32Array;
-
-  constructor(width: number) {
-    const g = new THREE.PlaneGeometry(width, 0.7, Math.round(width), 1);
-    g.rotateX(-Math.PI / 2);
-    this.base = (g.getAttribute('position').array as Float32Array).slice();
-    this.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 }));
-  }
-
-  update(t: number): void {
-    const pos = this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const arr = pos.array as Float32Array;
-    for (let i = 0; i < arr.length; i += 3) arr[i + 2] = this.base[i + 2] + Math.sin(this.base[i] * 0.4 + t * 0.003) * 0.35;
-    pos.needsUpdate = true;
-  }
+function tufts(geometry: THREE.BufferGeometry, places: Place[]): THREE.InstancedMesh[] {
+  const mat = cardMaterial('frond', 0.2);
+  mat.map = null;
+  mat.alphaTest = 0;
+  mat.alphaToCoverage = false;
+  return cells(places).map((cell) => instances(geometry, mat, cell, false));
 }
 
 export interface Scenery {
   group: THREE.Group;
   /** 1 = all decoration, 0.5 = half (low quality). Edges stay complete. */
   setDensity(f: number): void;
-  /** Per frame: animates water; `tideLevel` 0..1 moves the tide. */
+  /** Per frame: `tideLevel` 0..1 moves the tide. */
   update(time: number, tideLevel: number | null): void;
 }
 
-/** Everything that makes a map look like a place: sky, decoration, edges, water. Purely visual. */
+/** Everything that makes a map look like a place: ground, undergrowth, the surrounding forest, ice and water. Purely visual. */
 export function buildScenery(map: MapDescription): Scenery {
   const group = new THREE.Group();
   const rng = createRng(map.width * 7 + map.height + map.biome.length * 101);
   const W = u(map.width);
   const H = u(map.height);
-  const look = LOOK[map.biome];
+  const mood = MOOD[map.biome];
 
-  // Sky dome: a gradient from the horizon colour to the top colour.
-  const sky = new THREE.SphereGeometry(320, 24, 12);
-  const top = new THREE.Color(look.top);
-  const hor = new THREE.Color(look.horizon);
-  const pos = sky.getAttribute('position');
-  const cols = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) {
-    const c = hor.clone().lerp(top, Math.max(0, pos.getY(i) / 320) ** 0.6);
-    cols.set([c.r, c.g, c.b], i * 3);
-  }
-  sky.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-  const dome = new THREE.Mesh(sky, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
-  dome.position.set(W / 2, -40, H / 2);
-  group.add(dome);
+  // Ground, wide enough to run on past the arena into the mist.
+  const M = 70;
+  const fallback = { bush: 0x33391f, winter: 0xdde7ef, coast: 0xc2a878 }[map.biome];
+  const mat = groundMaterial(map.biome, 13, { w: W, h: H }, mood.ground) ?? new THREE.MeshStandardMaterial({ color: fallback, roughness: 1 });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(W + M * 2, H + M * 2).rotateX(-Math.PI / 2), mat);
+  ground.position.set(W / 2, 0, H / 2);
+  ground.receiveShadow = true;
+  group.add(ground);
 
-  // What decoration must keep clear of: obstacles and the kiwi's start.
-  const blockers: Blocker[] = map.obstacles.map((o) => ({ x: u(o.x), z: u(o.y), r: u(Math.max(o.w, o.h)) / 2 }));
-  const start = { x: W / 2, z: H / 2, r: 6 };
+  const flat = [...map.ice, ...map.rockPools].map((e) => ({ x: u(e.x), z: u(e.y), r: u(Math.max(e.rx, e.ry)) }));
+  const blockers: Blocker[] = [...map.obstacles.map((o) => ({ x: u(o.x), z: u(o.y), r: u(Math.max(o.w, o.h)) / 2 })), ...flat];
+  const start = { x: W / 2, z: H / 2, r: 4 };
   const inside = { x0: 1, z0: 1, x1: W - 1, z1: H - 1 };
-  const places = (n: number, gap: number, area = inside) =>
-    scatter(n, rng, area, blockers, gap, start).map((p) => ({ ...p, rot: rng() * Math.PI * 2, s: 0.8 + rng() * 0.5 }));
-  const nearEdge = (pts: { x: number; z: number }[], band: number) => pts.filter((p) => p.x < band || p.z < band || p.x > W - band || p.z > H - band);
-
-  const waters: (Water | Foam)[] = [];
-  let tide: { water: Water; foam: Foam; depth: number } | null = null;
+  const places = (n: number, gap: number, s0 = 0.8, s1 = 1.3, area = inside): Place[] =>
+    scatter(n, rng, area, blockers, gap, start).map((p) => ({ ...p, rot: rng() * 6.28, s: s0 + rng() * (s1 - s0) }));
+  const nearEdge = (pts: Place[], band: number) => pts.filter((p) => p.x < band || p.z < band || p.x > W - band || p.z > H - band);
+  const around = (inner: number, outer: number, gap: number, s0: number, s1: number, sides?: { north: boolean; south: boolean; west: boolean; east: boolean }): Place[] =>
+    ring(rng, W, H, inner, outer, gap, sides).map((p) => ({ ...p, rot: rng() * 6.28, s: s0 + rng() * (s1 - s0) }));
+  // Undergrowth crowding the feet of trees and rocks, so nothing looks dropped onto the ground.
+  const feet = (per: number, s0: number, s1: number, reach = 0.5): Place[] =>
+    map.obstacles.flatMap((o) =>
+      Array.from({ length: per }, () => {
+        const a = rng() * 6.28;
+        const r = 1 + rng() * reach;
+        return { x: u(o.x) + Math.cos(a) * (o.type === 'tree' ? 1.0 : u(o.w) / 2) * r, z: u(o.y) + Math.sin(a) * (o.type === 'tree' ? 1.0 : u(o.h) / 2) * r, rot: rng() * 6.28, s: s0 + rng() * (s1 - s0) };
+      }),
+    );
+  const decor: THREE.InstancedMesh[] = [];
+  const add = (...ms: THREE.InstancedMesh[]) => {
+    for (const m of ms) {
+      group.add(m);
+      decor.push(m);
+    }
+  };
+  const edge = (...ms: THREE.InstancedMesh[]) => ms.forEach((m) => group.add(m));
+  let tide: { water: THREE.Mesh; depth: number } | null = null;
+  const sun = new THREE.Vector3(...mood.sunAt);
 
   if (map.biome === 'bush') {
-    group.add(instanced(fern(), places(70, 2.5)), instanced(grass(0x5a9a3a), places(110, 1.5)));
-    group.add(instanced(ponga(), nearEdge(places(60, 4), 7), true));
-    group.add(instanced(edgeTree(0x2f6b25), ring(rng, W, H, 1.5, 9, 4).map((p) => ({ ...p, s: 0.9 + rng() * 0.6, rot: rng() * 6 })), true));
-    group.add(instanced(edgeTree(0x3d7d2e), ring(rng, W, H, 6, 14, 5).map((p) => ({ ...p, s: 1 + rng() * 0.7, rot: rng() * 6 })), true));
-    group.add(instanced(hill(0x2d5a22), ring(rng, W, H, 30, 70, 16).map((p) => ({ ...p, s: 14 + rng() * 14 }))));
-    ground(group, W, H, 0x2a4a20);
+    const grass = tuft(rng, 26, 0.85, 0.035, [0x24380f, 0x6f8f33], 0.9);
+    add(...tufts(grass, [...places(420, 0.8, 0.7, 1.5), ...feet(5, 0.7, 1.3)]));
+    add(...many('fern', [...places(90, 1.6, 1.0, 1.9), ...feet(3, 0.9, 1.5)], true));
+    add(...many('rock2', places(26, 2, 0.12, 0.34).map((p) => ({ ...p, y: 0.04 })), true));
+    edge(...many('ponga', [...nearEdge(places(60, 4), 4), ...around(1.5, 7, 6, 0.9, 1.4)], true));
+    edge(...many('fern', around(0.3, 6, 1.6, 1.0, 1.9), false));
+    edge(...many('bigtree', [...around(3, 9, 6.5, 0.85, 1.15), ...around(10, 22, 7, 1.0, 1.4)], true));
+    edge(...many('rock1', around(1.0, 5, 9, 0.8, 1.7), true));
+    edge(...many('log', around(2, 6, 17, 1.0, 1.7).map((p) => ({ ...p, y: 0.35 })), true));
   } else if (map.biome === 'winter') {
-    group.add(instanced(snowRock(), places(30, 3), true), instanced(grass(0xc9a85a), places(60, 2)));
-    group.add(instanced(pine(true), nearEdge(places(40, 4), 8), true));
-    group.add(instanced(pine(true), ring(rng, W, H, 1.5, 12, 4).map((p) => ({ ...p, s: 0.9 + rng() * 0.6 })), true));
-    // Far enough out that even the widest base (scale 55 → radius 55) stays clear of the arena.
-    group.add(instanced(mountain(), ring(rng, W, H, 90, 170, 30).map((p) => ({ ...p, s: 30 + rng() * 25 }))));
-    ground(group, W, H, 0xdde7ef);
+    const tussock = tuft(rng, 34, 0.95, 0.03, [0x6b4a1c, 0xd8b368], 1.05);
+    add(...tufts(tussock, [...places(110, 1.8, 0.6, 1.25), ...feet(2, 0.6, 1.0)]));
+    add(...many('snowrock', places(26, 3, 0.18, 0.5).map((p) => ({ ...p, y: 0.05 })), true));
+    edge(...many('pine', [...nearEdge(places(40, 4, 0.7, 1.1), 5), ...around(1.2, 7, 3.2, 0.9, 1.6), ...around(7, 22, 4.6, 1.1, 2.0)], true));
+    edge(...many('snowrock', around(0.8, 4, 6, 0.9, 2.0), true));
   } else {
-    group.add(instanced(shell(), places(50, 2)), instanced(seaweed(), places(30, 2, { x0: 1, z0: H * 0.6, x1: W - 1, z1: H - 1 })));
-    group.add(instanced(flax(), nearEdge(places(60, 3), 8), true));
     const sides = { north: true, south: false, west: true, east: true };
-    group.add(instanced(flax(), ring(rng, W, H, 1.5, 8, 3, sides).map((p) => ({ ...p, s: 1 + rng() * 0.6 })), true));
-    group.add(instanced(hill(0xe0c88c), ring(rng, W, H, 8, 30, 10, sides).map((p) => ({ ...p, s: 8 + rng() * 10 }))));
-    ground(group, W, H, 0xd9c48f, true);
+    const flax = tuft(rng, 30, 1.7, 0.06, [0x2c3a16, 0x90a24c], 0.95);
+    const marram = tuft(rng, 30, 0.85, 0.022, [0x5c5a26, 0xc9bd74], 1.1);
+    add(...tufts(marram, [...places(190, 1.4, 0.7, 1.5, { ...inside, z1: H * 0.68 }), ...feet(3, 0.6, 1.1)]));
+    add(...many('seastack', places(70, 2.2, 0.08, 0.26).map((p) => ({ ...p, y: 0.02 })), true));
+    edge(...tufts(flax, [...nearEdge(places(50, 3, 0.8, 1.2, { ...inside, z1: H * 0.7 }), 5), ...around(0.6, 9, 1.5, 0.9, 1.7, sides)]));
+    edge(...tufts(marram, around(0.4, 16, 1.0, 0.8, 1.6, sides)));
+    edge(...many('seastack', [...around(2, 9, 6, 0.9, 2.6, sides), ...Array.from({ length: 13 }, () => ({ x: rng() * W, z: H + 5 + rng() * 22, s: 1 + rng() * 2.2, rot: rng() * 6.28, y: -0.2 }))], true));
+    edge(...many('driftlog', around(1.5, 7, 13, 0.7, 1.3, sides).map((p) => ({ ...p, y: 0.3 })), true));
     // The sea beyond the bottom edge, and the tide that comes in from it over the arena.
-    const sea = new Water(W * 5, 90, 120, 30, 0x2f8fb3, 0.95);
-    sea.mesh.position.set(W / 2, -0.15, H + 45);
-    const shoreFoam = new Foam(W * 5);
-    shoreFoam.mesh.position.set(W / 2, 0.02, H + 0.3);
-    group.add(sea.mesh, shoreFoam.mesh);
-    waters.push(sea, shoreFoam);
-    const depth = u(map.floodDepth);
-    const water = new Water(W + 40, depth, 60, 16, 0x3a9cc4, 0.6);
-    const foam = new Foam(W + 40);
-    group.add(water.mesh, foam.mesh);
-    tide = { water, foam, depth };
+    const look = { deep: 0x04323d, shallow: 0x2f8f92, sky: 0x9cc6cf, sun };
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(W + M * 2, M).rotateX(-Math.PI / 2), waterMaterial({ ...look, opacity: 0.97, foam: 1, depth: M }));
+    sea.position.set(W / 2, 0.06, H + M / 2 - 0.6 - SHORE);
+    const depth = u(map.floodDepth) + SHORE;
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(W + M * 2, depth + 1).rotateX(-Math.PI / 2), waterMaterial({ ...look, opacity: 0.74, foam: 1, depth: depth + 1 }));
+    group.add(sea, water);
+    tide = { water, depth };
   }
 
-  const decor = group.children.filter((c): c is THREE.InstancedMesh => (c as THREE.InstancedMesh).isInstancedMesh);
+  for (const e of map.ice) {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.14, 2.14).rotateX(-Math.PI / 2),
+      new THREE.MeshPhysicalMaterial({ map: iceTexture(), transparent: true, roughness: 0.16, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.5 }),
+    );
+    m.scale.set(u(e.rx), 1, u(e.ry));
+    m.position.set(u(e.x), 0.03, u(e.y));
+    m.receiveShadow = true;
+    group.add(m);
+  }
+  for (const e of map.rockPools) {
+    const bed = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x17302d, roughness: 0.6 }));
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), waterMaterial({ deep: 0x07434a, shallow: 0x3f9c93, sky: 0x9cc6cf, sun, opacity: 0.85, foam: 0.35, depth: 2.4, round: true }));
+    bed.scale.set(u(e.rx), 1, u(e.ry));
+    pool.scale.copy(bed.scale);
+    bed.position.set(u(e.x), 0.015, u(e.y));
+    pool.position.set(u(e.x), 0.05, u(e.y));
+    group.add(bed, pool);
+    const n = Math.round((u(e.rx) + u(e.ry)) * 3.2);
+    edge(
+      ...many('seastack', Array.from({ length: n }, (_, i) => {
+        const a = (i / n) * 6.283 + rng() * 0.25;
+        return { x: u(e.x) + Math.cos(a) * u(e.rx) * (1 + rng() * 0.05), z: u(e.y) + Math.sin(a) * u(e.ry) * (1 + rng() * 0.05), s: 0.16 + rng() * 0.26, rot: rng() * 6.28, y: 0.03 };
+      }), true),
+    );
+  }
+
+  // Instances are placed at random, so drawing only the first half thins them evenly.
+  for (const m of decor) shuffle(m, rng);
   const full = decor.map((m) => m.count);
   return {
     group,
     setDensity(f) {
       decor.forEach((m, i) => (m.count = Math.max(1, Math.round(full[i] * f))));
     },
-    update(time, tideLevel) {
-      for (const w of waters) w.update(time);
-      if (tide) {
-        const level = tideLevel ?? 0;
-        // Slides up out of the sea: fully below the bottom edge at low tide.
-        // Above the deepest wave trough (amplitude 0.22), so the sand never shows through the water.
-        tide.water.mesh.position.set(W / 2, 0.3, H + tide.depth / 2 - tide.depth * level);
-        tide.water.mesh.visible = level > 0.001;
-        tide.water.update(time);
-        tide.foam.mesh.position.set(W / 2, 0.36, H - tide.depth * level);
-        tide.foam.mesh.visible = level > 0.001;
-        tide.foam.update(time);
-      }
+    update(_time, tideLevel) {
+      if (!tide) return;
+      const level = tideLevel ?? 0;
+      // Slides up out of the sea: fully below the bottom edge at low tide.
+      tide.water.position.set(W / 2, 0.1, H + (tide.depth + 1) / 2 - SHORE - (tide.depth - SHORE) * level);
+      tide.water.visible = level > 0.001;
     },
   };
 }
 
-/** A wide ground under and around the arena (the arena itself has its own textured ground on top). */
-function ground(group: THREE.Group, W: number, H: number, color: number, openSouth = false): void {
-  const g = new THREE.Mesh(new THREE.PlaneGeometry(W * 6, openSouth ? H * 3 : H * 6), new THREE.MeshToonMaterial({ color }));
-  g.rotation.x = -Math.PI / 2;
-  g.position.set(W / 2, -0.05, openSouth ? H / 2 - H : H / 2);
-  g.receiveShadow = true;
-  group.add(g);
+function shuffle(m: THREE.InstancedMesh, rng: () => number): void {
+  const a = new THREE.Matrix4();
+  const b = new THREE.Matrix4();
+  for (let i = m.count - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    m.getMatrixAt(i, a);
+    m.getMatrixAt(j, b);
+    m.setMatrixAt(i, b);
+    m.setMatrixAt(j, a);
+  }
 }

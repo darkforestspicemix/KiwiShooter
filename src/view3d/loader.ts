@@ -6,6 +6,13 @@ import type { View3D } from './View3D';
  */
 let instance: View3D | null | undefined;
 let loading: Promise<View3D | null> | null = null;
+let fraction = 0;
+
+/** How much of the 3D art has arrived, 0 to 1. */
+export const view3dProgress = (): number => fraction;
+
+/** True once loading has ended, whether or not 3D turned out to work here. */
+export const view3dSettled = (): boolean => instance !== undefined;
 
 /** The 3D view if it has been loaded and created; null otherwise (never triggers a download). */
 export function view3dIfLoaded(): View3D | null {
@@ -16,7 +23,10 @@ export function view3dIfLoaded(): View3D | null {
 export function loadView3D(): Promise<View3D | null> {
   if (instance !== undefined) return Promise.resolve(instance);
   loading ??= import('./View3D')
-    .then((m) => (instance = m.createView3D()))
+    .then(async (m) => {
+      await m.loadAssets((f) => (fraction = f)); // the models first, so nothing pops in later
+      return (instance = m.createView3D());
+    })
     .catch((err) => {
       console.warn('3D view could not be loaded, staying in 2D', err);
       return (instance = null);

@@ -11,12 +11,12 @@ function storage(): Storage | undefined {
   }
 }
 
-/** The saved view, 2D by default. Never throws. */
+/** The saved view, 3D by default (the game falls back to 2D by itself where 3D can't run). Never throws. */
 export function loadViewMode(st: Storage | undefined = storage()): ViewMode {
   try {
-    return st?.getItem(KEY) === '3d' ? '3d' : '2d';
+    return st?.getItem(KEY) === '2d' ? '2d' : '3d';
   } catch {
-    return '2d';
+    return '3d';
   }
 }
 

@@ -34,12 +34,12 @@ export function actorView(s: SpriteLike, status: StatusIcon = null): ActorView {
 }
 
 export function enemyView(
-  s: SpriteLike & { kind: EnemyKind; untargetable: boolean; size?: number },
+  s: SpriteLike & { kind: EnemyKind; untargetable: boolean; size?: number; lift?: number; burning?: boolean },
   status: StatusIcon,
   boss: boolean,
 ): EnemyView {
   const size = s.size ?? 1;
-  return { ...actorView(s, status), scaleX: s.scaleX / size, scaleY: s.scaleY / size, size, kind: s.kind, boss, untargetable: s.untargetable };
+  return { ...actorView(s, status), scaleX: s.scaleX / size, scaleY: s.scaleY / size, size, kind: s.kind, boss, untargetable: s.untargetable, lift: s.lift ?? 0, burning: s.burning ?? false };
 }
 
 /** Active projectiles only. */
@@ -56,7 +56,7 @@ export function pickupViews(list: readonly (SpriteLike & { kind: PickupKind })[]
 /** Maps a texture key from any map theme to its obstacle type. */
 export function obstacleType(textureKey: string): ObstacleType {
   if (textureKey.startsWith('tree')) return 'tree';
-  if (textureKey === 'rock') return 'rock';
+  if (textureKey.startsWith('rock')) return 'rock';
   if (textureKey.startsWith('drift-log')) return textureKey.endsWith('V') ? 'logV' : 'log';
   if (textureKey.startsWith('drift')) return 'drift';
   return textureKey.includes('logV') ? 'logV' : 'log';

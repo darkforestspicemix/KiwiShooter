@@ -12,6 +12,9 @@ const FUR: Record<EnemyKind, number> = {
   matriarch: 0x6b4630,
   hedgehog: 0x7a5c3e,
   bighog: 0x5c4330,
+  stag: 0x8a4a22,
+  whitepossum: 0xd8d4d0,
+  goat: 0x2a2422,
 };
 
 /** Particles, the hurt flash and scorch marks. Purely visual: nothing here affects gameplay. */
@@ -79,6 +82,35 @@ export class Effects {
     if (!scorch) return;
     const mark = this.scene.add.circle(x, y, radius * 0.55, 0x1b120a, 0.35).setDepth(2);
     this.scene.tweens.add({ targets: mark, alpha: 0, delay: 2500, duration: 1500, onComplete: () => mark.destroy() });
+  }
+
+  /** Dust from a rock hitting the ground (the 3D view shows its own when the rock lands). */
+  rockDust(x: number, y: number, radius: number): void {
+    this.dust.emitParticleAt(x, y, Math.round(radius / 3));
+    const mark = this.scene.add.circle(x, y, radius * 0.5, 0x0c0806, 0.35).setDepth(2);
+    this.scene.tweens.add({ targets: mark, alpha: 0, delay: 1200, duration: 900, onComplete: () => mark.destroy() });
+  }
+
+  /** The Glow-worm Beam's spark, jumping from one enemy to the next. */
+  spark(path: { x: number; y: number }[]): void {
+    this.bus.emit({ type: 'spark', path });
+    const g = this.scene.add.graphics().setDepth(29);
+    for (const [w, c] of [[7, 0x2f9dff], [2.5, 0xe8fbff]]) {
+      g.lineStyle(w, c, w > 5 ? 0.5 : 1).beginPath().moveTo(path[0].x, path[0].y);
+      for (let i = 1; i < path.length; i++)
+        for (let k = 1; k <= 4; k++) {
+          const off = k === 4 ? 0 : (Math.random() - 0.5) * 22;
+          g.lineTo(path[i - 1].x + ((path[i].x - path[i - 1].x) * k) / 4 + off, path[i - 1].y + ((path[i].y - path[i - 1].y) * k) / 4 - off);
+        }
+      g.strokePath();
+    }
+    this.scene.tweens.add({ targets: g, alpha: 0, duration: 220, onComplete: () => g.destroy() });
+  }
+
+  /** A lick of flame on something burning. */
+  flame(x: number, y: number): void {
+    this.sparks.particleTint = 0xff7a26;
+    this.sparks.emitParticleAt(x, y, 3);
   }
 
   /** A snowdrift bursting. */

@@ -4,18 +4,21 @@ Decisions agreed for the next phase.
 
 ## Run structure
 - Every 5 waves is a **chapter**: one map, ending in a boss on the 5th wave.
-- After a boss: **choose 1 of 3 upgrade cards** → a **portal** opens at the top of the map → walk through to the next map.
+- After a boss: **choose 1 of 3 upgrade cards** → **two portals** open → walk through one to the map of your choice. A run is always three maps long; more maps mean more routes, not longer runs.
 - Health, score, Kiwi Call charge and upgrades carry over between maps.
-- After the last map the game **ends with a prize screen** (no endless mode).
+- After the third map the game **ends with a prize screen** (no endless mode).
 
-## Maps and bosses (proposal)
+## Maps and bosses
 | Waves | Map | Map mechanic | Boss |
 |---|---|---|---|
 | 1–5 | Native bush | Trees and logs as cover | Wild Boar (done) |
 | 6–10 | Winter Alps | Ice (sliding), breakable snowdrifts | Stoat Warlord (burrows, ambushes, calls a stoat pack) |
 | 11–15 | Coast | Tide floods part of the map | Giant Hedgehog (rolls; spines block shots from the front) |
-| 16–20 | Volcanic plateau | Steam vents that hurt everyone | Possum Overlord (jumps between trees) |
-| 21–25 | Fiordland rainforest | Rain and fog | Ferret Twins (shared health bar) |
+| 6–10 | Autumn Forest ✅ | Predators hide in leaf piles | The Stag (runs, leaf gale; gets stuck in trees) |
+| 11–15 | Glow-worm Caves ✅ | Darkness, shots light the way, falling stones | White Possum (attacks from the ceiling) |
+| 11–15 | Volcano ✅ | Lava cracks, falling rocks | The Goat (rams, leaps, brings down rocks) |
+
+Ideas for more: geyser fields, stormy fiord, misty swamps, wreck island, a town at night, an abandoned farm, meadows under the aurora.
 
 ## Collectibles
 - At most 2 on the map; one every 25–35 s; they vanish after 15 s (blinking for the last 3 s).
@@ -29,7 +32,7 @@ Decisions agreed for the next phase.
 - **Main-weapon upgrades apply to slot 1, whichever weapon is in it**, so they carry over when slot 1 changes.
 
 ## New main weapon per map (replaces slot 1)
-Fern Flinger (bush) → Frost Flinger (winter, slows) → Pāua Disc (coast, ricochets) → Pumice Blaster (volcano, small blasts) → Tūī Beam (Fiordland, beam that builds up).
+Fern Flinger (bush) → Frost Flinger (winter, slows) → Pāua Disc (coast, ricochets); Leaf Blades (autumn, pairs that pierce), Glow-worm Beam (caves, sparks jump on), Ember Blaster (volcano, burns).
 
 ## Order
 1. M9 Collectibles ✅
@@ -38,7 +41,8 @@ Fern Flinger (bush) → Frost Flinger (winter, slows) → Pāua Disc (coast, ric
 4. M12 The Coast ✅ (prize screen now after wave 15)
 5. Difficulty (easy, medium, hard), spatial sound, 4K performance, red crosshair ✅
 6. Goals in the waves and game modes: Night Foraging, Most Wanted, Nest Guard, Boss Marathon ✅. Ideas not built yet: trap line, bird rescue, chick escort, last until dawn
-7. M13+ Volcanic plateau, Fiordland: one chapter at a time
+7. Autumn Forest, Glow-worm Caves, Volcano and the choice of portals ✅
+8. More maps, one or two at a time
 
 ## Graphics: 2D/3D view, character gallery, 3D maps (agreed)
 

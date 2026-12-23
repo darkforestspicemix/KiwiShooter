@@ -7,6 +7,13 @@ export class Bullet extends Phaser.Physics.Arcade.Image {
   bouncesLeft = 0;
   slowMul = 1;
   slowMs = 0;
+  /** Fire it leaves behind (Ember Blaster). */
+  burnDamage = 0;
+  burnMs = 0;
+  /** Sparks jump on from the first enemy it hits (Glow-worm Beam). */
+  chain = 0;
+  chainRange = 0;
+  chainMul = 0;
   /** Extra enemies this shot may still pass through. */
   pierceLeft = 0;
   /** Enemies already hit, so a piercing shot never hits the same one twice. */
@@ -23,6 +30,7 @@ export class Bullet extends Phaser.Physics.Arcade.Image {
 
   fire(x: number, y: number, angle: number, speed: number, range: number, damage: number, texture = 'seed', knockback = 0, stunMs = 0, pierce = 0, slowMul = 1, slowMs = 0, bounces = 0): void {
     this.bouncesLeft = bounces;
+    this.burnMs = this.chain = 0;
     this.slowMul = slowMul;
     this.slowMs = slowMs;
     this.pierceLeft = pierce;

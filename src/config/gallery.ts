@@ -69,6 +69,24 @@ export const GALLERY: GalleryEntry[] = [
     tip: 'Step out of the ring, then hit it while it is dazed after bursting out (1.5× damage).',
   },
   {
+    id: 'stag', name: 'Stag', sprite: 'stag', role: 'Boss',
+    description: 'Boss of the Autumn Forest. Proud, loud, and sure that every tree will step aside.',
+    attacks: 'Two or three runs in a row, antlers first; fans of razor leaves; bellows for rats, who hide in the leaf piles.',
+    tip: 'Stand in front of a tree. With its antlers stuck in the trunk it takes 1.5× damage.',
+  },
+  {
+    id: 'whitepossum', name: 'White Possum', sprite: 'whitepossum', role: 'Boss',
+    description: 'Boss of the Glow-worm Caves. It has lived in the dark so long that mushrooms grow on its back.',
+    attacks: 'Climbs to the ceiling, knocks stones loose and drops on you; rings of spores; a screech that calls possums and shrinks your light.',
+    tip: 'Watch its shadow on the floor and keep moving. When it drops, it lands dizzy and takes 1.5× damage.',
+  },
+  {
+    id: 'goat', name: 'Goat', sprite: 'goat', role: 'Boss',
+    description: 'Boss of the Volcano. Lava only tickles it, and its horns never cooled down.',
+    attacks: 'Rams in a straight line; leaps onto the red circle; stamps until rocks fall from the sky.',
+    tip: 'Make it ram a rock: it is stunned and takes 1.5× damage. It is short of breath after every leap, too.',
+  },
+  {
     id: 'bighog', name: 'Giant Hedgehog', sprite: 'bighog', role: 'Boss',
     description: 'Boss of the Coast. Its spines take most of the sting out of shots to the face.',
     attacks: 'Rolls at you bouncing off rocks; fires a ring of quills; calls hedgehogs.',

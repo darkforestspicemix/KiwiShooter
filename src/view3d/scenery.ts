@@ -10,6 +10,7 @@ import { mergeStatic } from './merge';
 import { cardMaterial, groundMaterial } from './pbr';
 import { ring, scatter, type Blocker } from './placement';
 import { dress } from './sculpted';
+import { glowworms, lavaPool, leafShape } from './terrain';
 import { iceTexture, SHORE, waterMaterial } from './water';
 
 const u = (px: number) => px / PX_PER_UNIT;
@@ -29,17 +30,22 @@ export function sculptedObstacle(type: ObstacleType, biome: Biome, w: number, h:
   const pick = (): [string, [number, number, number], number, number] => {
     const turn = (id * 2.399) % (Math.PI * 2);
     if (type === 'tree') {
+      if (biome === 'autumn') return [`beech${(id % 3) + 1}`, [1.0, 1.02 + (id % 5) * 0.05, 1.0], turn, 0];
       if (biome === 'winter') return ['pine', [1.35, 1.25 + (id % 4) * 0.09, 1.35], turn, 0];
       return [id % 3 === 0 ? 'tree2' : 'tree1', [1.38, 1.26 + (id % 5) * 0.06, 1.38], turn, 0];
     }
     if (type === 'rock') {
       const r = W / 2;
+      if (biome === 'caves') return id % 3 === 0 ? ['caverock', [r * 1.12, r * 1.3, r * 1.12], turn, r * 0.5] : [`stalagmite${(id % 2) + 1}`, [r * 1.12, r * (1.05 + (id % 4) * 0.12), r * 1.12], turn, r * 0.3];
+      if (biome === 'volcano') return id % 3 === 0 ? ['basalt', [r * 0.98, r * (0.9 + (id % 4) * 0.12), r * 0.98], turn, 0.1] : [`lavarock${(id % 2) + 1}`, [r * 1.1, r * 1.15, r * 1.1], turn, r * 0.45];
       if (biome === 'coast') return ['seastack', [r * 1.1, r * (1.0 + (id % 3) * 0.25), r * 1.1], turn, r * 0.35];
       return [biome === 'winter' ? 'snowrock' : `rock${(id % 3) + 1}`, [r * 1.12, r * 1.05, r * 1.12], turn, r * 0.4];
     }
     if (type === 'drift') return ['drift', [W / 2 * 1.12, 1.25, H / 2 * 1.15], 0, 0.25];
     const long = Math.max(W, H);
     const thick = Math.min(W, H) / 2;
+    // A ridge of rock, long and low.
+    if (biome === 'caves') return ['caverock', [long / 1.75, thick * 1.35, thick * 1.2], type === 'logV' ? Math.PI / 2 : 0, thick * 0.5];
     return [biome === 'coast' ? 'driftlog' : 'log', [long / 3.6, thick / 0.45, thick / 0.45], type === 'logV' ? Math.PI / 2 : id % 2 ? Math.PI : 0, thick * 0.82];
   };
   const [name, scale, turn, y] = pick();
@@ -51,7 +57,8 @@ export function sculptedObstacle(type: ObstacleType, biome: Biome, w: number, h:
   }
   const g = new THREE.Group();
   const m = src.clone(true);
-  const materials = dress(m, 0.35);
+  const materials = dress(m, 0.35, biome === 'volcano' ? 'ember' : 'lantern');
+  if (biome === 'volcano' && (type === 'log' || type === 'logV')) for (const x of materials) x.color.setRGB(0.16, 0.13, 0.12); // burnt
   m.scale.set(...scale);
   m.rotation.y = turn;
   m.position.y = y;
@@ -98,11 +105,11 @@ function cells(places: Place[], size = 20): Place[][] {
 }
 
 /** Many copies of a sculpted model: one draw call per material and cell. */
-function many(name: string, places: Place[], cast: boolean): THREE.InstancedMesh[] {
+function many(name: string, places: Place[], cast: boolean, lit: 'ember' | 'lantern' = 'lantern'): THREE.InstancedMesh[] {
   const src = model(name);
   if (!src || !places.length) return [];
   const root = src.clone(true);
-  dress(root, 0.25);
+  dress(root, 0.25, lit);
   root.updateMatrixWorld(true);
   const parts: THREE.Mesh[] = [];
   root.traverse((o) => (o as THREE.Mesh).isMesh && parts.push(o as THREE.Mesh));
@@ -176,6 +183,15 @@ function tufts(geometry: THREE.BufferGeometry, places: Place[]): THREE.Instanced
   return cells(places).map((cell) => instances(geometry, mat, cell, false));
 }
 
+/** Single leaves on the ground, in every colour of autumn. */
+function fallenLeaves(places: Place[]): THREE.InstancedMesh {
+  const m = instances(leafShape(), LITTER, places, false);
+  places.forEach((_, i) => m.setColorAt(i, LITTER_COLORS[(i * 7) % LITTER_COLORS.length]));
+  return m;
+}
+const LITTER = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide });
+const LITTER_COLORS = [0xc8701c, 0xa03c14, 0xd89a2a, 0x7c2c12, 0xb8861e, 0x8a5a1c].map((c) => new THREE.Color(c));
+
 export interface Scenery {
   group: THREE.Group;
   /** 1 = all decoration, 0.5 = half (low quality). Edges stay complete. */
@@ -194,14 +210,19 @@ export function buildScenery(map: MapDescription): Scenery {
 
   // Ground, wide enough to run on past the arena into the mist.
   const M = 70;
-  const fallback = { bush: 0x33391f, winter: 0xdde7ef, coast: 0xc2a878 }[map.biome];
+  const fallback = { bush: 0x33391f, winter: 0xdde7ef, coast: 0xc2a878, autumn: 0x5a4424, caves: 0x1c2430, volcano: 0x2a2220 }[map.biome];
   const mat = groundMaterial(map.biome, 13, { w: W, h: H }, mood.ground) ?? new THREE.MeshStandardMaterial({ color: fallback, roughness: 1 });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(W + M * 2, H + M * 2).rotateX(-Math.PI / 2), mat);
   ground.position.set(W / 2, 0, H / 2);
   ground.receiveShadow = true;
   group.add(ground);
 
-  const flat = [...map.ice, ...map.rockPools].map((e) => ({ x: u(e.x), z: u(e.y), r: u(Math.max(e.rx, e.ry)) }));
+  const flat = [
+    ...[...map.ice, ...map.rockPools].map((e) => ({ x: u(e.x), z: u(e.y), r: u(Math.max(e.rx, e.ry)) })),
+    ...map.piles.map((p) => ({ x: u(p.x), z: u(p.y), r: u(p.r) })),
+    ...map.lamps.map((p) => ({ x: u(p.x), z: u(p.y), r: 1 })),
+    ...map.cracks.flatMap((c) => c.path.map((p) => ({ x: u(p.x), z: u(p.y), r: u(c.width) + 0.6 }))),
+  ];
   const blockers: Blocker[] = [...map.obstacles.map((o) => ({ x: u(o.x), z: u(o.y), r: u(Math.max(o.w, o.h)) / 2 })), ...flat];
   const start = { x: W / 2, z: H / 2, r: 4 };
   const inside = { x0: 1, z0: 1, x1: W - 1, z1: H - 1 };
@@ -246,6 +267,45 @@ export function buildScenery(map: MapDescription): Scenery {
     add(...many('snowrock', places(26, 3, 0.18, 0.5).map((p) => ({ ...p, y: 0.05 })), true));
     edge(...many('pine', [...nearEdge(places(40, 4, 0.7, 1.1), 5), ...around(1.2, 7, 3.2, 0.9, 1.6), ...around(7, 22, 4.6, 1.1, 2.0)], true));
     edge(...many('snowrock', around(0.8, 4, 6, 0.9, 2.0), true));
+  } else if (map.biome === 'autumn') {
+    const grass = tuft(rng, 24, 0.7, 0.032, [0x4a3a12, 0xc49a3c], 0.95);
+    const litter = scatter(1500, rng, inside, [], 0.3, start).concat(ring(rng, W, H, 0, 9, 1.1));
+    add(...cells(litter.map((p) => ({ ...p, y: 0.03 + rng() * 0.05, rot: rng() * 6.28, s: 0.34 + rng() * 0.4 }))).map(fallenLeaves));
+    add(...tufts(grass, [...places(220, 1.1, 0.7, 1.4), ...feet(4, 0.6, 1.2)]));
+    add(...many('fern', places(26, 2.4, 0.8, 1.3), true));
+    add(...many('rock2', places(18, 2.5, 0.12, 0.32).map((p) => ({ ...p, y: 0.04 })), true));
+    edge(...many('stump', [...nearEdge(places(26, 5, 0.7, 1.1), 5), ...around(0.8, 6, 10, 0.8, 1.3)], true));
+    edge(...many('leafpile', around(0.8, 5, 5.5, 0.8, 1.5), false));
+    edge(...many('bigbeech', [...around(3, 9, 6.5, 0.8, 1.1), ...around(10, 22, 7, 0.95, 1.3)], true));
+    edge(...many('beech2', around(2, 6, 9, 0.8, 1.1), true));
+    edge(...many('rock1', around(1.0, 5, 11, 0.8, 1.6), true));
+    edge(...many('log', around(2, 6, 17, 1.0, 1.7).map((p) => ({ ...p, y: 0.35 })), true));
+  } else if (map.biome === 'caves') {
+    add(...many('caverock', places(90, 1.8, 0.10, 0.34).map((p) => ({ ...p, y: 0.03 })), true));
+    add(...many('mushrooms', [...places(34, 2.4, 0.22, 0.5), ...feet(1, 0.2, 0.42)], false));
+    edge(...many('stalagmite1', [...nearEdge(places(40, 3, 0.35, 0.8), 4), ...around(0.8, 5, 3, 0.9, 1.9), ...around(6, 18, 5, 1.6, 3.4)], true));
+    edge(...many('stalagmite2', [...around(1.5, 6, 4.5, 0.9, 2.2), ...around(8, 20, 7, 2, 4)], true));
+    edge(...many('caverock', around(0.5, 8, 4, 1.2, 3.2), true));
+    edge(...many('mushrooms', around(0.5, 7, 6, 0.8, 1.7), false));
+    // Glow-worms: thick on the walls around the hall, scattered over its floor.
+    const worms = [
+      ...ring(rng, W, H, 0.5, 20, 0.75).map((p) => ({ ...p, y: 0.4 + rng() * rng() * 9 })),
+      ...scatter(420, rng, inside, [], 0.5, start).map((p) => ({ ...p, y: 0.08 + rng() * 0.2 })),
+      ...map.obstacles.flatMap((o) => Array.from({ length: 9 }, () => ({ x: u(o.x) + (rng() - 0.5) * u(o.w) * 1.05, z: u(o.y) + (rng() - 0.2) * u(o.h) * 0.7, y: 0.4 + rng() * 2.2 }))),
+    ];
+    group.add(glowworms(worms));
+  } else if (map.biome === 'volcano') {
+    const dry = tuft(rng, 18, 0.55, 0.026, [0x1a1210, 0x5a4438], 1.0);
+    add(...tufts(dry, places(80, 2.2, 0.6, 1.2)));
+    add(...many('lavarock1', places(110, 1.6, 0.08, 0.30).map((p) => ({ ...p, y: 0.03 })), true));
+    edge(...many('charred', [...nearEdge(places(18, 6, 0.8, 1.1), 3), ...around(1.5, 8, 7, 0.9, 1.6)], true));
+    edge(...many('basalt', [...around(1.2, 5, 4.5, 0.9, 1.7), ...around(7, 20, 6, 1.6, 3.4)], true, 'ember'));
+    edge(...many('lavarock2', around(0.8, 7, 4.5, 0.9, 2.2), true));
+    for (const p of around(4, 13, 13, 3.2, 6)) {
+      const pool = lavaPool(p.s!, p.s! * 0.75);
+      pool.position.set(p.x, 0.04, p.z);
+      group.add(pool);
+    }
   } else {
     const sides = { north: true, south: false, west: true, east: true };
     const flax = tuft(rng, 30, 1.7, 0.06, [0x2c3a16, 0x90a24c], 0.95);
@@ -319,6 +379,6 @@ function shuffle(m: THREE.InstancedMesh, rng: () => number): void {
     m.getMatrixAt(i, a);
     m.getMatrixAt(j, b);
     m.setMatrixAt(i, b);
-    m.setMatrixAt(j, a);
+    m.setMatrixAt(j, a); // colours stay where they are: which leaf has which doesn't matter
   }
 }

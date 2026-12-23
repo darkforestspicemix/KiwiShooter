@@ -17,8 +17,30 @@ export interface MapDescription {
   obstacles: { id: number; type: ObstacleType; x: number; y: number; w: number; h: number }[];
   ice: Ellipse[];
   rockPools: Ellipse[];
+  /** Volcano only: cracks that fill with lava now and then. */
+  cracks: { path: { x: number; y: number }[]; width: number }[];
+  /** Autumn only: piles of leaves. */
+  piles: { x: number; y: number; r: number }[];
+  /** Caves only: lantern mushrooms. */
+  lamps: { x: number; y: number }[];
   /** Coast only: how far the sea floods from the bottom edge at high tide. */
   floodDepth: number;
+}
+
+/** What a map's own dangers look like right now, in the order of the MapDescription's lists. */
+export interface TerrainView {
+  /** Each crack, 0 cold to 1 full of lava. */
+  heat?: number[];
+  piles?: { up: boolean; shake: number }[];
+  /** Caves: how far the kiwi's lamp reaches, 1 as usual. Set means the map is dark. */
+  light?: number;
+}
+
+/** A way on to the next map. */
+export interface PortalView {
+  x: number;
+  y: number;
+  color: number;
 }
 
 export type StatusIcon = 'alert' | 'dizzy' | null;
@@ -45,6 +67,9 @@ export interface EnemyView extends ActorView {
   /** Bigger than its kind (a wanted one); 1 for most. The scales above don't include it. */
   size: number;
   untargetable: boolean;
+  /** Height above the ground (3D units). */
+  lift: number;
+  burning: boolean;
 }
 
 export interface ProjectileView {
@@ -104,7 +129,8 @@ export interface WorldSnapshot {
   marks: MarkView[];
   /** 0 by day, 1 at night (foraging). Views ease into it. */
   night: number;
-  portal: { x: number; y: number } | null;
+  terrain: TerrainView;
+  portals: PortalView[];
   /** Obstacles destroyed so far (snowdrifts), and those cracked. */
   removedObstacles: number[];
   crackedObstacles: number[];
@@ -121,6 +147,12 @@ export type ViewEvent =
   | { type: 'death'; x: number; y: number; kind: EnemyKind }
   | { type: 'blast'; x: number; y: number; radius: number; scorch: boolean }
   | { type: 'snowPuff'; x: number; y: number }
+  /** A pile of leaves flying apart. */
+  | { type: 'leaves'; x: number; y: number; n: number }
+  /** A rock on its way down, to land at `landsAt` (game time). */
+  | { type: 'drop'; x: number; y: number; look: 'boulder' | 'stalactite'; landsAt: number; radius: number }
+  /** A spark jumping from one enemy to the next. */
+  | { type: 'spark'; path: { x: number; y: number }[] }
   | { type: 'kiwiHurt' }
   | { type: 'shake'; ms: number; intensity: number }
   | { type: 'floatText'; x: number; y: number; text: string; color: string; size: number }

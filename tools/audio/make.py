@@ -89,6 +89,96 @@ def throw(i):
     return air(0.2, [(0, 700), (0.5, 1700), (1, 900)], 1.1, [(0, 0), (0.35, 1), (1, 0)]) * u(0.9, 1.1)
 
 
+def leafShot(i):
+    """Two leaves as sharp as blades, whirling off."""
+    p = u(0.94, 1.08)
+    n = int(0.3 * SR)
+    whirl = 0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(curve([(0, 52), (1, 30)], n)) / SR)
+    return mix(0.3, (0, 0.9, air(0.3, [(0, 2600 * p), (0.3, 5200 * p), (1, 2200 * p)], 1.2) * whirl * env(n, 0.003, 0.22)), (0, 0.22, struck(0.14, [980 * p, 2240 * p], [0.07, 0.04], [1, 0.5], 0.02, 0.4)))
+
+
+def glowShot(i):
+    """A drop of light: a soft zap with a glassy tail."""
+    p = u(0.95, 1.06)
+    n = int(0.4 * SR)
+    zap = np.sin(2 * np.pi * np.cumsum(curve([(0, 1900 * p), (0.25, 900 * p), (1, 620 * p)], n)) / SR + 1.6 * np.sin(2 * np.pi * 87 * np.arange(n) / SR)) * env(n, 0.003, 0.2)
+    return mix(0.5, (0, 0.5, zap), (0.01, 0.2, struck(0.45, [1570 * p, 3140 * p, 4710 * p], [0.35, 0.2, 0.1], [1, 0.4, 0.2], 0.006)), (0, 0.3, air(0.14, 5200, 1.2) * env(int(0.14 * SR), 0.001, 0.07)))
+
+
+def emberShot(i):
+    """A breath of fire leaving a hollow barrel."""
+    n = int(0.5 * SR)
+    roar = air(0.5, [(0, 420), (0.15, 1300), (1, 380)], 2.0) * env(n, 0.006, 0.36) * (0.75 + 0.25 * wander(n, 28))
+    spit = [(u(0.05, 0.35), u(0.1, 0.25), air(0.03, u(2200, 5200), 1.1) * env(int(0.03 * SR), 0.0006, 0.012)) for _ in range(6)]
+    return drive(mix(0.5, (0, 1.0, roar), (0, 0.6, thud(0.24, 210, 85, 0.17, 0.03)), *spit), 1.3)
+
+
+# --- the maps' own dangers ---
+
+def crackle(d, n, lo, hi, g0=0.3, g1=1.0, peak=0.3):
+    """Many small dry breaks, densest at `peak` of the way through."""
+    return mix(d, *[(float(np.clip(R.normal(peak, 0.22), 0, 0.92)) * d, u(g0, g1), air(0.03, u(lo, hi), 1.3) * env(int(0.03 * SR), 0.0006, u(0.005, 0.02))) for _ in range(n)])
+
+
+def rustle(i):
+    """Someone is in the leaves."""
+    d = 0.75
+    n = int(d * SR)
+    shake = np.clip(np.sin(2 * np.pi * np.cumsum(curve([(0, 7), (1, 12)], n)) / SR), 0, 1)
+    return mix(d, (0, 0.7, crackle(d, 70, 1800, 6500, peak=0.5)), (0, 0.6, air(d, [(0, 3000), (1, 4200)], 1.6) * shake * curve([(0, 0), (0.3, 1), (1, 0)], n)))
+
+
+def leaves(i):
+    """A pile of leaves flying apart."""
+    d = 0.8
+    return mix(d, (0, 1.0, air(d, [(0, 1100), (0.15, 3800), (1, 2400)], 2.0) * env(int(d * SR), 0.006, 0.5)), (0, 0.8, crackle(d, 90, 1600, 7000)), (0, 0.5, thud(0.2, 160, 80, 0.12, 0.02)))
+
+
+def gust(i):
+    """The Stag's breath: a gale with leaves in it."""
+    d = 1.5
+    n = int(d * SR)
+    return mix(d, (0, 1.1, air(d, [(0, 260), (0.35, 950), (1, 330)], 1.6, [(0, 0), (0.3, 1), (0.7, 0.8), (1, 0)])), (0, 0.5, air(d, [(0, 2400), (0.4, 4600), (1, 2600)], 1.4) * curve([(0, 0), (0.35, 1), (1, 0)], n) * (0.6 + 0.4 * wander(n, 14))), (0, 0.4, crackle(d, 60, 2000, 6000, peak=0.5)))
+
+
+def rockfall(i):
+    """A rock hits the ground and goes to pieces."""
+    d = 1.2
+    bits = []
+    for _ in range(20):
+        at = 0.03 + abs(R.normal(0, 0.22))
+        f = u(500, 1900)
+        bits.append((at, 0.45 * np.exp(-at * 3), struck(0.09, [f, f * 2.3], [0.04, 0.02], [1, 0.5], 0.04, 0.5)))
+    return drive(mix(d, (0, 1.4, thud(0.7, 150, 44, 0.5, 0.035)), (0, 1.1, air(0.5, [(0, 1700), (0.2, 520), (1, 210)], 2.4) * env(int(0.5 * SR), 0.001, 0.32)), *bits), 1.8)
+
+
+def crumble(i):
+    """Grit, then a crack: something comes loose overhead."""
+    d = 1.0
+    clicks = [(0.05 + 0.09 * k + u(0, 0.05), u(0.3, 0.8), struck(0.08, [u(1100, 2600), u(3000, 5200)], [0.035, 0.02], [1, 0.5], 0.04, 0.6)) for k in range(7)]
+    return mix(d, *clicks, (0, 0.5, crackle(d, 40, 2200, 6000, 0.1, 0.4, 0.5)))
+
+
+def lava(i):
+    """The ground opens: a deep sigh, and thick bubbles."""
+    d = 1.9
+    n = int(d * SR)
+    pops = [(u(0.2, 1.5), u(0.3, 0.7), thud(0.16, u(130, 210), u(250, 420), 0.1, 0.05)) for _ in range(9)]
+    return drive(mix(d, (0, 1.4, lowpass(air(d, [(0, 90), (0.3, 230), (1, 110)], 2.0), 700) * curve([(0, 0), (0.2, 1), (1, 0)], n)), (0, 0.5, air(d, [(0, 1700), (0.2, 3400), (1, 1900)], 1.6) * env(n, 0.05, 0.8)), *pops), 1.4)
+
+
+def rumble(i):
+    """The crater clearing its throat, far away and everywhere."""
+    d = 3.0
+    n = int(d * SR)
+    return np.stack([mix(d, (0, 1.6, lowpass(air(d, 62, 1.8), 210) * curve([(0, 0), (0.18, 1), (0.6, 0.6), (1, 0)], n) * (0.75 + 0.25 * wander(n, 9))), (0.1, 0.8, thud(1.6, 70, 30, 1.3, 0.12))) for _ in range(2)])
+
+
+def thunk(i):
+    """Antlers, or horns, meet something that doesn't give way."""
+    return drive(mix(0.9, (0, 1.4, thud(0.5, 190, 58, 0.34, 0.025)), (0, 0.8, struck(0.5, [172, 391, 668, 1120], [0.3, 0.2, 0.12, 0.07], [1, 0.7, 0.5, 0.3], 0.015, 0.8)), (0.01, 0.5, air(0.2, [(0, 2600), (1, 700)], 2) * env(int(0.2 * SR), 0.001, 0.1)), (0.1, 0.25, crackle(0.7, 18, 1500, 4500))), 1.6)
+
+
 # --- the kiwi ---
 
 def step_bush(i):
@@ -111,6 +201,21 @@ def step_winter(i):
 
 def step_coast(i):
     return mix(0.2, (0, 0.8, air(0.17, [(0, 2600), (0.4, 1500), (1, 1100)], 1.7) * env(int(0.17 * SR), 0.012, 0.12)), (0, 0.2, thud(0.1, 105, 58, 0.07, 0.015)))
+
+
+def step_autumn(i):
+    return mix(0.2, (0, 0.15, thud(0.1, 120, 66, 0.06, 0.012)), (0, 0.9, crackle(0.17, 30, 1800, 7000, peak=0.3)))
+
+
+def step_caves(i):
+    """Claws on wet stone."""
+    f = u(1100, 1500)
+    return mix(0.2, (0, 0.5, struck(0.08, [f, f * 2.7], [0.03, 0.015], [1, 0.5], 0.03, 0.7)), (0, 0.35, thud(0.09, 170, 90, 0.05, 0.01)), (0.01, 0.3, air(0.07, u(2200, 3600), 1.4) * env(int(0.07 * SR), 0.002, 0.03)))
+
+
+def step_volcano(i):
+    """Cinders."""
+    return mix(0.2, (0, 0.3, thud(0.1, 115, 60, 0.07, 0.014)), (0, 0.8, lowpass(crackle(0.16, 26, 900, 3600, peak=0.3), 4200)))
 
 
 def dash(i):
@@ -209,6 +314,30 @@ def roar_bighog(i):
     snort = [(0.16 * k, 1.1 - 0.15 * k, voice([(0, 105), (0.4, 150), (1, 90)], [(520, 230, 1), (1500, 500, 0.7), (3000, 900, 0.4)], 0.2, [(0, 0), (0.15, 1), (1, 0)], 0.5, 1.0, 0.08)) for k in range(5)]
     rattle = [(u(0.15, 1.0), u(0.05, 0.14), struck(0.1, [u(1500, 3300), u(3500, 6000)], [0.05, 0.03], [1, 0.5], 0.04, 0.4)) for _ in range(34)]
     return drive(mix(1.4, *snort, *rattle, (0, 0.8, thud(0.9, 80, 38, 0.7, 0.08))), 1.7)
+
+
+def roar_stag(i):
+    """A stag in autumn: a hoarse, rising bellow that ends in grunts."""
+    p = u(0.95, 1.05)
+    call = voice([(0, 120 * p), (0.3, 215 * p), (0.65, 240 * p), (1, 130 * p)], [([(0, 420), (0.4, 760), (1, 460)], 230, 1), (1350, 420, 0.6), (2700, 800, 0.28)], 1.15, [(0, 0), (0.15, 0.9), (0.7, 1), (1, 0)], 0.3, 0.8, 0.04, 0.8)
+    grunts = [(1.15 + 0.19 * k, 0.75 - 0.15 * k, growl(0.17, 105 * p, 1.0)) for k in range(2)]
+    return drive(mix(1.7, (0, 1.3, call), *grunts), 1.7)
+
+
+def roar_whitepossum(i):
+    """A rasping screech that rattles at the end."""
+    n = int(1.2 * SR)
+    rattle = 0.55 + 0.45 * np.sign(np.sin(2 * np.pi * np.cumsum(curve([(0, 24), (0.5, 30), (1, 15)], n)) / SR))
+    scream = voice([(0, 520), (0.2, 1500), (0.6, 1300), (1, 480)], [(1500, 480, 1), (3100, 800, 0.8), (5200, 1300, 0.35)], 1.2, [(0, 0), (0.08, 1), (0.6, 0.8), (1, 0)], 0.45, 0.9, 0.05)
+    return drive(mix(1.4, (0, 1.0, scream * rattle), (0, 0.8, growl(1.1, 120, 1.0))), 1.6)
+
+
+def roar_goat(i):
+    """A bleat, if a goat were as big as a hut."""
+    n = int(1.2 * SR)
+    shake = 0.62 + 0.38 * np.sin(2 * np.pi * np.cumsum(curve([(0, 13), (0.5, 15), (1, 11)], n)) / SR)
+    bleat = voice([(0, 170), (0.15, 265), (0.7, 245), (1, 150)], [(720, 260, 1), (1750, 450, 0.85), (2900, 700, 0.45)], 1.2, [(0, 0), (0.08, 1), (0.75, 0.85), (1, 0)], 0.2, 0.55, 0.03, 0.8)
+    return drive(mix(1.4, (0, 1.2, bleat * shake), (0, 0.8, growl(1.2, 68, 1.0)), (0, 0.5, thud(0.8, 85, 40, 0.6, 0.08))), 1.7)
 
 
 def roll(i):
@@ -408,20 +537,63 @@ def amb_coast(_=0):
     return loop(r)
 
 
+def amb_autumn(_=0):
+    def r(d):
+        n = int(d * SR)
+        x = np.stack([air(d, 460 * 2 ** (0.4 * wander(4000, d / 30000)), 2.2) * (0.34 + 0.2 * wander(n, 0.2)) + air(d, 3600, 1.7) * np.clip(0.08 + 0.2 * wander(n, 0.35), 0, 1) for _ in range(2)])
+        s = [(u(0.5, d - 2), u(0.10, 0.25), u(-1, 1), crackle(0.9, 34, 2000, 6500, 0.1, 0.6, 0.45)) for _ in range(9)]  # leaves blowing about
+        s += [(u(1, d - 4), u(0.16, 0.3), u(-0.9, 0.9), bell_bird(u(900, 1500))) for _ in range(3)]
+        s += [(u(2, d - 5), 0.2, u(-0.8, 0.8), hall(lowpass(roar_stag(0), 700), 3.0, 0.9, 1300))]  # another stag, far off
+        s += [(u(0.5, d - 3), u(0.10, 0.2), u(-1, 1), hall(struck(0.2, [u(260, 420), u(700, 1000)], [0.08, 0.04], [1, 0.4], 0.02, 0.5), 1.2, 0.5)) for _ in range(6)]  # nuts dropping
+        return scatter_in(x, s)
+    return loop(r)
+
+
+def amb_caves(_=0):
+    def r(d):
+        n = int(d * SR)
+        x = np.stack([lowpass(air(d, 150 * 2 ** (0.3 * wander(4000, d / 30000)), 1.6), 600) * (0.5 + 0.2 * wander(n, 0.15)) for _ in range(2)])
+        t = np.arange(n) / SR
+        for f, p, g in ((note('D4'), -0.6, 0.020), (note('A4'), 0.5, 0.016), (note('E5'), 0.0, 0.010)):  # the glow-worms' hum, more felt than heard
+            x += pan(np.sin(2 * np.pi * f * t + 2 * wander(n, 0.5)) * np.clip(wander(n, 0.18) + 0.3, 0, 1), p) * g
+        def drip():
+            f = u(900, 2100)
+            m = int(0.12 * SR)
+            return hall(np.sin(2 * np.pi * np.cumsum(curve([(0, f * 0.8), (0.3, f), (1, f * 1.5)], m)) / SR) * env(m, 0.002, 0.07), 3.4, 0.85, 4200)
+        s = [(u(0.3, d - 4), u(0.12, 0.42), u(-1, 1), drip()) for _ in range(24)]
+        s += [(u(2, d - 5), u(0.1, 0.2), u(-0.9, 0.9), hall(struck(0.2, [u(700, 1300), u(1900, 2600)], [0.05, 0.03], [1, 0.5], 0.03, 0.5), 3.4, 0.9, 2600)) for _ in range(4)]
+        return scatter_in(x, s)
+    return loop(r)
+
+
+def amb_volcano(_=0):
+    def r(d):
+        n = int(d * SR)
+        x = np.stack([lowpass(air(d, 58, 1.7), 220) * (0.95 + 0.5 * wander(n, 0.3)) + air(d, 640, 2.2) * (0.16 + 0.08 * wander(n, 0.25)) + air(d, 3000, 1.5) * np.clip(0.03 + 0.08 * wander(n, 0.4), 0, 1) for _ in range(2)])
+        s = [(u(0.3, d - 3), u(0.2, 0.45), u(-1, 1), lowpass(thud(0.2, u(110, 180), u(230, 400), 0.12, 0.06), 1200)) for _ in range(34)]  # lava, blowing bubbles
+        s += [(u(0.3, d - 3), u(0.10, 0.25), u(-1, 1), crackle(0.8, 16, 1400, 4800, 0.1, 0.6)) for _ in range(9)]
+        s += [(u(1, d - 6), 0.45, 0, rumble(0)) for _ in range(2)]
+        return scatter_in(x, s)
+    return loop(r)
+
+
 # name -> (maker, variants, loudness: average level of the loudest 50 ms, dBFS)
 SOUNDS = {
     'fern': (fern, 5, -21), 'frost': (frost, 4, -21), 'paua': (paua, 4, -21), 'scatter': (scatter, 4, -13), 'mortarLaunch': (mortarLaunch, 2, -16), 'boom': (boom, 3, -9),
     'hit': (hit, 5, -20), 'tink': (tink, 4, -21), 'throw': (throw, 3, -21),
-    'step-bush': (step_bush, 6, -29), 'step-winter': (step_winter, 6, -27), 'step-coast': (step_coast, 6, -29),
+    'leafShot': (leafShot, 4, -20), 'glowShot': (glowShot, 4, -21), 'emberShot': (emberShot, 4, -18),
+    'step-bush': (step_bush, 6, -29), 'step-winter': (step_winter, 6, -27), 'step-coast': (step_coast, 6, -29), 'step-autumn': (step_autumn, 6, -28), 'step-caves': (step_caves, 6, -29), 'step-volcano': (step_volcano, 6, -28),
+    'rustle': (rustle, 2, -18), 'leaves': (leaves, 3, -17), 'gust': (gust, 1, -15), 'rockfall': (rockfall, 3, -13), 'crumble': (crumble, 2, -20), 'lava': (lava, 2, -17), 'rumble': (rumble, 1, -15), 'thunk': (thunk, 2, -11),
     'dash': (dash, 3, -18), 'kiwiHurt': (kiwiHurt, 4, -17), 'kiwiCall': (kiwiCall, 1, -11),
     'die-rat': (die_rat, 4, -18), 'die-stoat': (die_stoat, 3, -18), 'die-cat': (die_cat, 3, -17), 'die-possum': (die_possum, 3, -17), 'die-dog': (die_dog, 3, -16), 'die-hedgehog': (die_hedgehog, 3, -17),
     'warn-dog': (warn_dog, 2, -17), 'warn-cat': (warn_cat, 2, -19), 'warn-possum': (warn_possum, 2, -21),
-    'roar-boar': (roar_boar, 2, -12), 'roar-matriarch': (roar_matriarch, 2, -13), 'roar-bighog': (roar_bighog, 2, -12),
+    'roar-boar': (roar_boar, 2, -12), 'roar-matriarch': (roar_matriarch, 2, -13), 'roar-bighog': (roar_bighog, 2, -12), 'roar-stag': (roar_stag, 2, -12), 'roar-whitepossum': (roar_whitepossum, 2, -13), 'roar-goat': (roar_goat, 2, -12),
     'roll': (roll, 1, -14), 'stomp': (stomp, 2, -9), 'erupt': (erupt, 1, -9), 'burrow': (burrow, 1, -16),
     'bossIntro': (bossIntro, 1, -12), 'waveStart': (waveStart, 1, -15), 'waveClear': (waveClear, 1, -16), 'bossDie': (bossDie, 1, -10), 'gameOver': (gameOver, 1, -14), 'victory': (victory, 1, -12),
     'click': (click, 2, -22), 'pickup': (pickup, 1, -17), 'callReady': (callReady, 1, -18), 'powerUp': (powerUp, 1, -15), 'powerDown': (powerDown, 1, -18),
     'portalOpen': (portalOpen, 1, -15), 'portalEnter': (portalEnter, 1, -13), 'tide': (tide, 1, -15),
     'amb-bush': (amb_bush, 1, -27), 'amb-winter': (amb_winter, 1, -25), 'amb-coast': (amb_coast, 1, -25),
+    'amb-autumn': (amb_autumn, 1, -27), 'amb-caves': (amb_caves, 1, -28), 'amb-volcano': (amb_volcano, 1, -23),
 }
 
 

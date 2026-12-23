@@ -28,7 +28,7 @@ def character(kind, loc=(0, 0, 0), rz=0.0, s=1.0, rot=None):
     for m in {m for o in new if o.type == 'MESH' for m in o.data.materials}:
         if m.name.startswith('glow'):  # the energy arm, charged as in the game
             b = m.node_tree.nodes['Principled BSDF']
-            b.inputs['Emission Color'].default_value, b.inputs['Emission Strength'].default_value = (0.06, 0.72, 1.0, 1), 7.0
+            b.inputs['Emission Color'].default_value, b.inputs['Emission Strength'].default_value = (*{'goat': (1.0, 0.20, 0.015)}.get(kind, (0.06, 0.72, 1.0)), 1), 7.0
     bpy.context.view_layer.update()
     for name, e in (rot or {}).items():
         b = rig.pose.bones[name]
@@ -198,10 +198,12 @@ def finish_key(scale, samples):
 PORTRAIT = {  # camera target height, distance, pose, scale, yaw
     'kiwi': (1.62, 6.7, {'head': (0, 0.05, -0.12)}, 1.0, -0.35), 'rat': (0.72, 5.2, {'head': (0, -0.10, -0.25)}, 1.0, -0.25), 'cat': (1.05, 5.4, {'head': (0, 0.08, -0.30)}, 1.0, -0.25), 'possum': (0.86, 5.2, {'head': (0, -0.05, -0.30)}, 1.0, -0.25),
     'dog': (1.12, 5.9, {'head': (0, 0.05, -0.30)}, 1.0, -0.25), 'stoat': (0.80, 4.9, {'head': (0, -0.05, -0.30)}, 1.0, -0.30), 'matriarch': (0.86, 4.7, {'head': (0, 0.05, -0.25)}, 1.05, -0.30), 'hedgehog': (0.62, 4.6, {'head': (0, -0.10, -0.15)}, 1.0, -0.35),
+    'goat': (1.38, 7.2, {'head': (0, 0.05, -0.12)}, 1.0, -0.32), 'stag': (2.02, 9.0, {'head': (0, 0.05, -0.10)}, 1.0, -0.34), 'whitepossum': (0.92, 5.3, {'head': (0, -0.05, -0.25)}, 1.05, -0.28),
     'bighog': (0.70, 4.5, {'head': (0, -0.05, -0.15)}, 1.05, -0.35), 'boar': (1.02, 6.2, {'head': (0, 0.05, -0.28)}, 1.0, -0.30),
 }
-TONE = {'bush': ((0.050, 0.115, 0.118), (0.42, 0.88, 0.90)), 'winter': (( 0.16, 0.225, 0.30), (0.62, 0.84, 1.0)), 'coast': ((0.17, 0.165, 0.135), (0.55, 0.85, 0.95))}
-HOME = {'stoat': 'winter', 'matriarch': 'winter', 'hedgehog': 'coast', 'bighog': 'coast'}
+TONE = {'bush': ((0.050, 0.115, 0.118), (0.42, 0.88, 0.90)), 'winter': (( 0.16, 0.225, 0.30), (0.62, 0.84, 1.0)), 'coast': ((0.17, 0.165, 0.135), (0.55, 0.85, 0.95)),
+        'volcano': ((0.105, 0.040, 0.026), (1.0, 0.42, 0.16)), 'autumn': ((0.215, 0.120, 0.045), (1.0, 0.72, 0.36)), 'caves': ((0.012, 0.050, 0.075), (0.25, 0.80, 1.0))}
+HOME = {'stoat': 'winter', 'matriarch': 'winter', 'hedgehog': 'coast', 'bighog': 'coast', 'goat': 'volcano', 'stag': 'autumn', 'whitepossum': 'caves'}
 
 
 def portrait(kind, scale=1.0, samples=32):
@@ -211,7 +213,8 @@ def portrait(kind, scale=1.0, samples=32):
     biome = HOME.get(kind, 'bush')
     fogc, rimc = TONE[biome]
     ty, dist, rot, sc, yaw = PORTRAIT[kind]
-    stage = {'bush': M.rock(0.6, 0.55), 'winter': M.rock(0.2, 0.2, (0.42, 0.50, 0.58), (0.80, 0.86, 0.92)), 'coast': M.rock(0.7, -1.0, (0.10, 0.085, 0.066), (0.30, 0.25, 0.19))}[biome]
+    stage = {'bush': M.rock(0.6, 0.55), 'winter': M.rock(0.2, 0.2, (0.42, 0.50, 0.58), (0.80, 0.86, 0.92)), 'coast': M.rock(0.7, -1.0, (0.10, 0.085, 0.066), (0.30, 0.25, 0.19)),
+             'volcano': M.rock(0.5, -1.2, (0.018, 0.015, 0.015), (0.075, 0.062, 0.058)), 'autumn': M.rock(0.3, 0.5), 'caves': M.rock(0.9, -1.2, (0.028, 0.036, 0.045), (0.10, 0.125, 0.145))}[biome]
     ground(rng, amp=0.4, mat=stage)
     slab = T.boulder(21, 2.0, 0.34, stage, res=0.03, sharp=0.9)
     slab.location = (0.1, 0, -0.52)
@@ -221,12 +224,29 @@ def portrait(kind, scale=1.0, samples=32):
     elif biome == 'winter':
         for x, y, k in ((-6, 3, 1.1), (-7, -1, 1.2), (-5, 5.5, 1.0), (-9, 1.5, 1.5), (-5.5, -3.6, 1.0)):
             place(T.pine(rng), (x, y, -0.1), 0, k)
+    elif biome == 'autumn':
+        for i, (x, y, k) in enumerate(((-6, 3, 1.0), (-8, -1.5, 1.1), (-7.5, 6, 1.0), (-10, 3.5, 1.25), (-6.5, -4.6, 0.9))):
+            place(T.tree(rng, h=5.0, crown=2.5, n=300, res=0.08, mossy=0.3, pal=T.AUTUMN[i % 3]), (x, y, -0.2), i * 1.3, k)
+        place([T.litter(rng, 420, 6.0)], (0, 0, -0.06), 0, 1)
+    elif biome == 'volcano':
+        for i, (x, y, k) in enumerate(((-5, 3.2, 1.3), (-6.5, -1.4, 1.8), (-4.6, -3.8, 1.0), (-8, 5.0, 2.3))):
+            place(T.basalt(rng), (x, y, -0.2), i * 1.7, k)
+        lava = M.N('lava')
+        lava.to((1.0, 0.16, 0.01, 1), 'Emission Color').to(9.0, 'Emission Strength')
+        for i in range(4):
+            a = [(-9 + 1.1 * j, -4.5 + 2.6 * i + 0.5 * math.sin(j * 1.9 + i), 0.02 - 0.03 * j) for j in range(8)]
+            tube('lava', a, 0.16, lava.m, 6, flat=0.3, taper=[1, 0.6, 1.2, 0.7, 1.0, 0.5, 0.8, 0.1])
+    elif biome == 'caves':
+        for i, (x, y, k) in enumerate(((-4.6, 2.8, 1.1), (-6.0, -1.0, 1.5), (-4.2, -3.4, 0.9), (-7.5, 5.0, 1.9))):
+            place([T.stalagmite(rng)], (x, y, -0.2), i * 1.7, k)
+        for i, (x, y) in enumerate(((-2.4, 2.2), (-2.7, -1.9), (-3.4, 0.6))):
+            place(T.mushrooms(rng), (x, y, 0.0), i * 2.0, 1.0)
     else:
         for i, (x, y, z, r) in enumerate(((-5, 2.6, 0.3, 1.3), (-6.5, -1.2, 0.5, 1.8), (-4.4, -3.2, 0.1, 0.9), (-7.5, 4.6, 0.9, 2.2))):
             b = T.boulder(60 + i, r, 1.15, M.rock(0.6, -1.0), res=0.04)
             b.location = (x, y, z)
     world((0.08, 0.17, 0.19), 0.40)
-    warm = (1.0, 0.50, 0.30) if kind in ('boar', 'matriarch', 'bighog') else (1.0, 0.80, 0.58)
+    warm = (1.0, 0.50, 0.30) if kind in ('boar', 'matriarch', 'bighog', 'goat', 'stag', 'whitepossum') else (1.0, 0.80, 0.58)
     area((4.2, -3.6, 4.0), (0, 0, ty), 1.4, 400, warm)
     area((-4.0, 4.0, 5.0), (0, 0, ty), 2.0, 1150, rimc)
     area((-2.5, -5.0, 3.2), (0, 0, ty), 1.6, 360, rimc)
@@ -303,6 +323,44 @@ def icon(name, px=192, samples=40):
         s.mesh('grub', 0.022, g.m)
         a = -0.62
         lathe('head', (0, 0.56 * math.cos(a) + 0.05, 0.56 * math.sin(a) - 0.12), (0.2, math.sin(-a), -math.cos(a)), [(0.17 * -math.cos(t), 0.19 * math.sin(t)) for t in np.linspace(0, math.pi, 14)], M.leather((0.10, 0.035, 0.01)), 20)
+    elif name == 'leaf':  # three autumn blades
+        for i, (a, c, ln) in enumerate(((-0.62, (0.50, 0.060, 0.012), 1.75), (0.62, (0.80, 0.42, 0.030), 1.75), (0.0, (0.78, 0.21, 0.015), 2.05))):
+            d, side = C(0, math.sin(a), math.cos(a)), C(0, math.cos(a), -math.sin(a))
+            b = C(0.12 * i, 0, -0.98)
+            k = M.N(f'leafblade{i}')
+            k.to(k.mix(k.noise(5, 5), c, tuple(v * 1.5 for v in c)), 'Base Color').to(0.42, 'Roughness').to(k.bump(k.noise(22, 5), 0.2, 0.01), 'Normal')
+            tube('blade', [b + d * ln * 0.16, b + d * ln * 0.36, b + d * ln * 0.62, b + d * ln * 0.84, b + d * ln], 0.33, k.m, 12, taper=[0.10, 0.85, 1.0, 0.62, 0.02], flat=0.13, up=(1, 0, 0))
+            vein = M.leather(tuple(v * 0.42 for v in c))
+            tube('rib', [b, b + d * ln * 0.5 + C(0.05, 0, 0), b + d * ln * 0.94 + C(0.02, 0, 0)], 0.034, vein, 6, taper=[1.4, 1, 0.3], up=(1, 0, 0))
+            for j in range(3):
+                for s_ in (-1, 1):
+                    q = b + d * ln * (0.34 + 0.16 * j) + C(0.045, 0, 0)
+                    tube('vein', [q, q + (side * s_ * 0.8 + d) * 0.17], 0.017, vein, 5, taper=[1, 0.3], up=(1, 0, 0))
+    elif name == 'ember':  # a coal with fire in its cracks, and flames
+        k = M.N('coal')
+        e = k.n('ShaderNodeTexVoronoi', {'Vector': k.coord(1.0), 'Scale': 2.6}, feature='DISTANCE_TO_EDGE').outputs[0]
+        hot = k.val(e, [(0.035, 1), (0.10, 0)])
+        k.to(k.mix(hot, (0.030, 0.022, 0.020), (1.0, 0.20, 0.01)), 'Base Color').to((1.0, 0.22, 0.015, 1), 'Emission Color').to(k.math('MULTIPLY', hot, 0.75), 'Emission Strength').to(0.8, 'Roughness').to(k.bump(e, 0.8, 0.08), 'Normal')
+        o = T.boulder(5, 0.68, 0.95, k.m, res=0.04, sharp=0.9)
+        o.location = (0.25, 0, -0.38)
+        f = M.N('flame')
+        z = f.n('ShaderNodeSeparateXYZ', {0: f.n('ShaderNodeTexCoord').outputs['Object']}).outputs[2]
+        f.to(f.ramp(f.n('ShaderNodeMapRange', {0: z, 1: -0.4, 2: 1.05}).outputs[0], [(0.0, (1.0, 0.62, 0.08)), (0.45, (1.0, 0.24, 0.012)), (1.0, (0.62, 0.030, 0.005))]), 'Emission Color').to(0.60, 'Emission Strength').to((0.0, 0.0, 0.0, 1), 'Base Color')
+        for y, h, w, sw in ((0, 1.10, 0.40, 0.12), (-0.40, 0.66, 0.29, -0.12), (0.42, 0.74, 0.30, 0.14)):
+            tube('flame', [C(-0.1, y, -0.55), C(-0.1, y * 1.15 - sw, -0.05), C(-0.1, y * 0.95 + sw * 0.6, h * 0.55), C(-0.1, y * 0.8 - sw * 0.2, h)], w, f.m, 14, taper=[0.7, 1.0, 0.62, 0.02], flat=0.5, up=(1, 0, 0))
+    elif name == 'glow':  # glow-worm lights on their threads, linked by a spark
+        silk = M.N('silk')
+        silk.to((0.50, 0.85, 1.0, 1), 'Emission Color').to(0.35, 'Emission Strength').to((0.1, 0.3, 0.4, 1), 'Base Color')
+        bead = M.N('bead')
+        bead.to((0.01, 0.50, 1.0, 1), 'Emission Color').to(0.50, 'Emission Strength').to((0.02, 0.45, 0.75, 1), 'Base Color').to(0.15, 'Roughness')
+        for y, top in ((-0.86, 0.55), (-0.45, -0.15), (0.0, 0.42), (0.45, -0.25), (0.86, 0.35)):
+            tube('silk', [C(-0.1, y, 1.15), C(-0.1, y + 0.02, top)], 0.018, silk.m, 6, up=(1, 0, 0))
+            for j in range(4):
+                Sculpt().ell((-0.1, y, 1.0 - (1.0 - top) * (j + 0.5) / 4), (0.045,) * 3).mesh('drop', 0.012, silk.m)
+            Sculpt().ell((0, y, top - 0.12), (0.17, 0.17, 0.21)).mesh('bead', 0.025, bead.m)
+        bolt = M.N('bolt')
+        bolt.to((0.10, 0.80, 1.0, 1), 'Emission Color').to(0.75, 'Emission Strength').to((0.0, 0.1, 0.1, 1), 'Base Color')
+        tube('bolt', [C(0.1, -1.05, -0.95), C(0.1, -0.58, -0.45), C(0.1, -0.40, -0.72), C(0.1, 0.16, -0.40), C(0.1, 0.38, -0.80), C(0.1, 1.05, -0.62)], 0.062, bolt.m, 8, taper=[0.3, 1, 1, 1, 1, 0.2], up=(1, 0, 0))
     elif name == 'dodge':
         n = 5
         a = np.linspace(-0.15, 0.95, n)
@@ -344,7 +402,7 @@ def icon(name, px=192, samples=40):
     print('saved icon', name)
 
 
-ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest']
+ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest', 'leaf', 'ember', 'glow']
 
 if __name__ == '__main__':
     what = sys.argv[1]

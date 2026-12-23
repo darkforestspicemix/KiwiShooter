@@ -5,7 +5,7 @@ import { stats } from './GameOverScene';
 import { choiceHeight, choices, playAgain, relayout, toMenu } from './overlay';
 import { num, t } from '../i18n';
 import { MODES, roundsOf, type ModeId } from '../config/modes';
-import { CHAPTERS } from '../config/chapters';
+import { STAGES } from '../config/chapters';
 import { raceTime } from '../systems/goals';
 
 export interface PrizeData {
@@ -55,7 +55,7 @@ export class PrizeScene extends Phaser.Scene {
     stats(this, cx, y + 54, [
       race ? [t('TIME'), raceTime(data.ms)] : [t('SCORE'), num(data.score)],
       [t(data.newBest ? 'NEW BEST' : 'BEST'), race ? raceTime(data.best) : num(data.best)],
-      race ? [t('BOSSES'), `${CHAPTERS.length}`] : [t('GOALS'), `${data.goalsWon} / ${CHAPTERS.reduce((n, _, c) => n + roundsOf(data.mode, c).filter((r) => r.goal).length, 0)}`],
+      race ? [t('BOSSES'), `${STAGES}`] : [t('GOALS'), `${data.goalsWon} / ${STAGES * roundsOf(data.mode, 0).filter((r) => r.goal).length}`],
       [t('PREDATORS'), `${data.kills}`],
       [t('UPGRADES'), `${data.upgrades}`],
     ]);

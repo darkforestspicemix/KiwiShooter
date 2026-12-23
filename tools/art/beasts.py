@@ -312,5 +312,141 @@ def bighog(size=2048):
     hedgehog(size, True)
 
 
+def curve3(pts, n):
+    """n points along a smooth line through pts."""
+    from scipy.interpolate import CubicSpline
+    pts = np.array(pts, float)
+    d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
+    return CubicSpline(d / d[-1], pts)(np.linspace(0, 1, n))
+
+
+def goat(size=2048):
+    """The volcano's boss: a shaggy black billy, ash on its back, embers in the cracks of its horns."""
+    ember = A(1.0, 0.20, 0.012)
+
+    def own(P, c, tone, h, t, l):
+        c = mix(c, (0.30, 0.27, 0.25), 0.55 * smooth(P[:, 2] + 0.10 * fbm(P, 3, 2, 8), 1.32, 1.48) * (1 - h) * (N_up(P) > 0))  # ash
+        c = mix(c, (0.26, 0.095, 0.030), 0.75 * smooth(P[:, 2] - 0.04 * tone, 0.72, 0.60) * (1 - l) * (1 - h))  # singed belly hair
+        c = mix(c, (0.36, 0.30, 0.25), 0.85 * h * smooth(np.abs(np.abs(P[:, 1]) - 0.12), 0.055, 0.02) * smooth(P[:, 0], 1.22, 1.34) * (P[:, 2] > 1.22))  # pale stripes down the face
+        return mix(c, (0.012, 0.010, 0.010), l * smooth(P[:, 2], 0.40, 0.18))
+
+    def gear(body, rig, rng):
+        out = []
+        horn = M.horn((0.17, 0.145, 0.13), (0.030, 0.024, 0.022), 2, 1.5, 2.3)
+        hot = M.glowing()
+        for y in (1, -1):
+            pts = curve3([(1.12, 0.13 * y, 1.62), (1.02, 0.22 * y, 1.98), (0.72, 0.42 * y, 2.24), (0.32, 0.66 * y, 2.16), (0.08, 0.86 * y, 1.84), (0.10, 0.98 * y, 1.52)], 46)
+            t = np.linspace(0, 1, 46)
+            r = 0.150 * (1 - t) ** 0.72 + 0.018
+            r = r * (1 + 0.13 * np.abs(np.sin(t * 34)) ** 3)  # ridges
+            out.append((tube('horn', pts, 1.0, horn, 14, taper=list(r), up=(0, y, 0.3)), 'head'))
+            for k in range(5, 34, 4):  # glowing rings between the ridges
+                d = pts[k + 1] - pts[k - 1]
+                d /= np.linalg.norm(d)
+                q = r[k] * 1.03
+                out.append((lathe('ember', pts[k], d, [(-0.013, q * 0.9), (-0.009, q), (0.009, q), (0.013, q * 0.9)], hot, 16), 'head'))
+        # An old rope with a cracked bell: someone's, once.
+        q, _ = wrap(bvh([body]), (0.86, 0, 1.24), (0.86, 0, 0.50), 36, 0.02)
+        out.append((strap('rope', q, (0.86, 0, 0.50), 0.085, 0.05, M.leather((0.13, 0.075, 0.035))), 'neck'))
+        for i in range(15):  # the beard
+            x, y = 1.36 + 0.15 * rng.random(), rng.uniform(-0.085, 0.085)
+            ln = 0.50 - 2.2 * abs(y) + 0.08 * rng.random()
+            top = A(x, y, 1.27)
+            out.append((tube('beard', [top, top + A(-0.02, y * 0.5, -ln * 0.5), top + A(-0.10 - 0.04 * rng.random(), y * 0.3, -ln)], 0.050, M.leather((0.030, 0.023, 0.021) if i % 3 else (0.075, 0.058, 0.050)), 6, taper=[1, 0.85, 0.05], flat=0.5, up=(1, 0, 0)), 'jaw'))
+        low = q[np.argmin(q[:, 2] - 0.4 * q[:, 0])]
+        out.append((lathe('bell', low + A(0.03, 0, -0.30), (0, 0, 1), [(0.0, 0.125), (0.02, 0.135), (0.10, 0.100), (0.20, 0.075), (0.26, 0.045), (0.28, 0.0)], M.metal('rust'), 20), 'neck'))
+        return out
+    N_up = lambda P: np.abs(P[:, 1]) < 0.34
+    beast('goat', size, torso=[((0.42, 0, 1.06), (0.48, 0.42, 0.52)), ((-0.08, 0, 1.04), (0.56, 0.43, 0.48)), ((-0.62, 0, 1.06), (0.42, 0.40, 0.45))], ridge=1.25,
+          head=(1.14, 0, 1.44), hr=0.345, snout=(0.36, 0.235, 0.150, 0.20), eye=(0.62, 0.66, 0.26, 0.078, 0.95), iris=(1.0, 0.33, 0.015), slit=True, brow=1.1, neck=(0.36, 0.30), jaw=0.05,
+          legs=(0.52, 0.27, 0.86, -0.66, 0.27, 0.88, 0.120, 0.140), nose=(0.060, 0.040, 0.036), nosesize=0.075, hoof=True, teeth=[(0.10, 0.45, 0.075, 0.030, 1)],
+          ear=dict(at=(-0.05, 0.80, 0.42), kind='flop', dims=(0.18, 0.42, 0.46, 0.0), col=(0.026, 0.020, 0.018), pink=(0.22, 0.10, 0.08)), slant=0.60, lidup=14, lids=(0.030, 0.022, 0.018),
+          tail=[(-1.02, 0, 1.24), (-1.16, 0, 1.36), (-1.26, 0, 1.48), (-1.32, 0, 1.58), (-1.36, 0, 1.66)], tailr=[0.075, 0.075, 0.070, 0.060, 0.035], taillen=1.0,
+          fur=0.27, aspect=0.32, relief=0.100, budget=12000, colour=coatfn((0.008, 0.006, 0.006), (0.034, 0.026, 0.024), (0.105, 0.082, 0.072), (0.045, 0.030, 0.024), 0.66, extra=own), extra=gear,
+          tufts=lambda c, r, J, tl: [
+              (lambda P, N: (P[:, 0] > -0.85) * (P[:, 0] < 0.80) * (N[:, 2] > 0.80) * (np.abs(P[:, 1]) < 0.12), 120, 0.050, 0.32, 0.10, A(-1, 0, 0.35), 0.62, 0.36),
+              (lambda P, N: (P[:, 0] > -0.70) * (P[:, 0] < 0.90) * (P[:, 2] < 0.86) * (P[:, 2] > 0.55) * (np.abs(P[:, 1]) > 0.12), 90, 0.085, 0.38, 0.12, A(-0.35, 0, -1), 0.12, 0.14),
+              (lambda P, N: (P[:, 0] > 0.66) * (P[:, 0] < 1.0) * (P[:, 2] > 0.70) * (P[:, 2] < 1.25), 60, 0.070, 0.34, 0.11, A(-0.4, 0, -1), 0.24, 0.18)])
+
+
+def stag(size=2048):
+    """The autumn forest's boss: a red stag in full rut, leaves caught in its antlers."""
+    def own(P, c, tone, h, t, l):
+        c = mix(c, (0.10, 0.045, 0.020), 0.80 * smooth(P[:, 0] + 0.05 * tone, 0.52, 0.74) * smooth(P[:, 2], 0.90, 1.10) * (1 - h))  # dark mane
+        c = mix(c, (0.60, 0.44, 0.25), 0.90 * smooth(np.linalg.norm((P - A(-1.0, 0, 1.34)) / A(0.34, 0.34, 0.36), axis=1), 1.05, 0.80) * (1 - l))  # pale rump
+        c = mix(c, (0.44, 0.27, 0.145), 0.8 * h * smooth(P[:, 2], 1.88, 1.76))
+        return mix(c, (0.070, 0.036, 0.020), l * smooth(P[:, 2], 0.75, 0.40))
+
+    def gear(body, rig, rng):
+        out = []
+        bone = M.horn((0.62, 0.50, 0.34), (0.17, 0.095, 0.050), 2, 1.9, 3.1)
+        pal = [(0.62, 0.17, 0.015), (0.72, 0.36, 0.02), (0.42, 0.045, 0.012)]
+        for y in (1, -1):
+            beam = curve3([(1.10, 0.13 * y, 2.20), (0.98, 0.34 * y, 2.46), (0.72, 0.66 * y, 2.74), (0.66, 0.84 * y, 3.10), (0.82, 0.80 * y, 3.44)], 30)
+            t = np.linspace(0, 1, 30)
+            out.append((tube('antler', beam, 1.0, bone, 11, taper=list(0.088 * (1 - 0.72 * t) + 0.012 * np.abs(np.sin(t * 21)) * (1 - t)), up=(1, 0, 0)), 'head'))
+            for at, d, ln in ((3, (0.80, 0.30, 0.42), 0.50), (8, (0.75, 0.42, 0.52), 0.42), (15, (0.85, 0.10, 0.60), 0.52), (22, (-0.10, 0.75, 0.70), 0.42), (25, (0.80, -0.35, 0.55), 0.36), (28, (-0.55, 0.30, 0.80), 0.30)):
+                d = A(d[0], d[1] * y, d[2])
+                d /= np.linalg.norm(d)
+                a = beam[at]
+                out.append((tube('tine', [a, a + d * ln * 0.55 + A(0, 0, -0.03), a + d * ln + A(0, 0, 0.07)], 0.052 * (1 - 0.35 * at / 30), bone, 8, taper=[1.05, 0.8, 0.08], up=(0, 1, 0.2)), 'head'))
+            for at in (6, 11, 13, 18, 21, 26):  # snagged leaves, each a folded blade
+                a = beam[at] + A(0.02, 0.02 * y, 0.03)
+                d = rng.normal(size=3) * A(1, 1, 0.6) - A(0, 0, 0.5)
+                d /= np.linalg.norm(d)
+                o = tube('leaf', [a, a + d * 0.13, a + d * 0.27], 0.085, M.leather(pal[rng.integers(3)]), 6, taper=[0.25, 1, 0.05], flat=0.10, up=rng.normal(size=3))
+                out.append((o, 'head'))
+        return out
+    beast('stag', size, torso=[((0.42, 0, 1.36), (0.46, 0.37, 0.48)), ((-0.08, 0, 1.34), (0.56, 0.35, 0.41)), ((-0.66, 0, 1.36), (0.40, 0.35, 0.41))], ridge=1.55,
+          head=(1.18, 0, 2.00), hr=0.300, snout=(0.37, 0.200, 0.120, 0.17), eye=(0.62, 0.66, 0.26, 0.070, 0.80), iris=(0.55, 0.20, 0.02), brow=1.05, neck=(0.36, 0.25), neckat=(0.70, 0, 1.66), jaw=0.03,
+          legs=(0.48, 0.23, 1.18, -0.72, 0.23, 1.20, 0.098, 0.115), nose=(0.022, 0.014, 0.012), nosesize=0.070, hoof=True,
+          ear=dict(at=(-0.20, 0.72, 0.52), kind='point', dims=(0.20, 0.42, 0.70, 0.10), col=(0.20, 0.085, 0.035), pink=(0.44, 0.27, 0.19)), slant=0.55, lidup=16, lids=(0.085, 0.040, 0.020),
+          tail=[(-1.02, 0, 1.50), (-1.12, 0, 1.44), (-1.19, 0, 1.34), (-1.23, 0, 1.24), (-1.25, 0, 1.16)], tailr=[0.070, 0.070, 0.064, 0.055, 0.035], taillen=0.9,
+          fur=0.17, aspect=0.38, relief=0.075, budget=12000, colour=coatfn((0.105, 0.034, 0.010), (0.27, 0.095, 0.026), (0.43, 0.185, 0.058), (0.36, 0.21, 0.11), 1.06, extra=own), extra=gear,
+          tufts=lambda c, r, J, tl: [
+              (lambda P, N: (P[:, 0] > 0.52) * (P[:, 0] < 1.08) * (P[:, 2] > 1.12) * (P[:, 2] < 1.84), 170, 0.055, 0.36, 0.105, A(-0.35, 0, -1), 0.30, 0.22),
+              (lambda P, N: (P[:, 0] > 0.10) * (P[:, 0] < 1.0) * (N[:, 2] > 0.6) * (np.abs(P[:, 1]) < 0.14), 50, 0.06, 0.24, 0.10, A(-1, 0, 0.2), 0.45, 0.28)])
+
+
+def whitepossum(size=2048):
+    """The caves' boss: a pale old possum that has never seen the sun, glow-worm light caught in its fur."""
+    def own(P, c, tone, h, t, l):
+        c = mix(c, (0.46, 0.33, 0.33), 0.7 * t * smooth(P[:, 0], -1.35, -1.60))
+        c = mix(c, (0.20, 0.22, 0.27), 0.55 * smooth(np.abs(P[:, 1]) + 0.06 * fbm(P, 4, 2, 4), 0.13, 0.05) * smooth(P[:, 2], 0.95, 1.08) * (1 - h) * (1 - t))  # grey stripe along the back
+        c = mix(c, (0.13, 0.070, 0.085), 0.70 * h * smooth(np.linalg.norm(P * A(1, 0, 1) + np.abs(P) * A(0, 1, 0) - A(1.21, 0.235, 1.07), axis=1), 0.200, 0.110))
+        return mix(c, (0.50, 0.25, 0.24), l * smooth(P[:, 2], 0.24, 0.13))
+
+    def gear(body, rig, rng):
+        out, hot, cap = [], M.glowing(), M.leather((0.10, 0.16, 0.18))
+        P, N = scatter(body, 900, rng, lambda P, N: ((P[:, 0] > -0.95) & (P[:, 0] < 0.55) & (P[:, 2] > 0.80) & (N[:, 2] > 0.25)).astype(float))
+        done = []
+        for q, n in zip(P, N):  # little lantern mushrooms
+            if len(done) >= 17 or any(np.linalg.norm(q - d) < 0.20 for d in done):
+                continue
+            done.append(q)
+            k = 0.055 + 0.05 * rng.random()
+            n = n + rng.normal(0, 0.25, 3)
+            n /= np.linalg.norm(n)
+            w = np.tile(rig.weights(q[None]), 1)
+            for o in (lathe('stem', q, n, [(-0.04, k * 0.35), (0.16 + k, k * 0.28)], cap, 7), lathe('cap', q + n * (0.15 + k), n, [(0.0, k * 0.4), (-0.01, k * 1.25), (k * 0.5, k * 1.0), (k * 0.95, k * 0.45), (k * 1.1, 0.0)], hot, 12)):
+                out.append((o, np.tile(w, (len(o.data.vertices), 1))))
+        return out
+
+    def scar(P, N, col):
+        for k in (-0.05, 0.03):
+            d = np.abs(P[:, 1] - 0.16 + 0.30 * (P[:, 0] - 1.30) + k)
+            col = mix(col, (0.48, 0.20, 0.20), 0.85 * smooth(d, 0.015, 0.006) * (P[:, 0] > 1.10) * (P[:, 0] < 1.42) * (N[:, 2] > 0.45))
+        return col
+    beast('whitepossum', size, torso=[((0.34, 0, 0.78), (0.48, 0.44, 0.47)), ((-0.14, 0, 0.88), (0.60, 0.50, 0.54)), ((-0.62, 0, 0.80), (0.50, 0.51, 0.51))], ridge=1.0,
+          head=(0.94, 0, 0.98), hr=0.43, snout=(0.17, 0.235, 0.120, 0.14), eye=(0.70, 0.50, 0.20, 0.122, 0.50), iris=(0.95, 0.04, 0.09), brow=1.2, neck=(0.36, 0.34), jaw=0.05,
+          legs=(0.47, 0.31, 0.60, -0.58, 0.38, 0.60, 0.130, 0.170), nose=(0.66, 0.24, 0.24), nosesize=0.072, whisk=0.34, claws=0.24, teeth=[(0.10, 0.50, 0.15, 0.030, 0), (0.05, 0.62, 0.10, 0.026, 1), (0.42, 0.66, 0.07, 0.022, 0)],
+          ear=dict(at=(-0.10, 0.56, 0.72), kind='round', dims=(0.30, 0.54, 0.42, 0.05), col=(0.42, 0.26, 0.27), pink=(0.62, 0.28, 0.29)), slant=0.60, lidup=20, lids=(0.34, 0.25, 0.25),
+          tail=[(-1.02, 0, 0.74), (-1.42, 0.03, 0.56), (-1.84, 0.0, 0.58), (-2.18, -0.03, 0.88), (-2.20, -0.03, 1.28)], tailr=[0.13, 0.15, 0.15, 0.12, 0.06], taillen=0.55,
+          fur=0.26, aspect=0.40, relief=0.100, budget=12000, colour=coatfn((0.27, 0.28, 0.32), (0.56, 0.56, 0.58), (0.82, 0.81, 0.79), (0.74, 0.70, 0.66), 0.55, extra=own), marks=scar, extra=gear,
+          tufts=lambda c, r, J, tl: [
+              (lambda P, N: (P[:, 0] > 0.50) * (P[:, 0] < 0.88) * (P[:, 2] > 0.55), 120, 0.060, 0.34, 0.12, lambda P: np.stack([-1 + 0 * P[:, 0], P[:, 1] * 0.9, (P[:, 2] - 0.85) * 1.1], 1), 0.42, 0.28),
+              (lambda P, N: (P[:, 0] > -0.75) * (P[:, 0] < 0.45) * (N[:, 2] > 0.86) * (np.abs(P[:, 1]) < 0.16), 50, 0.075, 0.28, 0.13, A(-1, 0, 0.15), 0.42, 0.26)])
+
+
 if __name__ == '__main__':
     main(globals())

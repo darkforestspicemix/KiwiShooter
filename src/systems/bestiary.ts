@@ -42,7 +42,7 @@ export function markMet(id: CharacterId, st: Storage | undefined = storage()): b
 export function firstAppearance(kind: EnemyKind): { wave: number; chapter: string } | null {
   for (let c = 0; c < CHAPTERS.length; c++) {
     const ch = CHAPTERS[c];
-    const lastWave = (c + 1) * WAVES.bossEvery;
+    const lastWave = (ch.stage + 1) * WAVES.bossEvery;
     if (ch.boss === kind) return { wave: lastWave, chapter: ch.name };
     const entry = ch.mix.find((m) => m.kind === kind);
     if (entry) return { wave: entry.fromWave, chapter: ch.name };

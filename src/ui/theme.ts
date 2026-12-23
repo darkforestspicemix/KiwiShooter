@@ -171,7 +171,7 @@ export function button(s: Phaser.Scene, x: number, y: number, w: number, h: numb
 }
 
 const ICON: Record<string, string> = {
-  Fern: 'fern', Frost: 'frost', Pāua: 'paua', Scatter: 'kauri', Mortar: 'mortar', Hail: 'hail', Boomerang: 'boomerang', Huhu: 'huhu',
+  Fern: 'fern', Frost: 'frost', Pāua: 'paua', Scatter: 'kauri', Mortar: 'mortar', Hail: 'hail', Boomerang: 'boomerang', Huhu: 'huhu', Leaf: 'leaf', Glow: 'glow', Ember: 'ember',
 };
 
 /** Texture of a weapon's picture, from its short name. */

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { FEEL, WORLD, type EnemyKind, type EnemyStats } from '../config/balance';
+import { BURN_TICK_MS, FEEL, WORLD, type EnemyKind, type EnemyStats } from '../config/balance';
 import type { Difficulty } from '../config/difficulty';
 import type { SfxName } from '../audio/sfx';
 import { Health } from '../systems/health';
@@ -19,7 +19,7 @@ export interface Errand {
 const WANTED_SIZE: Partial<Record<EnemyKind, number>> = { rat: 1.75, stoat: 1.7, hedgehog: 1.65, cat: 1.5, dog: 1.35 };
 
 const WARN: Partial<Record<EnemyKind, [SfxName, number]>> = {
-  cat: ['warn-cat', 1], dog: ['warn-dog', 1], boar: ['roar-boar', 0.45], matriarch: ['roar-matriarch', 0.4], bighog: ['roar-bighog', 0.45],
+  cat: ['warn-cat', 1], dog: ['warn-dog', 1], boar: ['roar-boar', 0.45], matriarch: ['roar-matriarch', 0.4], bighog: ['roar-bighog', 0.45], stag: ['roar-stag', 0.4], whitepossum: ['roar-whitepossum', 0.4], goat: ['roar-goat', 0.45],
 };
 
 /** What enemies may ask of the game scene. */
@@ -33,6 +33,10 @@ export interface EnemyHost {
   bossStomp(x: number, y: number, radius: number, damage: number): void;
   /** Boss calls in minions (rats by default) around a point; returns how many came. */
   bossSummon(x: number, y: number, count: number, kind?: EnemyKind): number;
+  /** Rocks come down around the kiwi, the first one close. */
+  dropRocks(count: number): void;
+  /** The light shrinks back for a while (only where it is dark). */
+  dimLights(ms: number): void;
   /** How many of `kind` (rats by default) are on the map right now. */
   ratsAlive(kind?: EnemyKind): number;
   /** Plays a sound where the enemy is. */
@@ -69,6 +73,12 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   shield = 1;
   /** Running off now that the goal is settled: harmless, and out of reach. */
   leaving = false;
+  /** Height above the ground, in 3D units: leaping, climbing. */
+  lift = 0;
+  /** Waiting out of sight in a pile of leaves. */
+  stowed = false;
+  /** On fire: hurt by this much every BURN_TICK_MS. */
+  private burn = { damage: 0, until: 0, next: 0 };
   private chillUntil = 0;
   private chillMul = 1;
   private chillFactor = 1;
@@ -112,6 +122,9 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.dazedUntil = 0;
     this.detour.reset();
     this.untargetable = false;
+    this.lift = 0;
+    this.stowed = false;
+    this.burn.until = 0;
     this.errand = null;
     this.alias = null;
     this.size = 1;
@@ -130,12 +143,14 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     const r = this.stats.radius;
     body.setCircle(r, this.width / 2 - r, this.height / 2 - r);
     body.setCollideWorldBounds(true);
+    body.checkCollision.none = false;
     this.onSpawn(now);
   }
 
   /** Called once per frame by the scene. */
   tick(target: Target, now: number): void {
     if (!this.active) return;
+    if (this.stowed) return this.halt();
     if (this.flashUntil && now >= this.flashUntil) {
       this.clearTint();
       this.chillTinted = false;
@@ -189,9 +204,48 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.setVisible(true);
   }
 
+  /** Hides it at a spot, where it waits without moving until unstow(). */
+  stow(x: number, y: number): void {
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    body.reset(x, y);
+    body.checkCollision.none = true;
+    this.hide();
+    this.stowed = true;
+  }
+
+  unstow(): void {
+    if (!this.stowed) return;
+    this.stowed = false;
+    (this.body as Phaser.Physics.Arcade.Body).checkCollision.none = false;
+    this.reveal();
+  }
+
+  /** Ember Blaster: burns for `ms`. Hit again, it only burns on for longer. */
+  ignite(damage: number, ms: number, now: number): void {
+    if (now >= this.burn.until) this.burn.next = now + BURN_TICK_MS;
+    this.burn.damage = Math.max(now < this.burn.until ? this.burn.damage : 0, damage);
+    this.burn.until = now + ms;
+  }
+
+  get burning(): boolean {
+    return this.burn.until > 0;
+  }
+
+  /** What the fire costs it this frame: usually nothing. */
+  burnNow(now: number): number {
+    if (!this.burn.until || now < this.burn.next) return 0;
+    if (now > this.burn.until + 1) {
+      this.burn.until = 0;
+      return 0;
+    }
+    this.burn.next += BURN_TICK_MS;
+    return this.burn.damage;
+  }
+
   /** The goal is settled: it runs for the nearest edge and is gone. */
   retreat(now: number, ms: number): void {
     if (!this.active || this.leaving) return;
+    this.unstow();
     const toEdge = [{ x: -200, y: this.y }, { x: WORLD.width + 200, y: this.y }, { x: this.x, y: -200 }, { x: this.x, y: WORLD.height + 200 }];
     const gap = [this.x, WORLD.width - this.x, this.y, WORLD.height - this.y];
     this.send({ to: toEdge[gap.indexOf(Math.min(...gap))], speedMul: 1.6 }, now);

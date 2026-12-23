@@ -65,13 +65,19 @@ Each weapon keeps its own cooldown, so switching never resets it.
 | Cat | 2 | Stalks, crouches (**!**), then pounces where you were | Sidestep during the crouch |
 | Possum | 3 | Keeps its distance, strafes, throws pebbles | Use trees and logs as cover, then close in |
 | Dog | 4 | Tough, hard to push; charges in a straight line (**!**) | Get a tree between you: it hits the tree and is dazed |
-| Stoat | 6 (winter) | Fast, weaves on the way in, comes in packs | Lead your shots, or let them close in and use the Scatter |
-| Hedgehog | 11 (coast) | Slow and spiny; curls up when hit (half damage for 1 s) | Keep shooting through the curl, or use the Mortar |
+| Stoat | 6 (Alps), 11 (caves, volcano) | Fast, weaves on the way in, comes in packs | Lead your shots, or let them close in and use the Scatter |
+| Hedgehog | 6 (Autumn Forest), 11 (coast) | Slow and spiny; curls up when hit (half damage for 1 s) | Keep shooting through the curl, or use the Mortar |
 | **Wild Boar** (boss) | 5 | Charges, stomps (red circle), squeals for rats. Enraged below 40% health | Step out of the circle or dodge through it; make it charge into a tree to stun it and deal 1.5× damage |
 
 | **Stoat Warlord** (boss) | 10 | Burrows under the snow (a bump tunnels toward you, a red ring shows where it bursts out), triple lunge, calls stoat packs. Enraged below 40% | Step out of the ring, then hit it while it's dazed after bursting out (1.5× damage). A Kiwi Call digs it out |
 
 | **Giant Hedgehog** (boss) | 15 | Spines weaken shots hitting its face (±45°): half damage on Hard, three quarters on Medium, full on Easy. It turns slowly. Rolls at you, bouncing off rocks up to twice and hitting at most once per roll (barely hurt meanwhile), fires a ring of quills, calls hedgehogs. Enraged below 40% | Hit it from the side or behind, or right after a roll while it's dizzy (1.6× damage) |
+
+| **The Stag** (boss) | 10 | Two or three runs in a row with its antlers down, fans of razor leaves, a bellow that calls rats (who hide in the leaf piles). Enraged below 40% | Stand in front of a tree: its antlers stick in the trunk (1.5× damage) |
+
+| **White Possum** (boss) | 15 | Climbs to the ceiling out of reach, knocks stones loose, then drops on you (red circle); rings of spores with gaps; a screech that calls possums and shrinks your light. Enraged below 40% | Keep moving while it is above, then hit it when it lands dizzy (1.5× damage) |
+
+| **The Goat** (boss) | 15 | Rams in a straight line, leaps onto the red circle, stamps until rocks fall from the sky. Lava doesn't hurt it. Enraged below 40% | Make it ram a rock (stunned, 1.5× damage), or hit it as it catches its breath after a leap |
 
 Enemies that attack show **!** first, so every hit can be avoided.
 
@@ -82,7 +88,7 @@ Enemies that attack show **!** first, so every hit can be avoided.
 
 ## Chapters, upgrades and the ending
 
-Every 5 waves is a chapter: one map ending in a boss. After the boss (and after every goal reached, see below), **choose 1 of 3 upgrade cards**, then walk into the **portal** (a violet arrow points to it) to travel to the next map. Health, score, Kiwi Call charge and upgrades carry over. Main-weapon upgrades apply to slot 1, whichever weapon is in it. Beat the last chapter's boss to win the **Golden Kiwi**.
+Every 5 waves is a chapter: one map ending in a boss. After the boss (and after every goal reached, see below), **choose 1 of 3 upgrade cards**, then choose a way on: **two portals** open, each to a different map, with a sign that says where it leads and who the boss is. Health, score, Kiwi Call charge and upgrades carry over. Main-weapon upgrades apply to slot 1, whichever weapon is in it. Beat the last chapter's boss to win the **Golden Kiwi**.
 
 | Group | Upgrades |
 |---|---|
@@ -91,13 +97,18 @@ Every 5 waves is a chapter: one map ending in a boss. After the boss (and after 
 | Mortar | Cluster Eggs (3 extra small blasts) · Quick Lob (−25% cooldown, ×2) |
 | Kiwi | Tough Kiwi (+20 max health, ×3) · Double Dash (2 dodge charges) · Loud Call (+25% Kiwi Call charge, ×2) |
 
-| Chapter | Waves | Map | Main weapon (slot 1) | Boss |
+A run is three maps long, one from each stage:
+
+| Stage | Waves | Map | Main weapon (slot 1) | Boss |
 |---|---|---|---|---|
 | 1 | 1–5 | **Native Bush**: trees and logs | Fern Flinger | Wild Boar |
 | 2 | 6–10 | **Winter Alps**: snow, **ice** (you slide), **snowdrifts** (cover that breaks when shot), falling snow | **Frost Flinger** (shots slow enemies 40% for 1.2 s) | **Stoat Warlord** |
+| 2 | 6–10 | **Autumn Forest**: some predators **hide in the leaf piles** and jump out when you come near; shoot the pile first and they are the ones caught by surprise | **Leaf Blades** (two at once, each cutting through an enemy) | **The Stag** |
 | 3 | 11–15 | **The Coast**: sand, boulders, driftwood, rock pools; every 40 s **the tide** floods the bottom third of the map for 12 s (4 s warning) and everyone in the water moves at 55% | **Pāua Disc** (ricochets off rocks and logs twice) | **Giant Hedgehog** |
+| 3 | 11–15 | **Glow-worm Caves**: you see only what is near the kiwi, the lantern mushrooms or your **shots, which light the way**; **stones fall** where a circle appears | **Glow-worm Beam** (sparks jump to two enemies nearby) | **White Possum** |
+| 3 | 11–15 | **The Volcano**: **cracks** in the ground glow, fill with lava, then cool; **rocks** fall from the sky. Both hurt predators too | **Ember Blaster** (sets enemies on fire) | **The Goat** |
 
-`?play&chapter=2` or `?play&chapter=3` starts at a later chapter. Beating the Giant Hedgehog wins the game.
+The Alps lead to the Coast or the Volcano, the Autumn Forest to the Caves or the Volcano. `?play&chapter=1` to `6` starts on a map (Bush, Alps, Coast, Autumn Forest, Caves, Volcano).
 
 ## Collectibles
 
@@ -123,7 +134,7 @@ On every map, three of the five waves have a goal. Predators keep coming (fewer 
 
 Gold arrows show where to go, red ones where an egg is being carried off.
 
-**PLAY** starts the campaign. **GAME MODES** in the menu starts one goal on its own (three rounds on each of the three maps), or the **Boss Marathon**: all three bosses, two upgrades after each, against the clock. The clock runs only while you fight; on Easy and Medium a fall means the same boss again with the clock still running. Each mode keeps its own best result per difficulty.
+**PLAY** starts the campaign. **GAME MODES** in the menu starts one goal on its own (three rounds on each map of your route), or the **Boss Marathon**: three bosses, two upgrades after each, against the clock. The clock runs only while you fight; on Easy and Medium a fall means the same boss again with the clock still running. Each mode keeps its own best result per difficulty.
 
 For testing: `?play&mode=nest&chapter=2&wave=7` (modes `forage`, `bounty`, `nest`, `bossRush`; leave `mode` out for the campaign).
 
@@ -153,6 +164,8 @@ Best with headphones: every sound comes from where it happens, so a growl on the
 | G1–G6 3D view, character gallery, 3D maps, performance | ✅ |
 | G7 Cinematic overhaul: sculpted models, new light and atmosphere, key art, new UI | ✅ |
 | Difficulty levels, spatial sound, 4K performance | ✅ |
+| Goals, game modes | ✅ |
+| Autumn Forest, Glow-worm Caves, Volcano, and a choice of two portals | ✅ |
 
 What's next, and the decisions behind it: [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -162,7 +175,9 @@ What's next, and the decisions behind it: [docs/ROADMAP.md](docs/ROADMAP.md).
 - `src/scenes/`: Boot (loads pictures, draws the 2D sprites), Menu, Game, Gallery and the overlays
 - `src/systems/waves.ts`: difficulty curve and wave loop (no Phaser, fully tested)
 - `src/config/modes.ts`: which wave has which goal in each mode, and who is wanted; `src/systems/goals.ts`: the rules of the goals (no Phaser, tested); `src/goals/`: the goals in play, one class each. A goal gives predators errands, puts its things on the map, and says what the HUD and arrows show; the numbers are in `GOALS` in `balance.ts`
-- `src/entities/`, `src/weapons/`, `src/systems/`, `src/ui/`
+- `src/config/chapters.ts`: the maps, their stage and where each leads (`next`)
+- `src/hazards/`: what each new map does to those on it (lava cracks, falling rocks, darkness, leaf piles), one class each; `src/systems/hazards.ts`: the maths (no Phaser, tested)
+- `src/entities/`, `src/weapons/`, `src/systems/`, `src/ui/`. New bosses extend `Boss.ts`: wind up, attack, recover
 - `src/view/`: the view layer. `GameScene.snapshot()` describes each frame as plain data, `mapDescription` the static map, and `viewBus` announces short-lived effects (hits, deaths, blasts, warning rings, mortar lobs, shockwaves). `WorldHudCameras` draws the world and the HUD with separate cameras, so another renderer (the 3D view) can take over the world while the HUD and physics stay in Phaser
 - `src/view3d/`: the 3D view (Three.js): angled camera following the kiwi, physically based materials, shadows, per-map light. It draws only from the snapshot, the map description and the effect events, so it cannot change gameplay. `assets.ts` downloads the models and textures in `public/art/`; `rigged.ts` moves the characters' skeletons (walking with planted feet, aiming, crouching, leaping, rearing, rolling, falling), with its maths in `motion.ts` (the simple code-built characters in `characters.ts` stand in if a download fails); `sculpted.ts` gives the scenery models their materials; `pbr.ts` holds the materials (characters, leaves, ground), `atmosphere.ts` each map's mood (light, mist, shafts, bloom, colour grade), `scenery.ts` the ground, undergrowth, surrounding forest, ice and water (`water.ts`), and `particles.ts` sparks and smoke. Its canvas sits behind Phaser's transparent canvas; aiming casts a ray from the 3D camera to the ground. The 3D code (with Three.js) is a separate download, fetched only the first time 3D or the gallery is opened (`loader.ts`)
 - `src/ui/theme.ts`: the look of everything on screen: type, colours, panels, buttons

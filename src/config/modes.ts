@@ -1,5 +1,5 @@
 import { GOALS, WAVES, type EnemyKind, type GoalKind } from './balance';
-import { chapterFirstWave } from './chapters';
+import { CHAPTERS, chapterFirstWave } from './chapters';
 
 /** What a run is made of. The campaign mixes everything; the others are one kind of round, map after map. */
 export type ModeId = 'campaign' | 'forage' | 'bounty' | 'nest' | 'bossRush';
@@ -31,6 +31,9 @@ const CAMPAIGN: (GoalKind | null)[][] = [
   [null, 'forage', 'bounty', 'nest', null],
   [null, 'nest', 'bounty', 'forage', null],
   [null, 'bounty', 'forage', 'nest', null],
+  [null, 'bounty', 'nest', 'forage', null],
+  [null, 'nest', 'bounty', 'forage', null],
+  [null, 'nest', 'forage', 'bounty', null],
 ];
 
 /** The rounds of a mode on a map. Waves keep the campaign's numbers, and with them its difficulty curve. */
@@ -48,8 +51,7 @@ export const goalOf = (mode: ModeId, chapter: number, wave: number): GoalKind | 
 /** What the player calls this wave: its number in the campaign, or its place in the mode's own count. */
 export function roundNumber(mode: ModeId, chapter: number, wave: number): number {
   if (mode === 'campaign') return wave;
-  let before = 0;
-  for (let c = 0; c < chapter; c++) before += roundsOf(mode, c).length;
+  const before = CHAPTERS[chapter].stage * roundsOf(mode, chapter).length;
   return before + wave - firstWaveOf(mode, chapter) + 1;
 }
 
@@ -86,6 +88,21 @@ export const BOUNTIES: Bounty[][] = [
     { name: 'The Admiral', kind: 'dog', trick: 'pack', guard: 'stoat' },
     { name: 'Pincushion', kind: 'hedgehog', trick: 'thief' },
     { name: 'The Shadow', kind: 'cat', trick: 'ghost' },
+  ],
+  [
+    { name: 'Rusty', kind: 'cat', trick: 'ghost' },
+    { name: 'The Collector', kind: 'hedgehog', trick: 'thief' },
+    { name: 'The Sergeant', kind: 'dog', trick: 'pack', guard: 'rat' },
+  ],
+  [
+    { name: 'Echo', kind: 'stoat', trick: 'ghost' },
+    { name: 'The Night Watchman', kind: 'dog', trick: 'pack', guard: 'rat' },
+    { name: 'Crumbs', kind: 'rat', trick: 'thief' },
+  ],
+  [
+    { name: 'Captain Ash', kind: 'dog', trick: 'pack', guard: 'stoat' },
+    { name: 'Hot Paws', kind: 'stoat', trick: 'thief' },
+    { name: 'Cinder', kind: 'cat', trick: 'ghost' },
   ],
 ];
 

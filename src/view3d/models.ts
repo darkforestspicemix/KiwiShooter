@@ -9,6 +9,7 @@ import { model } from './assets';
 import { glow, glowMap } from './glow';
 import { SHARED } from './pbr';
 import { dress } from './sculpted';
+import { leafShape } from './terrain';
 
 /**
  * Scenery, shots, pickups and the portal, built from simple shapes. Characters live in characters.ts.
@@ -32,6 +33,9 @@ const OBSTACLE_COLORS: Record<Biome, { trunk: number; canopy: number; log: numbe
   bush: { trunk: 0x5a3a1e, canopy: 0x2f6b25, log: 0x6b4426 },
   winter: { trunk: 0x4a3220, canopy: 0x1e4a35, log: 0x5a3a1e, top: 0xf4f8fb },
   coast: { trunk: 0x6f6a62, canopy: 0x8a857c, log: 0xb5a488 },
+  autumn: { trunk: 0x5a3a1e, canopy: 0xc9701c, log: 0x6b4426 },
+  caves: { trunk: 0x3a4658, canopy: 0x4a586c, log: 0x3e4a5c },
+  volcano: { trunk: 0x2a2220, canopy: 0x3a302c, log: 0x1c1614 },
 };
 
 /** Trees, boulders, logs and snowdrifts, sized from the obstacle's sprite. */
@@ -111,6 +115,10 @@ const SHOT_COLORS: Record<string, number> = {
   quill: 0x3b2c1f,
   boomerang: 0x6b8e23,
   huhu: 0x3b2a1a,
+  leaf: 0xff9a2a,
+  glowbolt: 0x3fc4ff,
+  fireball: 0xff6a1e,
+  spore: 0xd070ff,
 };
 
 /** The light a shot gives off (muzzle flash, trail). */
@@ -123,10 +131,16 @@ export function buildProjectile(texture: string, hostile = false): THREE.Object3
   const base = SHOT_COLORS[texture] ?? 0xffffff;
   const g = new THREE.Group();
   const long = LONG.has(texture);
-  const core = new THREE.Mesh(
-    geo(long ? 'shotLong' : 'shotRound', () => (long ? new THREE.ConeGeometry(0.13, 0.95, 8).rotateZ(-Math.PI / 2) : new THREE.IcosahedronGeometry(0.22, 1))),
+  const core = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>(
+    geo<THREE.BufferGeometry>(long ? 'shotLong' : 'shotRound', () => (long ? new THREE.ConeGeometry(0.13, 0.95, 8).rotateZ(-Math.PI / 2) : new THREE.IcosahedronGeometry(0.22, 1))),
     new THREE.MeshStandardMaterial({ color: base, roughness: 0.35, emissive: hostile ? 0xff3a18 : base, emissiveIntensity: hostile ? 0.9 : 1.4 }),
   );
+  if (texture === 'leaf') {
+    core.geometry = leafShape();
+    core.scale.setScalar(1.35);
+    core.material.side = THREE.DoubleSide;
+    g.userData.spinner = core;
+  }
   if (texture === 'boomerang' || texture === 'paua') core.scale.set(1.7, 0.5, 1.7);
   const light = hostile ? 0xff4a20 : base;
   const halo = glow(light, hostile ? 1.5 : 1.3, 0.6);
@@ -141,7 +155,7 @@ export function buildProjectile(texture: string, hostile = false): THREE.Object3
 }
 
 /** The shots the robotic arm turns into energy; the living ones (boomerang, beetles) stay what they are. */
-const BOLTS = new Set(['seed', 'kauri', 'frost', 'paua', 'hail']);
+const BOLTS = new Set(['seed', 'kauri', 'frost', 'paua', 'hail', 'leaf', 'glowbolt', 'fireball']);
 export const isBolt = (texture: string): boolean => BOLTS.has(texture);
 
 /** Energy from the robotic arm: a white-hot core in a coloured hull, with a long streak behind it. */
@@ -149,11 +163,23 @@ export function buildBolt(texture: string): THREE.Object3D {
   const c = new THREE.Color(shotColor(texture));
   const hsl = c.getHSL({ h: 0, s: 0, l: 0 });
   c.setHSL(hsl.h, Math.max(0.85, hsl.s), Math.min(0.58, hsl.l)); // pure light: stronger than the seed it stands for
-  const size = texture === 'kauri' ? 0.72 : texture === 'hail' ? 0.8 : 1;
+  const size = texture === 'kauri' ? 0.72 : texture === 'hail' ? 0.8 : texture === 'fireball' ? 1.15 : 1;
   const g = new THREE.Group();
   const add = (m: THREE.Object3D) => (m.position.setY(1.1), g.add(m), m);
   const light = (color: THREE.Color, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
-  if (texture === 'paua') {
+  if (texture === 'leaf') {
+    // A whirling blade: two leaves of light, crossed.
+    const blades = new THREE.Group();
+    for (const [turn, gain] of [[0, 2.6], [Math.PI / 2, 1.5]]) {
+      const b = new THREE.Mesh(leafShape(), light(c.clone().multiplyScalar(gain), 0.95));
+      (b.material as THREE.MeshBasicMaterial).side = THREE.DoubleSide;
+      b.rotation.y = turn;
+      b.scale.setScalar(1.25);
+      blades.add(b);
+    }
+    add(blades);
+    g.userData.spinner = blades;
+  } else if (texture === 'paua') {
     // A spinning disc that ricochets.
     const ring = new THREE.Mesh(geo('boltRing', () => new THREE.TorusGeometry(0.36, 0.075, 8, 28).rotateX(Math.PI / 2)), light(c.clone().multiplyScalar(3)));
     const disc = new THREE.Mesh(geo('boltDisc', () => new THREE.CircleGeometry(0.34, 28).rotateX(-Math.PI / 2)), light(c.clone().multiplyScalar(0.9), 0.6));
@@ -285,7 +311,7 @@ export function buildMark(kind: MarkKind): THREE.Object3D {
 }
 
 /** A stone arch (or a plain ring) around a swirling pool of light. */
-export function buildPortal(): THREE.Object3D {
+export function buildPortal(color = 0x3fd0c8): THREE.Object3D {
   const g = new THREE.Group();
   const src = model('portal');
   if (src) {
@@ -302,17 +328,17 @@ export function buildPortal(): THREE.Object3D {
   const core = new THREE.Mesh(
     geo('portalCore', () => new THREE.PlaneGeometry(4, 4)),
     new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime: SHARED.uTime },
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime: SHARED.uTime, uC: { value: new THREE.Color(color) } },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec2 vUv; uniform float uTime; void main() { float r = length(vUv); float a = atan(vUv.y, vUv.x);
+      fragmentShader: `varying vec2 vUv; uniform float uTime; uniform vec3 uC; void main() { float r = length(vUv); float a = atan(vUv.y, vUv.x);
         float s = sin(a * 3.0 + r * 9.0 - uTime * 2.2) * 0.5 + 0.5; s *= sin(a * 5.0 - r * 14.0 + uTime * 1.3) * 0.5 + 0.5;
-        vec3 c = mix(vec3(0.05, 0.42, 0.45), vec3(0.30, 0.95, 0.88), s) + vec3(0.5, 0.9, 0.85) * smoothstep(0.55, 0.0, r);
+        vec3 c = mix(uC * 0.45, uC * 1.35 + 0.06, s) + (uC * 0.7 + 0.3) * smoothstep(0.55, 0.0, r);
         gl_FragColor = vec4(c, smoothstep(0.92, 0.72, r) * (0.75 + 0.25 * s)); }`,
     }),
   );
   core.position.y = 2.15;
   core.scale.setScalar(1.26);
-  const halo = glow(0x3fd0c8, 10, 0.36);
+  const halo = glow(color, 10, 0.36);
   halo.material.depthTest = false; // or the ground would cut it off in a straight line
   halo.position.y = 2.3;
   g.add(core, halo);

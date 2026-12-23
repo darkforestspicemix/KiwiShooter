@@ -80,6 +80,11 @@ export class BossBrain<A extends string> {
     this.summonReadyAt = now + this.cfg.summonCooldownMs / 2; // no summon right at the start
   }
 
+  /** How much shorter its warnings are once enraged. */
+  get windupMul(): number {
+    return this.cfg.enrageWindupMul;
+  }
+
   enrage(): void {
     this.enraged = true;
   }

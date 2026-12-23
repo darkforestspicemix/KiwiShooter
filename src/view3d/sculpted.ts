@@ -4,10 +4,13 @@ import { cardMaterial, solidMaterial } from './pbr';
 
 /** Materials for the sculpted scenery (tools/art). */
 
+/** Light from within: lantern mushrooms are blue, embers in the basalt orange. */
+const LIT = { ember: [0xff3008, 1.7], lantern: [0x1488ff, 1.25] } as const;
+
 const isCard = (name: string): name is CardKind => (CARD_KINDS as readonly string[]).includes(name);
 
 /** Fresh materials for one model, so a single model can fade or flash; compiled shaders are shared. */
-export function dress(root: THREE.Object3D, rim = 1): THREE.MeshStandardMaterial[] {
+export function dress(root: THREE.Object3D, rim = 1, lit: keyof typeof LIT = 'lantern'): THREE.MeshStandardMaterial[] {
   const made = new Map<string, THREE.MeshStandardMaterial>();
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
@@ -16,7 +19,10 @@ export function dress(root: THREE.Object3D, rim = 1): THREE.MeshStandardMaterial
     const name = src.name.split('.')[0];
     let m = made.get(name);
     if (!m) {
-      m = isCard(name) ? cardMaterial(name, rim) : solidMaterial(src, rim);
+      if (name === 'glow') {
+        const [emissive, emissiveIntensity] = LIT[lit];
+        m = new THREE.MeshStandardMaterial({ color: 0x0a0f12, roughness: 0.5, emissive, emissiveIntensity });
+      } else m = isCard(name) ? cardMaterial(name, rim) : solidMaterial(src, rim);
       m.name = name;
       made.set(name, m);
     }

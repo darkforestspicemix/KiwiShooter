@@ -10,6 +10,9 @@ import { Stoat } from '../entities/Stoat';
 import { Matriarch } from '../entities/Matriarch';
 import { Hedgehog } from '../entities/Hedgehog';
 import { Bighog } from '../entities/Bighog';
+import { Goat } from '../entities/Goat';
+import { Stag } from '../entities/Stag';
+import { WhitePossum } from '../entities/WhitePossum';
 import type { Vec2 } from './movement';
 import { pickSpawnPoint } from './spawnPoint';
 import { pickEnemyKind } from './behaviours';
@@ -25,11 +28,16 @@ const FACTORIES: Record<EnemyKind, (scene: Phaser.Scene) => Enemy> = {
   matriarch: (s) => new Matriarch(s),
   hedgehog: (s) => new Hedgehog(s),
   bighog: (s) => new Bighog(s),
+  stag: (s) => new Stag(s),
+  whitepossum: (s) => new WhitePossum(s),
+  goat: (s) => new Goat(s),
 };
 
 /** Places enemies away from the kiwi and clear of obstacles, reusing pooled ones per kind. */
 export class Spawner {
-  private pools: Record<EnemyKind, Enemy[]> = { rat: [], cat: [], possum: [], dog: [], boar: [], stoat: [], matriarch: [], hedgehog: [], bighog: [] };
+  private pools = new Map<EnemyKind, Enemy[]>();
+  /** Told of everyone who arrives with a wave or is called in by a boss. */
+  onArrival?: (e: Enemy, called: boolean) => void;
   /** Which predators the current chapter draws from. */
   mix: EnemyMixEntry[] = BUSH_MIX;
   /** Something else to stay away from, besides the kiwi: the nest. */
@@ -63,7 +71,9 @@ export class Spawner {
     for (let i = 0; i < count; i++) {
       const p = i === 0 ? centre : this.nearby(centre);
       if (!p) continue;
-      this.obtain(kind).spawn(p.x, p.y, spec.healthMul, spec.speedMul, this.clock());
+      const e = this.obtain(kind);
+      e.spawn(p.x, p.y, spec.healthMul, spec.speedMul, this.clock());
+      this.onArrival?.(e, false);
       placed++;
     }
     return placed;
@@ -103,14 +113,17 @@ export class Spawner {
       if (!this.isClear(x, y, -40)) continue; // summons may land close to trees
       // Called-in minions are weaker than wave enemies: only part of the wave's extra health.
       const healthMul = 1 + (spec.healthMul - 1) * SPAWNER.summonHealthShare;
-      this.obtain(kind).spawn(x, y, healthMul, spec.speedMul, this.clock());
+      const e = this.obtain(kind);
+      e.spawn(x, y, healthMul, spec.speedMul, this.clock());
+      this.onArrival?.(e, true);
       placed++;
     }
     return placed;
   }
 
   private obtain(kind: EnemyKind): Enemy {
-    const pool = this.pools[kind];
+    let pool = this.pools.get(kind);
+    if (!pool) this.pools.set(kind, (pool = []));
     const free = pool.find((e) => !e.active);
     if (free) return free;
     const enemy = FACTORIES[kind](this.scene);

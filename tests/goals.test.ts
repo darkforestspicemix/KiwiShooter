@@ -97,7 +97,7 @@ describe('modes', () => {
   it('mixes the goals through the campaign, with a warm-up first and the boss last', () => {
     for (let c = 0; c < CHAPTERS.length; c++) {
       const r = roundsOf('campaign', c);
-      expect(r.map((x) => x.wave)).toEqual([1, 2, 3, 4, 5].map((n) => c * 5 + n));
+      expect(r.map((x) => x.wave)).toEqual([1, 2, 3, 4, 5].map((n) => CHAPTERS[c].stage * 5 + n));
       expect([r[0].goal, r[4].goal]).toEqual([null, null]);
       expect(r.map((x) => x.goal).filter(Boolean).sort()).toEqual(['bounty', 'forage', 'nest']);
     }
@@ -114,7 +114,7 @@ describe('modes', () => {
   });
 
   it('never makes a boss wave a goal', () => {
-    for (const m of ['campaign', ...MODES.map((x) => x.id)] as const) for (let c = 0; c < 3; c++) for (const r of roundsOf(m, c)) if (r.wave % WAVES.bossEvery === 0) expect(r.goal).toBeNull();
+    for (const m of ['campaign', ...MODES.map((x) => x.id)] as const) for (let c = 0; c < CHAPTERS.length; c++) for (const r of roundsOf(m, c)) if (r.wave % WAVES.bossEvery === 0) expect(r.goal).toBeNull();
   });
 
   it('wants only those who live on the map, and guards who do too', () => {

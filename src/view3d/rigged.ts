@@ -46,8 +46,14 @@ const MANNERS: Record<Exclude<CharacterId, 'kiwi'>, Manner> = {
   matriarch: { reach: 0.7, run: 3, beat: BOUND, arch: 0.18, low: 0.1, tail: 0.1, wag: 0.9, lunge: 'leap', eyes: 0.52 },
   boar: { reach: 0.75, run: 3, beat: TROT, arch: 0.03, low: 0.12, tail: 0, wag: 0.8, lunge: 'charge', eyes: 0.62 },
   hedgehog: { reach: 0.36, run: 2.4, beat: TROT, arch: 0.02, low: 0, tail: 0, wag: 0.2, lunge: 'charge', eyes: 0.6 },
+  stag: { reach: 1.25, run: 4, beat: TROT, arch: 0.04, low: 0.3, tail: 0.1, wag: 0.5, lunge: 'charge', eyes: 0.62 },
+  whitepossum: { reach: 0.6, run: 3, beat: TROT, arch: 0.04, low: 0.12, tail: 0.1, wag: 0.8, lunge: 'leap', eyes: 0.5 },
+  goat: { reach: 0.95, run: 3.6, beat: TROT, arch: 0.05, low: 0.34, tail: 0.3, wag: 0.8, lunge: 'charge', eyes: 0.62 },
   bighog: { reach: 0.36, run: 2, beat: TROT, arch: 0.02, low: 0, tail: 0, wag: 0.2, lunge: 'charge', eyes: 0.6 },
 };
+
+/** Parts that shine by themselves: the Goat's horn rings, the White Possum's mushrooms. */
+const SHINE: Partial<Record<CharacterId, [color: number, strength: number]>> = { goat: [0xff3c0a, 2.2], whitepossum: [0x1c94ff, 1.3] };
 
 /** The character's model with its bones ready to move, or null if it isn't loaded. */
 export function riggedCharacter(id: CharacterId): CharacterRig | null {
@@ -72,12 +78,18 @@ export function riggedCharacter(id: CharacterId): CharacterRig | null {
     if (old.name.startsWith('glow')) {
       glow = new THREE.MeshStandardMaterial({ color: 0x0a0f12, roughness: 0.4 });
       glow.name = 'glow';
+      const shine = SHINE[id];
+      if (shine) {
+        glow.emissive.set(shine[0]);
+        glow.emissiveIntensity = shine[1];
+      }
       mesh.material = glow;
       return;
     }
     if (!solid) {
       solid = solidMaterial(old, 1);
       solid.side = THREE.FrontSide;
+      if (id === 'whitepossum') solid.color.multiplyScalar(0.62); // white fur right under the kiwi's lamp would burn out
       materials.push(solid);
     }
     mesh.material = solid;

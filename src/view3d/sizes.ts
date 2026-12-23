@@ -3,4 +3,5 @@ import type { CharacterId } from './characters';
 /** Model units to scene units, so each animal matches its size in the game. */
 export const SIZE: Record<CharacterId, number> = {
   kiwi: 1.25, rat: 1.14, cat: 1.35, possum: 1.23, dog: 1.48, stoat: 1.07, matriarch: 2.07, hedgehog: 1.10, bighog: 2.37, boar: 2.28,
+  stag: 1.62, whitepossum: 2.1, goat: 1.8,
 };

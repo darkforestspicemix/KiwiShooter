@@ -21,7 +21,13 @@ export interface Mood {
   rim: [number, number, number];
   mist: [number, number]; // colour, opacity
   shafts: number;
-  motes: { color: number; size: number; count: number; fall: number; drift: number; glow: number };
+  /** Colour of the light shafts; cool green unless said otherwise. */
+  shaft?: [number, number, number];
+  /** The air shimmers with heat. */
+  haze?: number;
+  /** How far the kiwi sees by its own light (units); set only where it is dark. */
+  dark?: number;
+  motes: { color: number; size: number; count: number; fall: number; drift: number; glow: number; leaves?: boolean };
   grade: { exposure: number; saturation: number; shadows: [number, number, number]; lights: [number, number, number]; vignette: number };
   ground: { near: number; far: number; dapple: number };
 }
@@ -41,6 +47,21 @@ export const MOOD: Record<Biome, Mood> = {
     fog: 0x7a96a0, fogDensity: 0.0055, sky: ['#9fc4d6', '#6b5a40'], hemi: [0xbfdcea, 0x8a7350, 0.5], sun: [0xffc888, 4.0], sunAt: [-28, 25, 0], lantern: 36, back: [0x86d2e6, 0.55], rim: [0.36, 0.50, 0.56],
     mist: [0xe4eef0, 0.10], shafts: 0, motes: { color: 0xfff0d6, size: 0.07, count: 150, fall: 0.1, drift: 2.8, glow: 0.8 },
     grade: { exposure: 0.80, saturation: 1.12, shadows: [0.84, 1.0, 1.10], lights: [1.08, 1.0, 0.88], vignette: 0.68 }, ground: { near: 0xffffff, far: 0xb9b0a0, dapple: 0.38 },
+  },
+  autumn: {
+    fog: 0x5c3f22, fogDensity: 0.0085, sky: ['#b9b3a4', '#2f2416'], hemi: [0xc8cfd0, 0x46331c, 0.55], sun: [0xffb866, 4.7], sunAt: [-27, 23, 5], lantern: 45, back: [0xffa860, 0.7], rim: [0.46, 0.30, 0.13],
+    mist: [0xf6d3a0, 0.13], shafts: 0.17, shaft: [1.0, 0.78, 0.42], motes: { color: 0xffffff, size: 0.30, count: 170, fall: 1.3, drift: 2.0, glow: 1, leaves: true },
+    grade: { exposure: 0.95, saturation: 1.05, shadows: [0.98, 0.96, 0.98], lights: [1.08, 1.0, 0.88], vignette: 0.62 }, ground: { near: 0x737c7a, far: 0x48443a, dapple: 0.75 },
+  },
+  caves: {
+    fog: 0x02060d, fogDensity: 0.013, sky: ['#16324e', '#05080e'], hemi: [0x3a68a8, 0x0a1220, 0.42], sun: [0x7fa8ff, 0.42], sunAt: [-12, 34, 8], lantern: 210, back: [0x2f8cff, 0.35], rim: [0.10, 0.42, 0.70],
+    mist: [0x2a5a88, 0.10], shafts: 0, dark: 21, motes: { color: 0x3fb8ff, size: 0.13, count: 190, fall: -0.12, drift: 0.4, glow: 2.4 },
+    grade: { exposure: 1.18, saturation: 1.08, shadows: [0.86, 0.98, 1.14], lights: [1.0, 1.0, 1.0], vignette: 0.72 }, ground: { near: 0xc4cfdc, far: 0x5f6f86, dapple: 0.2 },
+  },
+  volcano: {
+    fog: 0x2c130d, fogDensity: 0.0095, sky: ['#6a6670', '#2a120a'], hemi: [0x98a0b2, 0x5a2410, 0.6], sun: [0xffd2b0, 3.6], sunAt: [-24, 27, 2], lantern: 60, back: [0xff5a1c, 1.2], rim: [0.62, 0.24, 0.08],
+    mist: [0x7a564a, 0.16], shafts: 0, haze: 1, motes: { color: 0xff6418, size: 0.12, count: 330, fall: -1.7, drift: 1.6, glow: 3 },
+    grade: { exposure: 1.10, saturation: 1.05, shadows: [0.98, 0.97, 1.02], lights: [1.05, 1.0, 0.92], vignette: 0.66 }, ground: { near: 0x9aa6b4, far: 0x545c68, dapple: 0.25 },
   },
 };
 
@@ -125,7 +146,7 @@ export class Air {
       const mat = () =>
         new THREE.ShaderMaterial({
           transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-          uniforms: { uTime: SHARED.uTime, uC: { value: new THREE.Color(0.75, 0.95, 0.85) }, uO: { value: mood.shafts * haze }, uP: { value: rng() * 6.28 } },
+          uniforms: { uTime: SHARED.uTime, uC: { value: new THREE.Color(...(mood.shaft ?? [0.75, 0.95, 0.85])) }, uO: { value: mood.shafts * haze }, uP: { value: rng() * 6.28 } },
           vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
           fragmentShader: `varying vec2 vUv; uniform vec3 uC; uniform float uO, uP, uTime;
             void main() { float x = vUv.x * 2.0 - 1.0; float a = (1.0 - x * x); a *= a;
@@ -150,11 +171,11 @@ export class Air {
     this.motes = new THREE.Points(
       g,
       new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        transparent: true, depthWrite: false, blending: mood.motes.leaves ? THREE.NormalBlending : THREE.AdditiveBlending,
         uniforms: { uTime: SHARED.uTime, uO: this.origin, uC: { value: new THREE.Color(mood.motes.color).multiplyScalar(mood.motes.glow) }, uM: { value: new THREE.Vector3(mood.motes.size, mood.motes.fall, mood.motes.drift) }, uPx: { value: 900 } },
-        vertexShader: `uniform float uTime, uPx; uniform vec3 uO, uM; varying float vA;
+        vertexShader: `uniform float uTime, uPx; uniform vec3 uO, uM; varying float vA; varying float vK;
           void main() { vec3 box = vec3(64.0, 16.0, 52.0); vec3 p = position * box;
-            float k = fract(position.x * 17.3 + position.z * 5.1);
+            float k = fract(position.x * 17.3 + position.z * 5.1); vK = k;
             p.y -= uTime * uM.y * (0.6 + 0.8 * k);
             p.x += uTime * uM.z * 0.35 * (0.5 + k) + sin(uTime * (0.5 + k) + k * 40.0) * 0.8;
             p.z += cos(uTime * (0.4 + k) + k * 23.0) * 0.8;
@@ -163,7 +184,14 @@ export class Air {
             vA = smoothstep(0.0, 1.5, p.y) * smoothstep(16.0, 12.0, p.y) * (0.55 + 0.45 * sin(uTime * (1.0 + 2.0 * k) + k * 60.0));
             vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
             gl_PointSize = uM.x * (0.6 + 0.9 * k) * uPx * 1.45 / -mv.z; }`,
-        fragmentShader: `uniform vec3 uC; varying float vA; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; float a = smoothstep(1.0, 0.0, d); gl_FragColor = vec4(uC * a * a * vA, 1.0); }`,
+        fragmentShader: mood.motes.leaves
+          ? /* glsl */ `uniform float uTime; varying float vA; varying float vK;
+          void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float a = uTime * (0.7 + vK * 1.6) + vK * 50.0; p = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
+            float turn = 0.25 + 0.75 * abs(sin(uTime * (1.3 + vK * 2.0) + vK * 33.0)); // seen edge-on as it tumbles
+            float w = 0.42 * turn * (1.0 - p.x * p.x) * (1.0 + 0.25 * sin(p.x * 14.0)); if (abs(p.y) > w || abs(p.x) > 0.95) discard;
+            vec3 c = vK < 0.33 ? vec3(0.95, 0.42, 0.06) : vK < 0.66 ? vec3(0.98, 0.66, 0.12) : vec3(0.70, 0.20, 0.05);
+            gl_FragColor = vec4(c * (0.55 + 0.6 * turn) * (abs(p.y) < 0.035 ? 0.7 : 1.0), min(1.0, vA * 1.8)); }`
+          : `uniform vec3 uC; varying float vA; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; float a = smoothstep(1.0, 0.0, d); gl_FragColor = vec4(uC * a * a * vA, 1.0); }`,
       }),
     );
     this.motes.frustumCulled = false;
@@ -204,15 +232,17 @@ const GRADE = {
     uLights: { value: new THREE.Vector3(1, 1, 1) },
     uVig: { value: 0.5 },
     uHurt: { value: 0 },
+    uHaze: { value: 0 },
   },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: /* glsl */ `
-    varying vec2 vUv; uniform sampler2D tDiffuse; uniform float uTime, uExposure, uSat, uVig, uHurt; uniform vec3 uShadows, uLights;
+    varying vec2 vUv; uniform sampler2D tDiffuse; uniform float uTime, uExposure, uSat, uVig, uHurt, uHaze; uniform vec3 uShadows, uLights;
     vec3 film(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
     void main() {
       vec2 d = vUv - 0.5; float r2 = dot(d, d);
       vec2 ca = d * r2 * (0.006 + uHurt * 0.03);
-      vec3 c = vec3(texture2D(tDiffuse, vUv + ca).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - ca).b);
+      vec2 uv = vUv + uHaze * vec2(sin(vUv.y * 70.0 - uTime * 5.0) + sin(vUv.y * 31.0 - uTime * 3.1 + vUv.x * 9.0), 0.0) * 0.00055;
+      vec3 c = vec3(texture2D(tDiffuse, uv + ca).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - ca).b);
       c = film(c * uExposure);
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(l), c, uSat);
@@ -247,6 +277,7 @@ export class Lens {
     (u.uShadows.value as THREE.Vector3).set(...m.grade.shadows);
     (u.uLights.value as THREE.Vector3).set(...m.grade.lights);
     u.uVig.value = m.grade.vignette;
+    u.uHaze.value = m.haze ?? 0;
   }
 
   setSize(w: number, h: number, ratio: number): void {

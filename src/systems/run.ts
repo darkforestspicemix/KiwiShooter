@@ -1,4 +1,5 @@
 import { DEFAULT_DIFFICULTY, DIFFICULTIES, type DifficultyId } from '../config/difficulty';
+import { CHAPTERS, pathTo } from '../config/chapters';
 import { firstWaveOf, type ModeId } from '../config/modes';
 import type { UpgradeId } from './upgrades';
 
@@ -7,6 +8,8 @@ export interface RunState {
   mode: ModeId;
   difficulty: DifficultyId;
   chapter: number;
+  /** Maps already behind the player, in order. */
+  path: number[];
   firstWave: number;
   score: number;
   kills: number;
@@ -19,7 +22,7 @@ export interface RunState {
 }
 
 export function newRun(chapter = 0, difficulty: DifficultyId = DEFAULT_DIFFICULTY, mode: ModeId = 'campaign'): RunState {
-  return { mode, difficulty, chapter, firstWave: firstWaveOf(mode, chapter), fightMs: 0, goalsWon: 0, score: 0, kills: 0, health: null, callCharge: 0, upgrades: [] };
+  return { mode, difficulty, chapter, path: pathTo(chapter), firstWave: firstWaveOf(mode, chapter), fightMs: 0, goalsWon: 0, score: 0, kills: 0, health: null, callCharge: 0, upgrades: [] };
 }
 
 /** Phaser keeps a scene's old data when restarted without any, so a fresh run is passed explicitly. */
@@ -33,10 +36,9 @@ export function isRunState(data: unknown): data is RunState {
   return !!data && typeof (data as RunState).chapter === 'number' && Array.isArray((data as RunState).upgrades);
 }
 
-/** State for the next chapter, carrying over what the player earned. */
-export function nextChapter(run: RunState, carry: Pick<RunState, 'score' | 'kills' | 'health' | 'callCharge'> & Partial<Pick<RunState, 'fightMs' | 'goalsWon'>>): RunState {
-  const chapter = run.chapter + 1;
-  return { ...run, ...carry, chapter, firstWave: firstWaveOf(run.mode, chapter), upgrades: [...run.upgrades] };
+/** State for the map the player chose (`chapter`), carrying over what the player earned. */
+export function nextChapter(run: RunState, carry: Pick<RunState, 'score' | 'kills' | 'health' | 'callCharge'> & Partial<Pick<RunState, 'fightMs' | 'goalsWon'>>, chapter = CHAPTERS[run.chapter].next[0]): RunState {
+  return { ...run, ...carry, chapter, path: [...run.path, run.chapter], firstWave: firstWaveOf(run.mode, chapter), upgrades: [...run.upgrades] };
 }
 
 /** What the kiwi had when the current wave began: where an Easy retry picks up. */

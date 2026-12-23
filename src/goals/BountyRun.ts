@@ -1,4 +1,5 @@
 import { GOALS, WORLD } from '../config/balance';
+import { CHAPTERS } from '../config/chapters';
 import { TRICK_HINT, type Bounty } from '../config/modes';
 import type { Enemy, Errand } from '../entities/Enemy';
 import { t } from '../i18n';
@@ -74,7 +75,7 @@ export class BountyRun extends GoalRun {
 
   private arrive(now: number): void {
     const { host, bounty } = this;
-    const health = B.health * host.difficulty.bossHealth * (1 + B.healthPerMap * this.chapter);
+    const health = B.health * host.difficulty.bossHealth * (1 + B.healthPerMap * CHAPTERS[this.chapter].stage);
     const e = host.spawner.spawnOne(bounty.kind, host.kiwi, health, host.spec.speedMul);
     if (!e) return; // no room just now: next frame
     e.promote(t(bounty.name));

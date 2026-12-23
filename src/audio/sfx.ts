@@ -19,7 +19,8 @@ const MAX_VOICES = 30;
 /** Minimum gap between two plays of the same sound, so a swarm doesn't become noise. */
 const MIN_GAP_MS: Partial<Record<SfxName, number>> = {
   hit: 45, fern: 45, frost: 45, kiwiHurt: 120, throw: 70, tink: 60, boom: 60, 'warn-cat': 250, 'warn-dog': 300, 'warn-possum': 250,
-  'die-rat': 40, 'die-stoat': 40, 'roar-boar': 1800, 'roar-matriarch': 1800, 'roar-bighog': 1800,
+  'die-rat': 40, 'die-stoat': 40, 'roar-boar': 1800, 'roar-matriarch': 1800, 'roar-bighog': 1800, 'roar-stag': 1800, 'roar-whitepossum': 1800, 'roar-goat': 1800,
+  leafShot: 45, glowShot: 45, emberShot: 45, rockfall: 70, leaves: 90, lava: 400,
 };
 
 /** Tunes and signals keep their pitch; everything else varies a little each time. */
@@ -32,6 +33,9 @@ const ROOMS: Record<Biome, { secs: number; dark: number; level: number; echoes: 
   bush: { secs: 1.1, dark: 2600, level: 0.55, echoes: [[0.021, 0.5], [0.037, 0.4], [0.058, 0.3]] }, // close trunks and soft leaves
   winter: { secs: 2.6, dark: 3400, level: 0.6, echoes: [[0.29, 0.5], [0.52, 0.35], [0.83, 0.22]] }, // off the mountainsides
   coast: { secs: 0.7, dark: 4200, level: 0.3, echoes: [[0.09, 0.2]] }, // open sky
+  autumn: { secs: 1.0, dark: 3000, level: 0.5, echoes: [[0.026, 0.4], [0.049, 0.3]] }, // tall trunks, bare branches
+  caves: { secs: 4.2, dark: 3000, level: 0.95, echoes: [[0.11, 0.6], [0.23, 0.5], [0.37, 0.4], [0.61, 0.25]] }, // stone all round
+  volcano: { secs: 1.5, dark: 1900, level: 0.45, echoes: [[0.17, 0.35], [0.34, 0.2]] }, // the crater's walls, dulled by ash
 };
 
 export function loadMuted(storage: Storage | undefined): boolean {

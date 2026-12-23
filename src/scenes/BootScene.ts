@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
+import { worldTextures } from './worldTextures';
 
-const PORTRAITS = ['kiwi', 'rat', 'cat', 'possum', 'dog', 'stoat', 'matriarch', 'hedgehog', 'bighog', 'boar'];
-const ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest'];
+const PORTRAITS = ['kiwi', 'rat', 'cat', 'possum', 'dog', 'stoat', 'matriarch', 'hedgehog', 'bighog', 'boar', 'stag', 'whitepossum', 'goat'];
+const ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest', 'leaf', 'glow', 'ember'];
 
 /** Loads the pictures (menus, icons) and draws the 2D view's sprites in code. A picture that fails to load is simply not shown. */
 export class BootScene extends Phaser.Scene {
@@ -250,9 +251,9 @@ export class BootScene extends Phaser.Scene {
     g.lineStyle(1, 0x3b2a1a).beginPath().moveTo(14, 3).lineTo(17, 0).moveTo(14, 7).lineTo(17, 10).strokePath();
     g.generateTexture('huhu', 18, 10);
 
-    // Portal: rings of teal and violet around a bright core.
+    // Portal: rings around a bright core, in white: each takes the colour of the map it leads to.
     g.clear();
-    for (const [r, c, a] of [[46, 0x7a4cff, 0.35], [38, 0x3fd0c8, 0.6], [30, 0x7a4cff, 0.8], [21, 0x3fd0c8, 0.9], [12, 0xe8fbff, 1]] as const) {
+    for (const [r, c, a] of [[46, 0xffffff, 0.3], [38, 0xb0b0b0, 0.6], [30, 0xffffff, 0.8], [21, 0xa0a0a0, 0.9], [12, 0xffffff, 1]] as const) {
       g.fillStyle(c, a).fillCircle(48, 48, r);
     }
     g.lineStyle(3, 0xe8fbff, 0.9).beginPath().arc(48, 48, 34, 0, Math.PI * 1.2).strokePath();
@@ -260,7 +261,7 @@ export class BootScene extends Phaser.Scene {
     g.generateTexture('portal', 96, 96);
     g.clear();
     g.fillStyle(0x000000, 0.5).fillTriangle(2, 2, 26, 13, 2, 24);
-    g.fillStyle(0x9b7aff).fillTriangle(4, 5, 22, 13, 4, 21);
+    g.fillStyle(0xffffff).fillTriangle(4, 5, 22, 13, 4, 21); // tinted with the portal's colour
     g.generateTexture('arrow-portal', 28, 26);
 
     // Trophy: a golden kiwi on a pedestal.
@@ -273,6 +274,8 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0x3b2a00).fillCircle(50, 24, 2.5);
     g.fillStyle(0xffd23f).fillRect(30, 42, 4, 6).fillRect(42, 42, 4, 6);
     g.generateTexture('trophy', 80, 70);
+
+    worldTextures(this, g);
 
     // --- Winter Alps ---
     g.clear();

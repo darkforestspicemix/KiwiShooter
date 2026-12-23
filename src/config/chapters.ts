@@ -1,17 +1,23 @@
-import { BUSH_MIX, COAST_MIX, WAVES, WEAPONS, WINTER_MIX, type BulletWeaponStats, type EnemyKind, type EnemyMixEntry } from './balance';
+import { AUTUMN_MIX, BUSH_MIX, CAVES_MIX, COAST_MIX, VOLCANO_MIX, WAVES, WEAPONS, WINTER_MIX, type BulletWeaponStats, type EnemyKind, type EnemyMixEntry } from './balance';
 
-export type Biome = 'bush' | 'winter' | 'coast';
+export type Biome = 'bush' | 'winter' | 'coast' | 'autumn' | 'caves' | 'volcano';
 
 /** One map: five waves ending in a boss. Data only; the game scene reads it. */
 export interface ChapterDef {
   id: string;
   name: string;
+  /** How far into a run it comes, from 0: sets its waves, and with them how hard it is. */
+  stage: number;
+  /** Where its portals lead (indices in CHAPTERS). None: the run ends here. */
+  next: number[];
   subtitle: string;
   mapSeed: number;
   /** Slot-1 weapon on this map. Main-weapon upgrades carry over to it. */
   mainWeapon: BulletWeaponStats;
   boss: EnemyKind;
   biome: Biome;
+  /** Of the portal that leads here. */
+  portalColor: number;
   mix: EnemyMixEntry[];
   /** Shown under "BOSS" when the boss wave starts. */
   bossHint: string;
@@ -19,15 +25,23 @@ export interface ChapterDef {
   mainWeaponHint: string;
 }
 
+/**
+ * The worlds. A run goes through one of each stage, and the player picks the way at the portals:
+ *   Native Bush → Winter Alps   → The Coast or the Volcano
+ *               → Autumn Forest → Glow-worm Caves or the Volcano
+ */
 export const CHAPTERS: ChapterDef[] = [
   {
     id: 'bush',
     name: 'Native Bush',
+    stage: 0,
+    next: [1, 3],
     subtitle: 'Waves 1–5',
     mapSeed: 2026,
     mainWeapon: WEAPONS.fernFlinger,
     boss: 'boar',
     biome: 'bush',
+    portalColor: 0x7ac943,
     mix: BUSH_MIX,
     bossHint: 'Wild Boar! Step out of the red circle. Make it charge into a tree!',
     mainWeaponHint: 'Fast single shots',
@@ -35,11 +49,14 @@ export const CHAPTERS: ChapterDef[] = [
   {
     id: 'winter',
     name: 'Winter Alps',
+    stage: 1,
+    next: [2, 5],
     subtitle: 'Waves 6–10 · ice, snowdrifts and stoats',
     mapSeed: 7331,
     mainWeapon: WEAPONS.frostFlinger,
     boss: 'matriarch',
     biome: 'winter',
+    portalColor: 0x8fd4ff,
     mix: WINTER_MIX,
     bossHint: 'Stoat Warlord! Watch the snow bump, step out of the red ring, then hit it while it is dazed.',
     mainWeaponHint: 'Shots slow enemies down',
@@ -47,24 +64,81 @@ export const CHAPTERS: ChapterDef[] = [
   {
     id: 'coast',
     name: 'The Coast',
+    stage: 2,
+    next: [],
     subtitle: 'Waves 11–15 · dunes, driftwood and the tide',
     mapSeed: 9001,
     mainWeapon: WEAPONS.pauaDisc,
     boss: 'bighog',
     biome: 'coast',
+    portalColor: 0x2fd8c0,
     mix: COAST_MIX,
     bossHint: 'Giant Hedgehog! Its spines block shots from the front: hit it from the side, or while it is dizzy after a roll.',
     mainWeaponHint: 'Discs bounce off rocks and logs twice',
   },
+  {
+    id: 'autumn',
+    name: 'Autumn Forest',
+    stage: 1,
+    next: [4, 5],
+    subtitle: 'Waves 6–10 · golden leaves, and who hides in them',
+    mapSeed: 4242,
+    mainWeapon: WEAPONS.leafBlades,
+    boss: 'stag',
+    biome: 'autumn',
+    portalColor: 0xffa52e,
+    mix: AUTUMN_MIX,
+    bossHint: 'The Stag! Make it run its antlers into a tree, then hit it while it is stuck.',
+    mainWeaponHint: 'Two blades at once, each cutting through an enemy',
+  },
+  {
+    id: 'caves',
+    name: 'Glow-worm Caves',
+    stage: 2,
+    next: [],
+    subtitle: 'Waves 11–15 · darkness and falling stone',
+    mapSeed: 6118,
+    mainWeapon: WEAPONS.glowBeam,
+    boss: 'whitepossum',
+    biome: 'caves',
+    portalColor: 0x4f7dff,
+    mix: CAVES_MIX,
+    bossHint: 'White Possum! When it climbs to the ceiling, keep moving. Hit it when it drops down dizzy.',
+    mainWeaponHint: 'Sparks jump on to enemies nearby',
+  },
+  {
+    id: 'volcano',
+    name: 'The Volcano',
+    stage: 2,
+    next: [],
+    subtitle: 'Waves 11–15 · lava cracks and falling rock',
+    mapSeed: 8053,
+    mainWeapon: WEAPONS.emberBlaster,
+    boss: 'goat',
+    biome: 'volcano',
+    portalColor: 0xff4a1c,
+    mix: VOLCANO_MIX,
+    bossHint: 'The Goat! Stay out of the red circles, and make it ram a rock.',
+    mainWeaponHint: 'Sets enemies on fire',
+  },
 ];
+
+/** Worlds in one run, whichever way it goes. */
+export const STAGES = 1 + Math.max(...CHAPTERS.map((c) => c.stage));
 
 /** First wave number of a chapter (1-based waves, 0-based chapters). */
 export function chapterFirstWave(chapter: number, bossEvery = WAVES.bossEvery): number {
-  return chapter * bossEvery + 1;
+  return CHAPTERS[chapter].stage * bossEvery + 1;
 }
 
-export function isLastChapter(chapter: number, total = CHAPTERS.length): boolean {
-  return chapter >= total - 1;
+export function isLastChapter(chapter: number): boolean {
+  return CHAPTERS[chapter].next.length === 0;
+}
+
+/** A way there from the first map, that map not included. Where there are several, the first. */
+export function pathTo(chapter: number): number[] {
+  const from = CHAPTERS.findIndex((c) => c.next.includes(chapter));
+  return from < 0 ? [] : [...pathTo(from), from];
 }
 
 /** Everyone who can turn up on a map, the kiwi included. */

@@ -1,10 +1,14 @@
 import Phaser from 'phaser';
 import { CHAPTER_FLOW, COAST, GOALS, KIWI, KIWI_CALL, WINTER, OBSTACLES, PICKUPS, POWER_WEAPONS, WAVES, WEAPONS, WORLD, type PickupKind, type WeaponStats } from '../config/balance';
-import { CHAPTERS, isLastChapter, type ChapterDef } from '../config/chapters';
+import { CHAPTERS, STAGES, castOf, isLastChapter, type ChapterDef } from '../config/chapters';
 import { inEllipse, type Ellipse } from '../systems/terrain';
 import { TideCycle, waterLine } from '../systems/coast';
 import type { EnemyKind, GoalKind } from '../config/balance';
 import { GOAL_LOST, GOAL_WON, MODES, bountyOf, goalOf, isLastRound, roundNumber, type ModeId } from '../config/modes';
+import type { Hazard, HazardHost } from '../hazards/Hazard';
+import { AutumnHazard } from '../hazards/AutumnHazard';
+import { CavesHazard } from '../hazards/CavesHazard';
+import { VolcanoHazard } from '../hazards/VolcanoHazard';
 import type { GoalHost, GoalRun } from '../goals/GoalRun';
 import { BountyRun } from '../goals/BountyRun';
 import { ForageRun } from '../goals/ForageRun';
@@ -30,6 +34,7 @@ import { TouchControls } from '../ui/TouchControls';
 import { isTouch } from '../view/stage';
 import { weaponIcon } from '../ui/theme';
 import { OffscreenArrows } from '../ui/OffscreenArrows';
+import { Portals } from '../ui/Portals';
 import { ChargeMeter } from '../systems/abilities';
 import { assistAim, cycleSlot, lead, nearest, withinRadius } from '../systems/aiming';
 import { Hud } from '../ui/Hud';
@@ -52,6 +57,8 @@ import type { View3D } from '../view3d/View3D';
 import { loadView3D, view3dIfLoaded, view3dReadyFor } from '../view3d/loader';
 import { FpsMonitor, loadQuality, saveQuality } from '../view/quality';
 import { markMet } from '../systems/bestiary';
+import { sparkChain } from '../systems/hazards';
+import { loadWorlds, markWorld } from '../systems/worlds';
 import { loadViewMode, otherMode, saveViewMode, type ViewMode } from '../view/viewMode';
 import { sfx, type SfxName } from '../audio/sfx';
 import { t } from '../i18n';
@@ -66,6 +73,10 @@ const THEMES = {
   winter: { ground: 'ground-snow', tree: 'tree-snow', log: 'log-snow', logV: 'logV-snow', background: '#c9d6e0', snowfall: true, canopy: true },
   // On the coast the "trees" are boulders: solid all the way, no canopy to walk under.
   coast: { ground: 'ground-sand', tree: 'rock', log: 'drift-log', logV: 'drift-logV', background: '#d9c48f', snowfall: false, canopy: false },
+  autumn: { ground: 'ground-leaves', tree: 'tree-autumn', log: 'log', logV: 'logV', background: '#4a2f16', snowfall: false, canopy: true },
+  // Stone all round: in the caves pillars, on the volcano cooled lava. The logs are ridges, and burnt trunks.
+  caves: { ground: 'ground-cave', tree: 'rock-cave', log: 'log-ridge', logV: 'logV-ridge', background: '#05080d', snowfall: false, canopy: false },
+  volcano: { ground: 'ground-ash', tree: 'rock-lava', log: 'log-burnt', logV: 'logV-burnt', background: '#1a0f0c', snowfall: false, canopy: false },
 } as const;
 
 /** What the scene needs from whichever boss is out. */
@@ -81,6 +92,9 @@ const FIRE_SOUND: Record<string, SfxName> = {
   Hail: 'frost',
   Boomerang: 'throw',
   Huhu: 'throw',
+  Leaf: 'leafShot',
+  Glow: 'glowShot',
+  Ember: 'emberShot',
 };
 
 /** How far the kiwi looks for something to shoot when a tap leaves the aiming to it: about what a phone shows. */
@@ -91,7 +105,9 @@ const AIM_REACH_PX = 230;
 const DEATH_CRY: Partial<Record<EnemyKind, SfxName>> = {
   rat: 'die-rat', stoat: 'die-stoat', cat: 'die-cat', possum: 'die-possum', dog: 'die-dog', hedgehog: 'die-hedgehog',
 };
-const ROAR: Partial<Record<EnemyKind, SfxName>> = { boar: 'roar-boar', matriarch: 'roar-matriarch', bighog: 'roar-bighog' };
+const ROAR: Partial<Record<EnemyKind, SfxName>> = { boar: 'roar-boar', matriarch: 'roar-matriarch', bighog: 'roar-bighog', stag: 'roar-stag', whitepossum: 'roar-whitepossum', goat: 'roar-goat' };
+/** What a boss is heard to do when it calls for help. */
+const CALL_CRY: Partial<Record<EnemyKind, string>> = { stag: 'BELLOW!', whitepossum: 'SCREECH!' };
 /** The 2D view is drawn a little larger on touch screens. */
 const PHONE_ZOOM_2D = 1.35;
 /** Distance the kiwi covers per step. */
@@ -152,8 +168,9 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   private run!: RunState;
   private chapter!: ChapterDef;
   private callChargeMul = 1;
-  private portal: Phaser.GameObjects.Image | null = null;
-  private portalArrow!: OffscreenArrows;
+  private portals!: Portals;
+  /** The map's own dangers, where it has any. */
+  private hazard: Hazard | null = null;
   private leaving = false;
   /** What this wave is about, besides surviving; null in a plain fight. */
   private goal: GoalRun | null = null;
@@ -194,7 +211,6 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.goalsWon = this.run.goalsWon;
     this.fightMs = this.run.fightMs;
     this.chapter = CHAPTERS[this.run.chapter];
-    this.portal = null;
     this.leaving = false;
     this.score = this.run.score;
     this.kills = this.run.kills;
@@ -224,7 +240,6 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.tide = null;
     this.tideGfx = null;
     if (this.chapter.biome === 'coast') this.placeCoast(this.chapter.mapSeed + 1);
-    this.mapDescription = this.describeMap();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.setViewMode('2d', false));
 
     const kb = this.input.keyboard!;
@@ -295,6 +310,12 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
 
     this.hud = new Hud(this);
     this.fx = new Effects(this, this.viewBus);
+    this.hazard = this.makeHazard(spawn);
+    // Guards of a wanted animal are called in too, but they stay at its side: only a boss tells its helpers to hide.
+    this.spawner.onArrival = (e, called) => {
+      if (!called || this.boss) this.hazard?.onArrival(e, called);
+    };
+    this.mapDescription = this.describeMap();
     this.callMeter = new ChargeMeter(KIWI_CALL.maxCharge);
     this.callMeter.add(this.run.callCharge);
     this.callWasFull = this.callMeter.isFull;
@@ -343,7 +364,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     } else this.slotBar = new SlotBar(this, [...weaponSlots, dodge, call]);
     this.arrows = new OffscreenArrows(this, STRAGGLER_ARROWS);
     this.pickupArrows = new OffscreenArrows(this, PICKUPS.maxOnMap, 'arrow-pickup');
-    this.portalArrow = new OffscreenArrows(this, 1, 'arrow-portal');
+    this.portals = new Portals(this);
     this.goArrows = new OffscreenArrows(this, 3, 'arrow-goal');
     this.alarmArrows = new OffscreenArrows(this, 3);
     this.nightShade = this.add.rectangle(0, 0, WORLD.width, WORLD.height, 0x040c22, 1).setOrigin(0, 0).setDepth(22).setAlpha(0);
@@ -363,8 +384,9 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     if (mode) this.hud.announce(t(mode.name), t(this.chapter.name), WAVES.firstDelayMs - 300);
     else if (this.run.chapter === 0) this.hud.announce(t('Defend the bush!'), t('Rats incoming'));
     else this.hud.announce(t(this.chapter.name), t(this.chapter.subtitle), 2600);
-    if (this.run.chapter > 0) {
-      const prev = CHAPTERS[this.run.chapter - 1];
+    markWorld(this.chapter.id);
+    const prev = CHAPTERS[this.run.path.at(-1) ?? -1];
+    if (prev) {
       if (prev.mainWeapon !== this.chapter.mainWeapon) {
         this.time.delayedCall(mode ? WAVES.firstDelayMs + 3700 : 3200, () => this.hud.announce(t('New main weapon: {name}', { name: t(this.chapter.mainWeapon.name) }), t(this.chapter.mainWeaponHint), 2400));
       }
@@ -409,7 +431,14 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       e.terrainMul = e.y > line ? COAST.waterSpeedMul : 1;
       e.send(this.goal?.errand(e) ?? null, time);
       e.tick(this.kiwi, time);
+      const fire = e.burnNow(time);
+      if (!fire) continue;
+      this.fx.flame(e.x, e.y);
+      this.damageEnemy(e, fire);
     }
+
+    this.hazard?.update(time);
+    if (this.over) return; // a rock or the lava got the kiwi
 
     this.updateHud(time);
     this.slotBar?.update(time);
@@ -573,12 +602,10 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   private roundOver(boss: boolean, last: boolean): void {
     if (this.over) return;
     if (last && isLastChapter(this.run.chapter)) return this.victory();
-    if (last && this.v3) void loadView3D(CHAPTERS[this.run.chapter + 1]); // whoever lives on the next map
-    const race = this.run.mode === 'bossRush';
-    const picks = boss ? (race ? 2 : 1) : this.goalWon ? 1 : 0;
+    if (last && this.v3) for (const next of this.chapter.next) void loadView3D(CHAPTERS[next]); // whoever lives there
+    const picks = boss ? (this.run.mode === 'bossRush' ? 2 : 1) : this.goalWon ? 1 : 0;
     this.offerCards(picks, t(boss ? 'BOSS DEFEATED' : 'GOAL COMPLETE'), () => {
-      if (last && race) this.travel(); // no time for a walk
-      else if (last) this.openPortal();
+      if (last) this.openPortals();
     });
   }
 
@@ -612,60 +639,96 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.weapons = this.buildLoadout();
   }
 
-  /** Opens the way to the next map near the top edge, in the first clear spot. */
-  private openPortal(): void {
-    const next = CHAPTERS[this.run.chapter + 1];
-    let spot = { x: WORLD.width / 2, y: 140 };
-    search: for (let y = 140; y < WORLD.height / 2; y += 40) {
-      for (let dx = 0; dx < WORLD.width / 2 - 100; dx += 60) {
-        for (const x of [WORLD.width / 2 + dx, WORLD.width / 2 - dx]) {
-          if (this.spawner.isClear(x, y, 10)) {
-            spot = { x, y };
-            break search;
-          }
-        }
-      }
-    }
-    const glow = this.add.circle(spot.x, spot.y, 60, 0x7a4cff, 0.25).setDepth(4);
-    this.tweens.add({ targets: glow, scale: 1.25, alpha: 0.1, yoyo: true, repeat: -1, duration: 900 });
-    const portal = this.add.image(spot.x, spot.y, 'portal').setDepth(5).setScale(0);
-    this.tweens.add({ targets: portal, scale: 1, duration: 600, ease: 'Back.Out' });
-    this.tweens.add({ targets: portal, angle: 360, repeat: -1, duration: 2400 });
-    this.add
-      .text(spot.x, spot.y - 70, t('To {map}', { map: t(next.name) }), { fontFamily: 'sans-serif', fontSize: '18px', color: '#e8fbff', stroke: '#0b1a08', strokeThickness: 4 })
-      .setOrigin(0.5)
-      .setDepth(40);
-    this.portal = portal;
+  /** Opens the ways on to the left and right of the kiwi, like a fork in the path, so that both can be seen and compared. */
+  private openPortals(): void {
+    const { next } = this.chapter;
+    const away = CHAPTER_FLOW.portalAwayPx;
+    const visited = loadWorlds();
+    const midX = Phaser.Math.Clamp(this.kiwi.x, away + 110, WORLD.width - away - 110);
+    const y0 = Phaser.Math.Clamp(this.kiwi.y, 170, WORLD.height - 170);
+    next.forEach((to, i) => {
+      const { x, y } = this.clearSpotNear(midX + (i ? away : -away), y0);
+      this.portals.open(to, x, y, !visited.has(CHAPTERS[to].id));
+    });
     sfx.play('portalOpen');
-    this.hud.announce(t('Portal open!'), t('Walk into it to travel to {map}', { map: t(next.name) }), 2600);
+    if (next.length > 1) this.hud.announce(t('Choose your way!'), t('Two portals, two worlds. Walk into one'), 2800);
+    else this.hud.announce(t('Portal open!'), t('Walk into it to travel to {map}', { map: t(CHAPTERS[next[0]].name) }), 2600);
+  }
+
+  /** The nearest free spot to a point that isn't right at the kiwi's feet either. */
+  private clearSpotNear(x0: number, y0: number): { x: number; y: number } {
+    for (let r = 0; r <= 240; r += 20)
+      for (let k = 0; k < (r ? 12 : 1); k++) {
+        const x = x0 + Math.cos((k / 12) * Math.PI * 2) * Math.min(r, 90); // sideways not so far, or the two would meet
+        const y = y0 + Math.sin((k / 12) * Math.PI * 2) * r;
+        const inside = x > 70 && x < WORLD.width - 70 && y > 70 && y < WORLD.height - 70;
+        if (inside && Math.hypot(x - this.kiwi.x, y - this.kiwi.y) > 170 && this.spawner.isClear(x, y, 10)) return { x, y };
+      }
+    return { x: x0, y: y0 };
   }
 
   private updatePortal(now: number): void {
-    this.portalArrow.update(this.portal ? [this.portal] : [], now, this.v3 ? (x, y) => this.v3!.worldToScreen(x, y) : undefined);
-    if (!this.portal || this.leaving) return;
-    if (Phaser.Math.Distance.Between(this.portal.x, this.portal.y, this.kiwi.x, this.kiwi.y) > CHAPTER_FLOW.portalRadius + KIWI.radius) return;
-    this.travel();
+    const to = this.portals.update(this.kiwi, CHAPTER_FLOW.portalRadius + KIWI.radius, now, this.v3 ? (x, y) => this.v3!.worldToScreen(x, y) : undefined);
+    if (to !== null && !this.leaving) this.travel(to);
   }
 
-  /** Fades out, then restarts this scene as the next chapter with everything carried over. */
-  private travel(): void {
+  /** Fades out, then restarts this scene on map `to` with everything carried over. */
+  private travel(to: number): void {
     this.leaving = true;
     sfx.play('portalEnter');
     this.kiwi.setVelocity(0, 0);
     this.tweens.add({ targets: this.kiwi, scale: 0, angle: 540, duration: CHAPTER_FLOW.travelFadeMs });
-    const carried = nextChapter(this.run, {
-      score: this.score,
-      kills: this.kills,
-      health: this.run.mode === 'bossRush' ? null : this.kiwi.health.current, // the marathon: rested for the next boss
-      callCharge: this.callMeter.value,
-      fightMs: this.fightMs,
-      goalsWon: this.goalsWon,
-    });
+    const carried = nextChapter(
+      this.run,
+      {
+        score: this.score,
+        kills: this.kills,
+        health: this.run.mode === 'bossRush' ? null : this.kiwi.health.current, // the marathon: rested for the next boss
+        callCharge: this.callMeter.value,
+        fightMs: this.fightMs,
+        goalsWon: this.goalsWon,
+      },
+      to,
+    );
     this.cams.fadeOut(CHAPTER_FLOW.travelFadeMs, () => {
       // A phone may still be fetching the next map's animals.
       const ready = this.v3 ? loadView3D(CHAPTERS[carried.chapter]) : Promise.resolve();
       void ready.then(() => this.scene.isActive() && this.scene.restart(carried));
     });
+  }
+
+  private makeHazard(spawn: { x: number; y: number }): Hazard | null {
+    const { biome, mapSeed } = this.chapter;
+    const Kind = biome === 'autumn' ? AutumnHazard : biome === 'caves' ? CavesHazard : biome === 'volcano' ? VolcanoHazard : null;
+    return Kind && new Kind(this.hazardHost(), { rng: createRng(mapSeed + 1), spawn, clear: (x, y, extra) => this.spawnerReadyClear(x, y, extra) });
+  }
+
+  private hazardHost(): HazardHost {
+    const scene = this;
+    const active = (group: Phaser.Physics.Arcade.Group) => (group.getChildren() as Phaser.Physics.Arcade.Image[]).filter((o) => o.active);
+    return {
+      scene,
+      kiwi: this.kiwi,
+      get now() {
+        return scene.now;
+      },
+      difficulty: this.difficulty,
+      get fighting() {
+        return scene.waves.state === 'active';
+      },
+      get guarding() {
+        return scene.goal?.kind === 'nest';
+      },
+      enemies: () => active(this.enemies) as unknown as Enemy[],
+      shots: () => [...active(this.bullets), ...active(this.specials)],
+      hurtKiwi: (n) => this.over || this.hurtKiwi(n),
+      hurtEnemy: (e, n) => this.damageEnemy(e, n, false),
+      emit: (e) => this.viewBus.emit(e),
+      play: (name, at, gain) => sfx.play(name, at, gain),
+      shake: (ms, intensity) => this.cameras.main.shake(ms, intensity),
+      dust: (at, radius) => this.fx.rockDust(at.x, at.y, radius),
+      announce: (title, hint) => this.hud.announce(title, hint, 2600),
+    };
   }
 
   private victory(): void {
@@ -889,6 +952,8 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       if (shot.active && Phaser.Math.Distance.Between(x, y, shot.x, shot.y) <= radius) shot.kill();
     }
 
+    this.hazard?.onBlast({ x, y }, radius);
+
     // Visuals: two rings and a shout.
     for (const [delay, color] of [[0, 0xffd23f], [90, 0xffffff]] as const) {
       const ring = this.add.circle(x, y, 20).setStrokeStyle(6, color, 0.9).setDepth(30);
@@ -925,6 +990,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     const active = (this.enemies.getChildren() as Enemy[]).filter((e) => e.active && !e.untargetable);
     for (const i of withinRadius(active, { x, y }, radius)) this.damageEnemy(active[i], damage);
     this.damageDriftsNear(x, y, radius, damage);
+    this.hazard?.onBlast({ x, y }, radius);
   }
 
   /** Applies damage; damage actually dealt (not overkill) charges the Kiwi Call. */
@@ -956,14 +1022,14 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     if (ev.type === 'waveStarted') {
       this.checkpoint = { wave: ev.wave, score: this.score, kills: this.kills, callCharge: this.callMeter.value, goalsWon: this.goalsWon, upgrades: [...this.run.upgrades] };
       const spec = this.waves.spec!;
-      const fresh = newKindsInWave(ev.wave, this.chapter.mix).filter((m) => m.hint);
+      const fresh = newKindsInWave(ev.wave, this.chapter.mix).filter((m) => m.hint && !this.run.path.some((c) => castOf(CHAPTERS[c]).includes(m.kind)));
       sfx.play(spec.boss ? 'bossIntro' : 'waveStart');
       if (spec.open) {
         this.beginGoal(ev.wave);
         // First things first: the goal, then who else is new here.
         if (fresh.length && ev.wave !== this.run.firstWave) this.time.delayedCall(3900, () => !this.over && this.hud.announce(t('New predator!'), fresh.map((m) => t(m.hint ?? '')).join('  '), 2200, fresh[0].kind));
       } else if (spec.boss)
-        this.hud.announce(this.run.mode === 'bossRush' ? t('Boss {n} of {all}', { n: this.run.chapter + 1, all: CHAPTERS.length }) : t('Wave {wave}: BOSS', { wave: ev.wave }), t(this.chapter.bossHint), 3200, this.chapter.boss);
+        this.hud.announce(this.run.mode === 'bossRush' ? t('Boss {n} of {all}', { n: this.chapter.stage + 1, all: STAGES }) : t('Wave {wave}: BOSS', { wave: ev.wave }), t(this.chapter.bossHint), 3200, this.chapter.boss);
       else if (fresh.length) this.hud.announce(t('Wave {wave}: new predator!', { wave: ev.wave }), fresh.map((m) => t(m.hint ?? '')).join('  '), 2600, fresh[0].kind);
       else this.hud.announce(t('Wave {wave}', { wave: ev.wave }), t('{n} predators', { n: spec.count }));
     } else {
@@ -991,7 +1057,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     const { mode, chapter } = this.run;
     const { wave } = this.waves;
     const goal = this.goal && { title: this.goalTitle, msLeft: this.goal.timeLeft(now), hud: this.goal.hud() };
-    const round = mode === 'campaign' ? t('WAVE {wave}', { wave }) : mode === 'bossRush' ? t('BOSS {n} / {all}', { n: chapter + 1, all: CHAPTERS.length }) : t('ROUND {n}', { n: roundNumber(mode, chapter, wave) });
+    const round = mode === 'campaign' ? t('WAVE {wave}', { wave }) : mode === 'bossRush' ? t('BOSS {n} / {all}', { n: this.chapter.stage + 1, all: STAGES }) : t('ROUND {n}', { n: roundNumber(mode, chapter, wave) });
     this.hud.update(this.kiwi, this.weapon, this.waves, this.score, now, goal, mode === 'bossRush' ? this.fightMs : null, round);
   }
 
@@ -1078,7 +1144,16 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     if (bullet.pierceLeft > 0) bullet.pierceLeft--; // Piercing Shot: keeps flying
     else bullet.kill();
     this.fx.hit(bullet.x, bullet.y);
+    const { burnDamage, burnMs, chain, chainRange, chainMul } = bullet;
     this.damageEnemy(enemy, damage, true, rotation);
+    if (burnMs > 0 && enemy.active) enemy.ignite(burnDamage, burnMs, this.now);
+    if (chain > 0) {
+      bullet.chain = 0; // once per shot
+      const others = (this.enemies.getChildren() as Enemy[]).filter((e) => e.active && !e.untargetable);
+      const next = sparkChain(enemy, others, chain, chainRange);
+      if (next.length) this.fx.spark([enemy, ...next].map(({ x, y }) => ({ x, y })));
+      for (const e of next) this.damageEnemy(e, damage * chainMul);
+    }
     if (knockback > 0) enemy.knock(rotation, knockback, stunMs, this.now);
   }
 
@@ -1112,13 +1187,23 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.cameras.main.shake(200, 0.012);
     sfx.play(this.chapter.biome === 'winter' ? 'erupt' : 'stomp', { x, y });
     this.fx.blast(x, y, radius, false);
-    if (Phaser.Math.Distance.Between(x, y, this.kiwi.x, this.kiwi.y) <= radius + KIWI.radius) this.hurtKiwi(damage);
+    if (Phaser.Math.Distance.Between(x, y, this.kiwi.x, this.kiwi.y) <= radius + KIWI.radius && damage > 0) this.hurtKiwi(damage);
+  }
+
+  /** EnemyHost: a boss shakes the crater, or the ceiling. */
+  dropRocks(count: number): void {
+    if (!this.over) this.hazard?.dropRocks(count);
+  }
+
+  /** EnemyHost: the White Possum's screech. */
+  dimLights(ms: number): void {
+    this.hazard?.dim(ms);
   }
 
   /** EnemyHost: a boss calls in minions. */
   bossSummon(x: number, y: number, count: number, kind: EnemyKind = 'rat'): number {
     if (this.over || !this.waves.spec) return 0;
-    this.floatText(x, y - 50, t('SQUEAL!'), '#ffd9c9', 22);
+    this.floatText(x, y - 50, t(CALL_CRY[this.boss?.kind ?? 'boar'] ?? 'SQUEAL!'), '#ffd9c9', 22);
     const roar = this.boss ? ROAR[this.boss.kind] : undefined;
     if (roar) sfx.play(roar, { x, y });
     return this.spawner.spawnAround(kind, { x, y }, minionCount(count, this.difficulty), this.waves.spec);
@@ -1147,7 +1232,8 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
         ...projectileViews(this.enemyShots.getChildren() as Bullet[], true),
       ],
       pickups: pickupViews(this.pickups),
-      portal: this.portal ? { x: this.portal.x, y: this.portal.y } : null,
+      terrain: this.hazard?.view() ?? {},
+      portals: this.portals?.views() ?? [],
       removedObstacles: [...this.removedObstacles],
       crackedObstacles: [...this.crackedObstacles],
       tideLevel: this.tide ? this.tide.level(this.now) : null,
@@ -1175,6 +1261,10 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       })),
       ice: [...this.ice],
       rockPools: [...this.rockPools],
+      cracks: [],
+      piles: [],
+      lamps: [],
+      ...this.hazard?.describe(),
       floodDepth: this.chapter.biome === 'coast' ? COAST.floodDepth : 0,
     };
   }
@@ -1297,10 +1387,11 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   }
 
   /** Obstacle clearance check usable before the spawner exists. */
-  private spawnerReadyClear(x: number, y: number): boolean {
+  private spawnerReadyClear(x: number, y: number, extra = 0): boolean {
+    const m = 60 + extra;
     return !this.obstacles.getChildren().some((o) => {
       const b = (o as Phaser.Physics.Arcade.Image).body as Phaser.Physics.Arcade.StaticBody;
-      return x > b.x - 60 && x < b.right + 60 && y > b.y - 60 && y < b.bottom + 60;
+      return x > b.x - m && x < b.right + m && y > b.y - m && y < b.bottom + m;
     });
   }
 

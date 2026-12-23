@@ -332,6 +332,146 @@ def portal(rng):
 # ---------------------------------------------------------------- goals: what the kiwi gathers and guards
 
 
+# ---------------------------------------------------------------- autumn forest, volcano, caves
+
+AUTUMN = ((C(0.24, 0.055, 0.006), C(0.52, 0.150, 0.010), C(0.80, 0.330, 0.025)), (C(0.20, 0.018, 0.008), C(0.46, 0.050, 0.012), C(0.70, 0.150, 0.020)), (C(0.30, 0.140, 0.010), C(0.62, 0.330, 0.018), C(0.86, 0.560, 0.060)))
+
+
+def glowmat(name, c, power=1.0):
+    """Bright all by itself; the baked model keeps the colour and the game makes it shine."""
+    k = M.N(name)
+    k.to((*c, 1), 'Base Color').to(0.5, 'Roughness').to((*c, 1), 'Emission Color').to(power, 'Emission Strength')
+    return k.m
+
+
+def litter(rng, n, reach, pal=AUTUMN, heap=0.0, size=0.30):
+    """Fallen leaves lying flat, or heaped up in the middle."""
+    a, d = rng.random(n) * 6.283, np.sqrt(rng.random(n)) * reach
+    z = heap * np.clip(1 - (d / reach) ** 2, 0, 1) ** 0.8
+    P = np.stack([np.cos(a) * d, np.sin(a) * d, z + 0.03 * rng.random(n)], 1)
+    b = rng.random(n) * 6.283
+    D = np.stack([np.cos(b), np.sin(b), rng.normal(0.10, 0.28, n)], 1)
+    c = np.concatenate([greens(rng, n // 3 + 1, p) for p in pal])[:n]
+    ln = size * (0.7 + 0.7 * rng.random(n))
+    return fronds('litter', P, D, (0, 0, 1), ln, ln * 0.72, c[rng.permutation(n)] * 0.8, leafmat('leaves'), droop=0.7, rise=0.35, seg=2)
+
+
+def leafpile(rng):
+    """A heap of leaves, big enough to hide in."""
+    core = Sculpt().ell((0, 0, 0.05), (1.02, 1.02, 0.62)).ell((0.42, 0.22, 0.05), (0.62, 0.55, 0.42), k=0.2).ell((-0.45, -0.18, 0.02), (0.66, 0.60, 0.46), k=0.2)
+    core.ell((0, 0, -1.6), (4, 4, 1.55), k=0.03, cut=True)
+    o = core.mesh('heap', 0.05, M.rock(0.1, -1.2, (0.11, 0.034, 0.008), (0.36, 0.125, 0.016)), noise=lambda P: 0.07 * fbm(P, 4.5, 3, 5))
+    t = [litter(rng, 150, 1.25, heap=0.66, size=0.46), litter(rng, 60, 1.55, heap=0.0, size=0.40)]
+    return [o, *t]
+
+
+def stump(rng):
+    """A sawn stump with roots, moss and a few shelf mushrooms."""
+    s = Sculpt().cap((0, 0, -0.1), (0, 0, 0.62), 0.72, 0.60, 0.05)
+    for i in range(7):
+        a = i / 7 * 6.283 + rng.normal(0, 0.2)
+        d = C(math.cos(a), math.sin(a), 0)
+        s.path([d * 0.45 + C(0, 0, 0.30), d * 0.85 + C(0, 0, 0.12), d * (1.10 + 0.25 * rng.random()) - C(0, 0, 0.12)], [0.20, 0.15, 0.06], 0.14)
+    s.ell((0, 0, 1.45), (1.2, 1.2, 0.83), k=0.03, cut=True)
+    body = s.mesh('stump', 0.045, M.bark(0.7, (0.095, 0.060, 0.036)), noise=lambda P: 0.04 * vnoise(P * C(1.6, 1.6, 0.4), 4.5, 2))
+    face = lathe('face', (0, 0, 0.585), (0, 0, 1), [(0, 0.56), (0.035, 0.55), (0.040, 0.42), (0.034, 0.30), (0.042, 0.18), (0.036, 0.0)], M.wood((0.40, 0.23, 0.10)), 30, up=(1, 0, 0))
+    out = [body, face]
+    cap = M.leather((0.55, 0.13, 0.015))
+    for a, z, k in ((0.4, 0.32, 0.24), (0.75, 0.46, 0.17), (3.6, 0.30, 0.22), (4.0, 0.44, 0.15)):
+        d = C(math.cos(a), math.sin(a), 0)
+        out.append(Sculpt().ell(d * 0.68 + C(0, 0, z), (k, k, k * 0.32)).ell(d * 0.68 + C(0, 0, z - k * 0.42), (k * 1.2, k * 1.2, k * 0.36), k=0.02, cut=True).mesh('shelf', 0.022, cap))
+    return out
+
+
+BASALT = lambda: M.rock(0.45, -1.2, (0.014, 0.012, 0.013), (0.070, 0.058, 0.055))
+
+
+def basalt(rng, n=11):
+    """A cluster of six-sided basalt columns, glowing faintly where they split."""
+    out, m, hot = [], BASALT(), glowmat('glow_ember', (1.0, 0.16, 0.012), 2.0)
+    for i in range(n):
+        a, d = i * 2.39996, 0.29 * math.sqrt(i) * 1.12
+        h = (1.75 - 1.15 * d + rng.normal(0, 0.16)) * (1.0 if i else 1.15)
+        o = lathe('column', (math.cos(a) * d, math.sin(a) * d, -0.2), (rng.normal(0, 0.045), rng.normal(0, 0.045), 1), [(0, 0.285), (max(0.3, h) + 0.14, 0.270), (max(0.3, h) + 0.20, 0.235), (max(0.3, h) + 0.19, 0)], m, 6, up=(1, 0, 0), bevel=0.018)
+        for p in o.data.polygons:
+            p.use_smooth = False
+        out.append(o)
+    out.append(lathe('ember', (0, 0, -0.1), (0, 0, 1), [(0, 0.92), (0.20, 0.80), (0.30, 0.0)], hot, 9, up=(1, 0, 0)))
+    return out
+
+
+def lavarock(seed, flat=0.8):
+    """Clinker: a jagged black boulder with fire still in its cracks."""
+    k = M.N(f'clinker{seed}')
+    f = k.noise(9, 8, 0.7)
+    e = k.n('ShaderNodeTexVoronoi', {'Vector': k.coord(1.0), 'Scale': 1.9}, feature='DISTANCE_TO_EDGE').outputs[0]
+    up = k.n('ShaderNodeSeparateXYZ', {0: k.n('ShaderNodeTexCoord').outputs['Object']}).outputs[2]
+    crack = k.math('MULTIPLY', k.val(k.math('ADD', e, k.math('MULTIPLY', f, 0.05)), [(0.035, 1), (0.075, 0)]), k.val(up, [(-0.3, 1), (0.42, 0)]))
+    k.to(k.mix(crack, k.mix(f, (0.012, 0.010, 0.011), (0.085, 0.066, 0.060)), (1.0, 0.17, 0.010)), 'Base Color').to(0.85, 'Roughness')
+    k.to(k.bump(k.math('ADD', f, k.math('MULTIPLY', e, 1.5)), 1.0, 0.09), 'Normal')
+    return boulder(seed, 1.0, flat, k.m, res=0.045, sharp=0.95)
+
+
+def charred(rng, h=4.2):
+    """A tree the last eruption left: bare, black, its bark still smouldering low down."""
+    k = M.N('char')
+    n = k.noise(7, 8, 0.7)
+    z = k.n('ShaderNodeSeparateXYZ', {0: k.n('ShaderNodeTexCoord').outputs['Object']}).outputs[2]
+    v = k.n('ShaderNodeTexVoronoi', {'Vector': k.coord(1.0), 'Scale': 5.5}, feature='DISTANCE_TO_EDGE').outputs[0]
+    hot = k.math('MULTIPLY', k.val(v, [(0.02, 1), (0.06, 0)]), k.val(z, [(0.3, 1), (1.5, 0)]))
+    k.to(k.mix(hot, k.mix(n, (0.008, 0.007, 0.007), (0.060, 0.050, 0.046)), (1.0, 0.20, 0.015)), 'Base Color').to(0.9, 'Roughness').to(k.bump(k.math('ADD', n, v), 1.0, 0.06), 'Normal')
+    s = Sculpt()
+    sp = [C(0.10 * math.sin(t * 5), 0.12 * math.sin(t * 4 + 1), h * 0.62 * t) for t in np.linspace(0, 1, 6)]
+    s.path(sp, [0.50, 0.37, 0.32, 0.29, 0.25, 0.20], 0.1)
+    for i in range(5):
+        a = i / 5 * 6.283 + rng.normal(0, 0.25)
+        d = C(math.cos(a), math.sin(a), 0)
+        s.path([d * 0.2 + C(0, 0, 0.45), d * 0.55 + C(0, 0, 0.12), d * 0.95 - C(0, 0, 0.1)], [0.18, 0.13, 0.05], 0.12)
+    for i in range(6):
+        a, j = i * 2.4 + rng.normal(0, 0.3), 2 + i // 2
+        d = C(math.cos(a), math.sin(a), 0.75 + 0.5 * rng.random())
+        p = sp[min(5, j + 1)]
+        q = p + d * (0.75 + 0.35 * rng.random())
+        e = q + C(d[0] * 0.35 + rng.normal(0, 0.2), d[1] * 0.35 + rng.normal(0, 0.2), 0.65)
+        s.path([p, q, e], [0.15, 0.09, 0.025], 0.06)
+        s.path([q, q + C(-d[1] * 0.35, d[0] * 0.35, 0.40)], [0.07, 0.02], 0.04)
+    return s.mesh('charred', 0.045, k.m, noise=lambda P: 0.035 * vnoise(P * C(1.8, 1.8, 0.5), 4.5, 3))
+
+
+DRIP = lambda: M.rock(0.95, -1.2, (0.045, 0.055, 0.066), (0.20, 0.225, 0.245))
+
+
+def stalagmite(rng, k=1.0):
+    """Dripstone: rings on rings, one tall spire and its smaller neighbours."""
+    s = Sculpt()
+    for x, y, r, h in ((0, 0, 0.62, 2.7), (0.62, 0.30, 0.36, 1.45), (-0.52, 0.42, 0.33, 1.15), (0.10, -0.62, 0.30, 0.85), (-0.55, -0.42, 0.24, 0.55)):
+        h *= 0.9 + 0.2 * rng.random()
+        s.path([C(x, y, -0.15), C(x * 0.96, y * 0.96, h * 0.35), C(x * 0.93, y * 0.93, h * 0.72), C(x * 0.92, y * 0.92, h)], [r, r * 0.66, r * 0.36, r * 0.10], 0.14)
+    return s.mesh('dripstone', 0.042, DRIP(), noise=lambda P: 0.035 * np.sin(P[..., 2] * 15 + 2.0 * vnoise(P, 1.6, 4)) + 0.035 * vnoise(P, 3.4, 2))
+
+
+def stalactite():
+    """What falls from the ceiling, point down."""
+    s = Sculpt().path([C(0, 0, 2.3), C(0.03, 0, 1.5), C(0, 0.02, 0.7), C(0, 0, 0)], [0.52, 0.36, 0.20, 0.035], 0.1).cap((0.26, 0.12, 2.25), (0.22, 0.10, 1.35), 0.24, 0.03, 0.1).cap((-0.22, -0.18, 2.25), (-0.20, -0.16, 1.55), 0.22, 0.03, 0.1)
+    return s.mesh('stalactite', 0.04, DRIP(), noise=lambda P: 0.03 * np.sin(P[..., 2] * 15) + 0.03 * vnoise(P, 3.4, 2))
+
+
+def mushrooms(rng, c=(0.05, 0.62, 0.95)):
+    """Lantern mushrooms: pale stalks, caps that shine."""
+    hot, stalk = glowmat('glow_lantern', c, 2.2), M.leather((0.34, 0.42, 0.44))
+    out = []
+    for i in range(7):
+        a, d = i * 2.4, 0.16 * i ** 0.8
+        b = C(math.cos(a) * d, math.sin(a) * d, -0.04)
+        h = (0.95 - 0.10 * i) * (0.85 + 0.3 * rng.random())
+        t = b + C(rng.normal(0, 0.08) + b[0] * 0.3, rng.normal(0, 0.08) + b[1] * 0.3, h)
+        r = 0.30 * (0.55 + 0.5 * h)
+        out.append(tube('stalk', [b, (b + t) / 2 + C(0.03, 0, 0), t], r * 0.20, stalk, 7, taper=[1.3, 0.9, 0.8], up=(1, 0, 0)))
+        n = t - (b + t) / 2
+        out.append(lathe('cap', t, n / np.linalg.norm(n), [(-0.02, r * 0.18), (-0.10 * r, r * 0.98), (0.10 * r, r), (0.42 * r, r * 0.78), (0.66 * r, r * 0.40), (0.72 * r, 0.0)], hot, 14, up=(1, 0, 0)))
+    return out
+
+
 def grub():
     """A huhu grub: fat creamy rings curling up a little at both ends, a small brown head. Lies along X."""
     k = M.N('grubskin')

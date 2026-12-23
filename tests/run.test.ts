@@ -1,24 +1,44 @@
 import { describe, expect, it } from 'vitest';
 import { KIWI, UPGRADE_TUNING as T, WEAPONS } from '../src/config/balance';
-import { CHAPTERS, chapterFirstWave, isLastChapter } from '../src/config/chapters';
+import { CHAPTERS, STAGES, chapterFirstWave, isLastChapter, pathTo } from '../src/config/chapters';
 import { Charges } from '../src/systems/abilities';
 import { FRESH_RUN, isRunState, newRun, nextChapter } from '../src/systems/run';
 import { UPGRADES, countOf, drawCards, kiwiMods, upgradeMainWeapon, upgradeMortar, upgradeScatter, type UpgradeId } from '../src/systems/upgrades';
 import { createRng } from '../src/systems/rng';
 
 describe('chapters', () => {
-  it('start every 5 waves', () => {
-    expect([0, 1, 2].map((c) => chapterFirstWave(c))).toEqual([1, 6, 11]);
+  it('start every 5 waves, by how far into the run they come', () => {
+    expect([0, 1, 2, 3, 4, 5].map((c) => chapterFirstWave(c))).toEqual([1, 6, 11, 6, 11, 11]);
   });
-  it('know which is last', () => {
-    expect(isLastChapter(CHAPTERS.length - 2)).toBe(false);
-    expect(isLastChapter(CHAPTERS.length - 1)).toBe(true);
+  it('offer two ways on from every map but the last, always one stage further', () => {
+    expect(STAGES).toBe(3);
+    CHAPTERS.forEach((c, i) => {
+      expect(c.next.length).toBe(isLastChapter(i) ? 0 : 2);
+      expect(isLastChapter(i)).toBe(c.stage === STAGES - 1);
+      for (const n of c.next) expect(CHAPTERS[n].stage).toBe(c.stage + 1);
+    });
+  });
+  it('can all be reached from the first', () => {
+    CHAPTERS.forEach((c, i) => {
+      const path = pathTo(i);
+      expect(path.length).toBe(c.stage);
+      [...path, i].slice(1).forEach((to, k) => expect(CHAPTERS[path[k]].next).toContain(to));
+      if (i) expect(path[0]).toBe(0);
+    });
+  });
+  it('have a main weapon, a boss, a portal colour and a seed of their own', () => {
+    const own = (of: (c: (typeof CHAPTERS)[0]) => unknown) => expect(new Set(CHAPTERS.map(of)).size).toBe(CHAPTERS.length);
+    own((c) => c.mainWeapon.name);
+    own((c) => c.boss);
+    own((c) => c.portalColor);
+    own((c) => c.mapSeed);
+    own((c) => c.biome);
   });
 });
 
 describe('run state', () => {
   it('starts fresh', () => {
-    expect(newRun()).toEqual({ mode: 'campaign', fightMs: 0, goalsWon: 0, difficulty: 'medium', chapter: 0, firstWave: 1, score: 0, kills: 0, health: null, callCharge: 0, upgrades: [] });
+    expect(newRun()).toEqual({ mode: 'campaign', fightMs: 0, goalsWon: 0, difficulty: 'medium', chapter: 0, path: [], firstWave: 1, score: 0, kills: 0, health: null, callCharge: 0, upgrades: [] });
   });
   it('carries what was earned into the next chapter, without sharing the upgrade list', () => {
     const run = { ...newRun(), upgrades: ['mainDamage'] as UpgradeId[] };
@@ -26,6 +46,13 @@ describe('run state', () => {
     expect(next).toMatchObject({ chapter: 1, firstWave: 6, score: 1200, kills: 80, health: 64, callCharge: 40, upgrades: ['mainDamage'] });
     next.upgrades.push('maxHealth');
     expect(run.upgrades).toEqual(['mainDamage']);
+  });
+  it('goes where the player chose, and remembers the way', () => {
+    const carry = { score: 0, kills: 0, health: 100, callCharge: 0 };
+    const autumn = nextChapter(newRun(), carry, 3);
+    expect(autumn).toMatchObject({ chapter: 3, firstWave: 6, path: [0] });
+    expect(nextChapter(autumn, carry, 5)).toMatchObject({ chapter: 5, firstWave: 11, path: [0, 3] });
+    expect(newRun(4)).toMatchObject({ chapter: 4, firstWave: 11, path: [0, 3] });
   });
   it('tells a run apart from the fresh-run marker and empty data', () => {
     expect(isRunState(newRun())).toBe(true);

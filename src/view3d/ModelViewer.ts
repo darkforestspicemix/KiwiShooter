@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createRng } from '../systems/rng';
-import { loadCharacters, model } from './assets';
+import { loadCharacters, loadPlace, model } from './assets';
 import { isTouch, pageToStage, stage } from '../view/stage';
 import { Air, environment, Lens, MOOD, type Mood } from './atmosphere';
 import { buildCharacter, type CharacterId, type CharacterRig } from './characters';
@@ -17,12 +17,15 @@ export interface Rect {
   height: number;
 }
 
-const HOME: Partial<Record<CharacterId, Biome>> = { stoat: 'winter', matriarch: 'winter', hedgehog: 'coast', bighog: 'coast' };
+const HOME: Partial<Record<CharacterId, Biome>> = { stoat: 'winter', matriarch: 'winter', hedgehog: 'coast', bighog: 'coast', stag: 'autumn', whitepossum: 'caves', goat: 'volcano' };
 /** Studio settings per place: haze colour and thickness, ambient and key light. */
 const STUDIO: Record<Biome, { fog: number; density: number; hemi: number; key: number }> = {
   bush: { fog: 0x0d2224, density: 0.036, hemi: 1.3, key: 6 },
   winter: { fog: 0x7f9cb3, density: 0.026, hemi: 0.5, key: 3.2 },
   coast: { fog: 0x9a917c, density: 0.024, hemi: 0.6, key: 4.6 },
+  autumn: { fog: 0x6a4a28, density: 0.030, hemi: 0.8, key: 5 },
+  caves: { fog: 0x04101e, density: 0.030, hemi: 0.9, key: 3.2 },
+  volcano: { fog: 0x34160e, density: 0.030, hemi: 0.9, key: 4.6 },
 };
 /** The stage's middle, in the coordinates of the air around it. */
 const CENTRE = new THREE.Vector3(12, 0, 12);
@@ -104,7 +107,7 @@ export class ModelViewer {
   /** Shows a character; `silhouette` hides everything but its outline shape (not met yet). */
   async show(id: CharacterId, silhouette: boolean): Promise<void> {
     this.wanted = id;
-    await loadCharacters([id]); // phones fetch them one by one
+    await Promise.all([loadCharacters([id]), loadPlace(HOME[id] ?? 'bush')]); // phones fetch them one by one
     if (this.wanted !== id || !this.canvas.isConnected) return; // moved on meanwhile
     this.dress(HOME[id] ?? 'bush');
     this.holder.clear();
@@ -155,7 +158,7 @@ export class ModelViewer {
       const src = model(name);
       if (!src) return;
       const proto = src.clone(true);
-      dress(proto, 0.4);
+      dress(proto, 0.4, biome === 'volcano' ? 'ember' : 'lantern');
       for (let i = 0; i < n; i++) {
         const o = proto.clone(true);
         const a = ((i + rng() * 0.7) / n) * Math.PI * 2;
@@ -175,6 +178,19 @@ export class ModelViewer {
     } else if (biome === 'winter') {
       ring('pine', 16, 11, 19, 1.1, 1.9);
       ring('snowrock', 9, 5, 9, 0.3, 1.0, 0.1);
+    } else if (biome === 'autumn') {
+      ring('beech1', 5, 9, 13, 0.9, 1.2);
+      ring('bigbeech', 9, 14, 20, 0.9, 1.3);
+      ring('leafpile', 7, 4.8, 8, 0.5, 0.9);
+      ring('stump', 4, 5.5, 8.5, 0.6, 0.9);
+    } else if (biome === 'caves') {
+      ring('stalagmite1', 11, 7, 16, 0.8, 2.6);
+      ring('stalagmite2', 7, 9, 18, 1.2, 3);
+      ring('mushrooms', 11, 4.4, 8, 0.6, 1.2);
+    } else if (biome === 'volcano') {
+      ring('basalt', 13, 8, 18, 1, 2.8);
+      ring('lavarock1', 8, 5, 9, 0.4, 1, 0.1);
+      ring('charred', 5, 9, 13, 0.9, 1.3);
     } else {
       ring('seastack', 13, 7, 17, 0.5, 2.4);
       ring('driftlog', 3, 6, 8, 0.7, 0.9, 0.3);

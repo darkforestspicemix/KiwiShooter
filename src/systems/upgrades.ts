@@ -54,6 +54,7 @@ export function upgradeMainWeapon(stats: BulletWeaponStats, owned: readonly Upgr
     ...stats,
     damage: stats.damage * (1 + T.mainDamagePerStack * countOf(owned, 'mainDamage')),
     fireIntervalMs: stats.fireIntervalMs / (1 + T.mainRatePerStack * countOf(owned, 'mainRate')),
+    ...(stats.burnDamage && { burnDamage: stats.burnDamage * (1 + T.mainDamagePerStack * countOf(owned, 'mainDamage')) }),
     pierce: (stats.pierce ?? 0) + T.mainPiercePerStack * countOf(owned, 'mainPierce'),
   };
 }

@@ -69,7 +69,7 @@ describe('Giant Hedgehog', () => {
 });
 
 describe('Coast chapter', () => {
-  it('is chapter 3 and the last one, with the Pāua Disc and the Giant Hedgehog', () => {
+  it('ends the run, with the Pāua Disc and the Giant Hedgehog', () => {
     const c = CHAPTERS[2];
     expect(c.name).toBe('The Coast');
     expect(c.mainWeapon).toBe(WEAPONS.pauaDisc);

@@ -1,4 +1,4 @@
-"""Seamless ground textures (colour + normal), rendered from real scattered geometry: python tiles.py bush winter coast"""
+"""Seamless ground textures (colour + normal), rendered from real scattered geometry: python tiles.py bush winter coast autumn volcano caves"""
 import math
 import os
 import sys
@@ -157,13 +157,48 @@ def coast(rng, n):
     things(10, lambda r: twig(r, (0.40, 0.33, 0.25)), rng, zf)
 
 
+def autumn(rng, n):
+    h = pnoise(n, (3, 7, 14, 31), rng)
+    fine = pnoise(n, (40, 90, 180), rng)
+    H = 0.16 * h + 0.03 * fine
+    base(H, C(0.060, 0.036, 0.020) + (C(0.170, 0.105, 0.052) - C(0.060, 0.036, 0.020)) * np.clip(0.5 + fine * 0.8, 0, 1)[..., None])
+    zf = lambda p: H[int(p[0] / S * n) % n, int(p[1] / S * n) % n] + 0.03
+    leaves(2300, 0.44, 0.30, [(0.46, 0.120, 0.016), (0.60, 0.270, 0.026), (0.30, 0.045, 0.014), (0.52, 0.180, 0.020), (0.22, 0.105, 0.036), (0.66, 0.390, 0.060)], rng, zf)
+    leaves(260, 0.60, 0.075, [(0.24, 0.13, 0.05), (0.13, 0.12, 0.035)], rng, zf)
+    things(40, twig, rng, zf)
+    things(14, lambda r: stone(r, (0.16, 0.15, 0.13)), rng, zf)
+
+
+def volcano(rng, n):
+    h = pnoise(n, (3, 6, 13, 29), rng)
+    fine = pnoise(n, (48, 100, 200), rng)
+    crust = 1 - np.abs(pnoise(n, (6, 13, 27), rng)) * 2.4  # ropy folds
+    H = 0.15 * h + 0.10 * np.clip(crust, -0.4, 1) + 0.03 * fine
+    ash = np.clip(pnoise(n, (2, 5, 11, 40), rng) * 2.6 - 0.25 + 0.5 * fine, 0, 1)[..., None]
+    rock = C(0.020, 0.017, 0.018) + (C(0.088, 0.072, 0.068) - C(0.020, 0.017, 0.018)) * np.clip(0.42 + 0.35 * crust + 0.4 * fine, 0, 1)[..., None]
+    base(H + 0.03 * ash[..., 0], rock * (1 - ash) + (C(0.155, 0.135, 0.128) * (0.85 + 0.3 * fine[..., None])) * ash, 0.9)
+    zf = lambda p: H[int(p[0] / S * n) % n, int(p[1] / S * n) % n] + 0.01
+    things(80, lambda r: stone(r, [(0.045, 0.036, 0.036), (0.085, 0.050, 0.040), (0.12, 0.10, 0.095)][r.integers(3)], 0.17), rng, zf)
+
+
+def caves(rng, n):
+    h = pnoise(n, (3, 6, 13, 29), rng)
+    fine = pnoise(n, (48, 100, 200), rng)
+    H = 0.17 * h + 0.025 * fine
+    wet = np.clip(-h * 2.6 - 0.35, 0, 1)[..., None]
+    c = C(0.050, 0.060, 0.070) + (C(0.180, 0.200, 0.215) - C(0.050, 0.060, 0.070)) * np.clip(0.5 + 0.4 * h + 0.5 * fine, 0, 1)[..., None]
+    base(np.maximum(H, -0.075), c * (1 - 0.6 * wet) + C(0.012, 0.045, 0.055) * wet, 0.6)
+    zf = lambda p: H[int(p[0] / S * n) % n, int(p[1] / S * n) % n] + 0.0
+    things(70, lambda r: stone(r, [(0.13, 0.145, 0.155), (0.085, 0.10, 0.115), (0.21, 0.215, 0.21)][r.integers(3)], 0.15), rng, zf)
+
+
 def tile(name, px=1024):
     import OpenEXR
     reset()
     M._cache.clear()
     s = bpy.context.scene
     s.render.threads_mode, s.render.threads = 'FIXED', int(os.environ.get('ART_THREADS', '2'))
-    {'bush': bush, 'winter': winter, 'coast': coast}[name](np.random.default_rng({'bush': 5, 'winter': 6, 'coast': 7}[name]), 420)
+    {'bush': bush, 'winter': winter, 'coast': coast, 'autumn': autumn, 'volcano': volcano, 'caves': caves}[name](np.random.default_rng({'bush': 5, 'winter': 6, 'coast': 7, 'autumn': 8, 'volcano': 9, 'caves': 10}[name]), 420)
     world((1, 1, 1), 1.0)
     camera((S / 2, S / 2, 20), (S / 2, S / 2, 0), ortho=S)
     s.camera.rotation_euler = (0, 0, 0)

@@ -1,0 +1,62 @@
+import type { Vec2 } from './movement';
+
+/** Maths for what the maps throw at you. Phaser-free, so it can be tested. */
+
+export type CrackState = 'cold' | 'warning' | 'hot' | 'cooling';
+
+export interface CrackTimes {
+  cycleMs: number;
+  warnMs: number;
+  hotMs: number;
+  coolMs: number;
+}
+
+/** Where a crack is in its round, `t` ms after the start of one. It starts cold; the glow comes at the end. */
+export function crackAt(t: number, c: CrackTimes): { state: CrackState; heat: number } {
+  let into = (((t % c.cycleMs) + c.cycleMs) % c.cycleMs) - (c.cycleMs - c.warnMs - c.hotMs - c.coolMs);
+  if (into < 0) return { state: 'cold', heat: 0 };
+  if (into < c.warnMs) return { state: 'warning', heat: 0.12 + 0.38 * (into / c.warnMs) };
+  into -= c.warnMs;
+  if (into < c.hotMs) return { state: 'hot', heat: 1 };
+  into -= c.hotMs;
+  return { state: 'cooling', heat: 0.5 * (1 - into / c.coolMs) };
+}
+
+/** Distance from a point to a line through several points. */
+export function distanceToPath(p: Vec2, path: readonly Vec2[]): number {
+  let best = Infinity;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1];
+    const dx = path[i].x - a.x;
+    const dy = path[i].y - a.y;
+    const k = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    best = Math.min(best, Math.hypot(p.x - a.x - dx * k, p.y - a.y - dy * k));
+  }
+  return best;
+}
+
+/** The next enemies a spark jumps to: always the nearest one not hit yet, no further than `range`. */
+export function sparkChain<T extends Vec2>(from: T, others: readonly T[], jumps: number, range: number): T[] {
+  const out: T[] = [];
+  let at = from;
+  for (let i = 0; i < jumps; i++) {
+    let next: T | null = null;
+    let near = range;
+    for (const o of others) {
+      if (o === from || out.includes(o)) continue;
+      const d = Math.hypot(o.x - at.x, o.y - at.y);
+      if (d <= near) [near, next] = [d, o];
+    }
+    if (!next) break;
+    out.push(next);
+    at = next;
+  }
+  return out;
+}
+
+/** Angles of a fan of `n` around `aim`. Odd volleys are shifted by half a gap, so the way through moves. */
+export function fanAngles(aim: number, n: number, arc: number, volley: number): number[] {
+  const gap = arc / Math.max(1, n - 1);
+  const shift = volley % 2 ? gap / 2 : 0;
+  return Array.from({ length: volley % 2 ? n - 1 : n }, (_, i) => aim - arc / 2 + shift + i * gap);
+}

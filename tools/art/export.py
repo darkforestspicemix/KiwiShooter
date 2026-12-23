@@ -16,7 +16,7 @@ import mats as M
 import nature as T
 
 OUT = os.environ.get('ART_OUT', CACHE)
-CARD = {'feather': 'feather', 'leaf_frond': 'frond', 'leaf_leaves': 'leaves', 'leaf_needles': 'needles', 'emblem': 'emblem'}
+CARD = {'feather': 'feather', 'leaf_frond': 'frond', 'leaf_leaves': 'leaves', 'leaf_needles': 'needles', 'emblem': 'emblem', 'glow_ember': 'glow', 'glow_lantern': 'glow'}
 
 
 def is_card(o):
@@ -292,9 +292,32 @@ def scenery(name):
         one(T.nest(r), size=1024, budget=6500)
     elif name == 'burrow':
         one(T.burrow(r), size=1024, budget=4500)
+    elif name in ('beech1', 'beech2', 'beech3'):
+        one(T.tree(r, h=4.6, r=0.40, crown=2.3, n=170, res=0.06, mossy=0.45, pal=T.AUTUMN[int(name[-1]) - 1]), size=512, budget=2600)
+    elif name == 'bigbeech':
+        one(T.tree(r, h=8.5, r=0.60, crown=3.6, n=160, res=0.10, mossy=0.45, pal=T.AUTUMN[0]), size=512, budget=2000)
+    elif name == 'leafpile':
+        one(T.leafpile(r), size=256, budget=700)
+    elif name == 'stump':
+        one(T.stump(r), size=512, budget=2200)
+    elif name == 'basalt':
+        one(T.basalt(r), size=512, budget=1100)
+    elif name in ('lavarock1', 'lavarock2'):
+        one(T.lavarock(50 + int(name[-1]), 0.85), size=512, budget=1300)
+    elif name == 'charred':
+        one(T.charred(r), size=512, budget=2600)
+    elif name in ('stalagmite1', 'stalagmite2'):
+        one(T.stalagmite(r), size=512, budget=2200)
+    elif name == 'stalactite':
+        one(T.stalactite(), size=256, budget=900)
+    elif name == 'mushrooms':
+        one(T.mushrooms(r), size=256, budget=900)
+    elif name == 'caverock':
+        one(T.boulder(27, 1.0, 0.9, T.DRIP(), res=0.04, sharp=0.5), size=512, budget=1300)
 
 
-SCEN = ['tree1', 'tree2', 'bigtree', 'ponga', 'pine', 'fern', 'rock1', 'rock2', 'rock3', 'snowrock', 'drift', 'seastack', 'log', 'driftlog', 'crate', 'honey', 'plume', 'portal', 'grub', 'egg', 'nest', 'burrow']
+SCEN = ['tree1', 'tree2', 'bigtree', 'ponga', 'pine', 'fern', 'rock1', 'rock2', 'rock3', 'snowrock', 'drift', 'seastack', 'log', 'driftlog', 'crate', 'honey', 'plume', 'portal', 'grub', 'egg', 'nest', 'burrow',
+        'beech1', 'beech2', 'beech3', 'bigbeech', 'leafpile', 'stump', 'basalt', 'lavarock1', 'lavarock2', 'charred', 'stalagmite1', 'stalagmite2', 'stalactite', 'mushrooms', 'caverock']
 
 if __name__ == '__main__':
     for n in sys.argv[1:]:

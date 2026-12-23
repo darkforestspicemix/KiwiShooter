@@ -3,7 +3,7 @@ import { body, C, heading, rule } from '../ui/theme';
 import { DIFFICULTIES, easierThan, type RetryFrom } from '../config/difficulty';
 import { saveDifficulty } from '../systems/difficulty';
 import { retryRun, type RunState, type WaveCheckpoint } from '../systems/run';
-import { CHAPTERS } from '../config/chapters';
+import { CHAPTERS, STAGES } from '../config/chapters';
 import { choices, playAgain, relayout, toMenu } from './overlay';
 import { num, t } from '../i18n';
 import { roundNumber, roundsOf } from '../config/modes';
@@ -49,8 +49,8 @@ export class GameOverScene extends Phaser.Scene {
     rule(this, cx, cy - 72, 620, 'centre');
     stats(this, cx, cy - 46, [
       ...(race
-        ? ([[t('TIME'), raceTime(data.run.fightMs)], [t('BEST'), data.best ? raceTime(data.best) : '–'], [t('BOSS'), `${round} / ${CHAPTERS.length}`]] as [string, string][])
-        : ([[t('SCORE'), num(data.score)], [t(data.newBest ? 'NEW BEST' : 'BEST'), num(data.best)], mode === 'campaign' ? [t('WAVE'), `${data.wave}`] : [t('ROUND'), `${round} / ${roundsOf(mode, 0).length * CHAPTERS.length}`]] as [string, string][])),
+        ? ([[t('TIME'), raceTime(data.run.fightMs)], [t('BEST'), data.best ? raceTime(data.best) : '–'], [t('BOSS'), `${round} / ${STAGES}`]] as [string, string][])
+        : ([[t('SCORE'), num(data.score)], [t(data.newBest ? 'NEW BEST' : 'BEST'), num(data.best)], mode === 'campaign' ? [t('WAVE'), `${data.wave}`] : [t('ROUND'), `${round} / ${roundsOf(mode, 0).length * STAGES}`]] as [string, string][])),
       [t('PREDATORS STOPPED'), `${data.kills}`],
     ]);
     rule(this, cx, cy + 52, 620, 'centre');

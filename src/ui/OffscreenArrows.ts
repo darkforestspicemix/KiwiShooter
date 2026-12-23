@@ -17,7 +17,7 @@ export class OffscreenArrows {
    * `targets` in world coordinates. Pass [] to hide all arrows.
    * `project` maps a world point to the screen; by default the 2D camera's, the 3D view passes its own.
    */
-  update(targets: { x: number; y: number }[], now: number, project?: (x: number, y: number) => { x: number; y: number }): void {
+  update(targets: { x: number; y: number; color?: number }[], now: number, project?: (x: number, y: number) => { x: number; y: number }): void {
     const { worldView: view, zoom } = this.scene.cameras.main;
     const toScreen = project ?? ((x: number, y: number) => ({ x: (x - view.x) * zoom, y: (y - view.y) * zoom }));
     const screen = { x: 0, y: 0, width: this.scene.scale.width, height: this.scene.scale.height };
@@ -29,6 +29,7 @@ export class OffscreenArrows {
       const bob = Math.sin(now / 150) * 3;
       arrow
         .setVisible(true)
+        .setTint(t.color ?? 0xffffff)
         .setPosition(m.x + Math.cos(m.angle) * bob, m.y + Math.sin(m.angle) * bob)
         .setRotation(m.angle);
       used++;

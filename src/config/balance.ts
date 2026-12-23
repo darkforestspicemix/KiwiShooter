@@ -31,6 +31,11 @@ export interface BulletWeaponStats extends BaseWeaponStats {
   bounces?: number; // ricochets off obstacles this many times before stopping
   slowMul?: number; // hit enemies move at this fraction of their speed...
   slowMs?: number; // ...for this long
+  burnDamage?: number; // sets enemies on fire: this much every BURN_TICK_MS...
+  burnMs?: number; // ...for this long
+  chain?: number; // sparks jump on to this many enemies nearby...
+  chainRange?: number; // ...at most this far from one to the next...
+  chainMul?: number; // ...for this share of the damage
   knockback: number; // push speed (px/s) given to an enemy on hit; 0 = none
   stunMs: number; // how long a knocked-back enemy stops chasing
 }
@@ -65,6 +70,9 @@ export interface HomingWeaponStats extends BaseWeaponStats {
   lifetimeMs: number;
   damage: number;
 }
+
+/** How often fire hurts. */
+export const BURN_TICK_MS = 400;
 
 export type WeaponStats = BulletWeaponStats | MortarWeaponStats | BoomerangWeaponStats | HomingWeaponStats;
 
@@ -113,6 +121,54 @@ export const WEAPONS = {
     knockback: 0,
     stunMs: 0,
     bounces: 2, // ricochets off trees, rocks and logs
+  },
+  leafBlades: {
+    kind: 'bullet',
+    name: 'Leaf Blades',
+    short: 'Leaf',
+    texture: 'leaf',
+    fireIntervalMs: 230,
+    bulletSpeed: 620,
+    rangePx: 500,
+    damage: 9, // two blades: both hit up close, or anything big
+    pellets: 2,
+    spreadDeg: 6,
+    knockback: 0,
+    stunMs: 0,
+    pierce: 1,
+  },
+  glowBeam: {
+    kind: 'bullet',
+    name: 'Glow-worm Beam',
+    short: 'Glow',
+    texture: 'glowbolt',
+    fireIntervalMs: 200,
+    bulletSpeed: 900,
+    rangePx: 540,
+    damage: 12,
+    pellets: 1,
+    spreadDeg: 2,
+    knockback: 0,
+    stunMs: 0,
+    chain: 2,
+    chainRange: 150,
+    chainMul: 0.5,
+  },
+  emberBlaster: {
+    kind: 'bullet',
+    name: 'Ember Blaster',
+    short: 'Ember',
+    texture: 'fireball',
+    fireIntervalMs: 230,
+    bulletSpeed: 600,
+    rangePx: 520,
+    damage: 12,
+    pellets: 1,
+    spreadDeg: 4,
+    knockback: 0,
+    stunMs: 0,
+    burnDamage: 5,
+    burnMs: 1600, // 20 more if it burns out; hitting again only keeps the fire going
   },
   kauriScatter: {
     kind: 'bullet',
@@ -188,7 +244,7 @@ export const OBSTACLES = {
   spawnClearRadius: 200, // keep the spawn point free
 };
 
-export type EnemyKind = 'rat' | 'cat' | 'possum' | 'dog' | 'boar' | 'stoat' | 'matriarch' | 'hedgehog' | 'bighog';
+export type EnemyKind = 'rat' | 'cat' | 'possum' | 'dog' | 'boar' | 'stoat' | 'matriarch' | 'hedgehog' | 'bighog' | 'stag' | 'whitepossum' | 'goat';
 
 export interface EnemyStats {
   kind: EnemyKind;
@@ -276,6 +332,39 @@ export const ENEMIES: Record<EnemyKind, EnemyStats> = {
     speed: 100,
     radius: 30,
     contactDamage: 10, // rolling hits harder: see BIGHOG.rollDamage
+    contactIntervalMs: 900,
+    score: 1000,
+    knockbackTaken: 0,
+  },
+  stag: {
+    kind: 'stag',
+    name: 'The Stag',
+    maxHealth: 640, // times the wave's health multiplier: 1600 on wave 10
+    speed: 110,
+    radius: 28,
+    contactDamage: 10, // its rush hits harder: see STAG.rushDamage
+    contactIntervalMs: 900,
+    score: 800,
+    knockbackTaken: 0,
+  },
+  whitepossum: {
+    kind: 'whitepossum',
+    name: 'White Possum',
+    maxHealth: 470, // 1410 on wave 15
+    speed: 95,
+    radius: 28,
+    contactDamage: 10,
+    contactIntervalMs: 900,
+    score: 1000,
+    knockbackTaken: 0,
+  },
+  goat: {
+    kind: 'goat',
+    name: 'The Goat',
+    maxHealth: 500, // 1500 on wave 15
+    speed: 100,
+    radius: 30,
+    contactDamage: 12, // its ram hits harder: see GOAT.ramDamage
     contactIntervalMs: 900,
     score: 1000,
     knockbackTaken: 0,
@@ -465,6 +554,164 @@ export const BIGHOG = {
   dazeTaken: 0.35,
 };
 
+export type StagAttack = 'rush' | 'gale' | 'bellow';
+
+/** The Stag, boss of the Autumn Forest. */
+export const STAG = {
+  roamMs: 1300,
+  windupMs: { rush: 500, gale: 650, bellow: 650 } satisfies Record<StagAttack, number>,
+  actCapMs: { rush: 6000, gale: 2000, bellow: 120 } satisfies Record<StagAttack, number>,
+  recoverMs: { rush: 700, gale: 600, bellow: 500 } satisfies Record<StagAttack, number>,
+  summonAttack: 'bellow' as StagAttack,
+  summonCooldownMs: 9000,
+  enrageAt: 0.4,
+  enrageWindupMul: 0.7,
+  enrageRecoverMul: 0.7,
+  enrageSpeedMul: 1.25,
+
+  // Rush: straight runs with the head down, one after another, each aimed anew.
+  rushes: 2,
+  enrageRushes: 3,
+  rushAimMs: 480,
+  rushSpeed: 600,
+  rushPastPx: 200, // this far beyond where the kiwi was...
+  rushMaxPx: 640, // ...but no further than this
+  rushDamage: 20,
+  stuckMs: 2200, // running into a tree: its antlers stick...
+  stuckDamageMul: 1.5, // ...and it takes extra damage meanwhile
+  // Gale: fans of leaves blown at the kiwi. The gaps move from one to the next.
+  galeEveryMs: 480,
+  galeLeaves: 7,
+  galeArcDeg: 100,
+  galeSpeed: 270,
+  galeRange: 640,
+  galeDamage: 8,
+  // Bellow: rats come running, and hide in the leaves.
+  callCount: 4,
+  enrageCallCount: 6,
+  maxRatsForCall: 7,
+  dazeTaken: 0.35,
+};
+
+export type WhitePossumAttack = 'ceiling' | 'spores' | 'screech';
+
+/** The White Possum, boss of the Glow-worm Caves. */
+export const WHITE_POSSUM = {
+  roamMs: 1300,
+  windupMs: { ceiling: 550, spores: 600, screech: 650 } satisfies Record<WhitePossumAttack, number>,
+  actCapMs: { ceiling: 6500, spores: 1700, screech: 120 } satisfies Record<WhitePossumAttack, number>,
+  recoverMs: { ceiling: 700, spores: 600, screech: 500 } satisfies Record<WhitePossumAttack, number>,
+  summonAttack: 'screech' as WhitePossumAttack,
+  summonCooldownMs: 10000,
+  enrageAt: 0.4,
+  enrageWindupMul: 0.7,
+  enrageRecoverMul: 0.7,
+  enrageSpeedMul: 1.25,
+
+  // Ceiling: out of reach up there, it knocks stones loose over the kiwi, then drops down itself.
+  climbMs: 450,
+  crawlSpeed: 190,
+  crawlMs: 2700,
+  stoneEveryMs: 650,
+  dropWarnMs: 750,
+  dropRadius: 120,
+  dropDamage: 20,
+  dropDazeMs: 1700, // dizzy after landing...
+  dropDazeDamageMul: 1.5, // ...and takes extra damage
+  // Spores: rings of glowing spores with room to slip through.
+  sporeEveryMs: 620,
+  sporeCount: 12,
+  sporeSpeed: 215,
+  sporeRange: 620,
+  sporeDamage: 8,
+  // Screech: calls possums, and the lights shrink back for a moment.
+  callCount: 2,
+  enrageCallCount: 3,
+  maxPossumsForCall: 4,
+  dimMs: 3500,
+  dazeTaken: 0.35,
+};
+
+export type GoatAttack = 'ram' | 'leap' | 'quake';
+
+/** The Goat, boss of the Volcano. */
+export const GOAT = {
+  roamMs: 1200,
+  windupMs: { ram: 750, leap: 550, quake: 700 } satisfies Record<GoatAttack, number>,
+  actCapMs: { ram: 1800, leap: 1200, quake: 200 } satisfies Record<GoatAttack, number>,
+  recoverMs: { ram: 600, leap: 500, quake: 600 } satisfies Record<GoatAttack, number>,
+  summonAttack: 'quake' as GoatAttack,
+  summonCooldownMs: 5500,
+  enrageAt: 0.4,
+  enrageWindupMul: 0.75,
+  enrageRecoverMul: 0.7,
+  enrageSpeedMul: 1.25,
+
+  ramSpeed: 610,
+  ramPastPx: 240,
+  ramMaxPx: 780,
+  ramDamage: 22,
+  stunMs: 2200, // ramming a rock or a tree...
+  stunDamageMul: 1.5,
+  leapMs: 950, // time in the air: how long the red circle warns (Difficulty.warn scales it)
+  leapMaxPx: 560,
+  leapRadius: 130,
+  leapDamage: 20,
+  leapDazeMs: 1000, // it lands hard
+  quakeRocks: 5,
+  enrageQuakeRocks: 8,
+  dazeTaken: 0.35,
+};
+
+/** Autumn map: piles of leaves that predators hide in. */
+export const AUTUMN = {
+  piles: 15,
+  pileRadius: 46,
+  hideChance: 0.4, // of the predators arriving, while there is a pile to hide in
+  minHideFromKiwi: 240,
+  noticePx: 160, // it stirs when the kiwi comes this close...
+  stirMs: 650, // ...and jumps out after this (Difficulty.warn scales it)
+  maxHideMs: 9000, // then it comes out by itself
+  dazeMs: 1300, // shot at first: caught by surprise
+  regrowMs: 16000,
+};
+
+/** Rocks from above: shared by the volcano, the caves and their bosses. */
+export interface RockConfig {
+  everyMs: [number, number];
+  atOnce: [number, number];
+  nearKiwiPx: number;
+  warnMs: number; // Difficulty.warn scales it
+  radius: number;
+  damage: number;
+  enemyDamage: number;
+}
+
+/** Volcano map: cracks that fill with lava in turn, and rocks from the crater. */
+export const VOLCANO = {
+  cracks: 9,
+  crackSteps: 4,
+  crackStepPx: 95,
+  crackWidth: 40,
+  cycleMs: 15000, // from one glow of a crack to its next
+  warnMs: 1800, // it glows before it is hot (Difficulty.warn scales it)
+  hotMs: 4000,
+  coolMs: 1200,
+  damage: 8,
+  everyMs: 700,
+  enemyDamage: 12,
+  rocks: { everyMs: [6000, 9500], atOnce: [2, 4], nearKiwiPx: 380, warnMs: 1350, radius: 72, damage: 14, enemyDamage: 40 } satisfies RockConfig,
+};
+
+/** Caves map: dark, with stone coming loose. */
+export const CAVES = {
+  mushrooms: 16,
+  mushroomLightPx: 170,
+  lightPx: 330, // how far the kiwi sees
+  dimmedTo: 0.62, // of that, while the White Possum screeches
+  rocks: { everyMs: [6500, 10500], atOnce: [1, 3], nearKiwiPx: 320, warnMs: 1400, radius: 62, damage: 12, enemyDamage: 40 } satisfies RockConfig,
+};
+
 /** Coast map: the tide floods the bottom of the map now and then. */
 export const COAST = {
   firstTideMs: 25000,
@@ -497,6 +744,9 @@ export interface EnemyMixEntry {
   hint?: string; // shown the first time this enemy appears
 }
 
+const STOAT_HINT = 'Stoats weave as they run. Lead your shots, or let them come close.';
+const HEDGEHOG_HINT = 'Hedgehogs curl up when hit. Keep shooting, or use the Mortar.';
+
 /** Which predators each wave draws from. Rats arrive in packs; the others arrive alone. */
 export const BUSH_MIX: EnemyMixEntry[] = [
   { kind: 'rat', fromWave: 1, weight: 10, weightPerWave: 0 },
@@ -507,7 +757,7 @@ export const BUSH_MIX: EnemyMixEntry[] = [
 
 /** Winter Alps (waves 6-10): stoats join; everything else is already known. */
 export const WINTER_MIX: EnemyMixEntry[] = [
-  { kind: 'stoat', fromWave: 6, weight: 7, weightPerWave: 0.5, hint: 'Stoats weave as they run. Lead your shots, or let them come close.' },
+  { kind: 'stoat', fromWave: 6, weight: 7, weightPerWave: 0.5, hint: STOAT_HINT },
   { kind: 'rat', fromWave: 6, weight: 4, weightPerWave: 0 },
   { kind: 'cat', fromWave: 6, weight: 3, weightPerWave: 0.3 },
   { kind: 'possum', fromWave: 6, weight: 2.5, weightPerWave: 0.3 },
@@ -516,12 +766,41 @@ export const WINTER_MIX: EnemyMixEntry[] = [
 
 /** Coast (waves 11-15): hedgehogs join. */
 export const COAST_MIX: EnemyMixEntry[] = [
-  { kind: 'hedgehog', fromWave: 11, weight: 4, weightPerWave: 0.4, hint: 'Hedgehogs curl up when hit. Keep shooting, or use the Mortar.' },
-  { kind: 'stoat', fromWave: 11, weight: 4, weightPerWave: 0.3 },
+  { kind: 'hedgehog', fromWave: 11, weight: 4, weightPerWave: 0.4, hint: HEDGEHOG_HINT },
+  { kind: 'stoat', fromWave: 11, weight: 4, weightPerWave: 0.3, hint: STOAT_HINT },
   { kind: 'rat', fromWave: 11, weight: 4, weightPerWave: 0 },
   { kind: 'cat', fromWave: 11, weight: 2.5, weightPerWave: 0.3 },
   { kind: 'possum', fromWave: 11, weight: 2, weightPerWave: 0.3 },
   { kind: 'dog', fromWave: 12, weight: 1.5, weightPerWave: 0.4 },
+];
+
+/** Autumn Forest (waves 6-10): hedgehogs join. */
+export const AUTUMN_MIX: EnemyMixEntry[] = [
+  { kind: 'hedgehog', fromWave: 6, weight: 3.5, weightPerWave: 0.3, hint: HEDGEHOG_HINT },
+  { kind: 'rat', fromWave: 6, weight: 6, weightPerWave: 0 },
+  { kind: 'cat', fromWave: 6, weight: 3.5, weightPerWave: 0.3 },
+  { kind: 'possum', fromWave: 6, weight: 2.5, weightPerWave: 0.3 },
+  { kind: 'dog', fromWave: 7, weight: 1.5, weightPerWave: 0.4 },
+];
+
+/** Glow-worm Caves (waves 11-15). Fewer dogs: a charge out of the dark is hard to read. */
+export const CAVES_MIX: EnemyMixEntry[] = [
+  { kind: 'stoat', fromWave: 11, weight: 4, weightPerWave: 0.3, hint: STOAT_HINT },
+  { kind: 'hedgehog', fromWave: 11, weight: 3, weightPerWave: 0.2, hint: HEDGEHOG_HINT },
+  { kind: 'rat', fromWave: 11, weight: 6, weightPerWave: 0 },
+  { kind: 'possum', fromWave: 11, weight: 3, weightPerWave: 0.3 },
+  { kind: 'cat', fromWave: 11, weight: 2, weightPerWave: 0.2 },
+  { kind: 'dog', fromWave: 13, weight: 1, weightPerWave: 0.2 },
+];
+
+/** The Volcano (waves 11-15). */
+export const VOLCANO_MIX: EnemyMixEntry[] = [
+  { kind: 'stoat', fromWave: 11, weight: 4, weightPerWave: 0.3, hint: STOAT_HINT },
+  { kind: 'hedgehog', fromWave: 11, weight: 3, weightPerWave: 0.3, hint: HEDGEHOG_HINT },
+  { kind: 'rat', fromWave: 11, weight: 4, weightPerWave: 0 },
+  { kind: 'dog', fromWave: 11, weight: 2, weightPerWave: 0.4 },
+  { kind: 'cat', fromWave: 11, weight: 2, weightPerWave: 0.3 },
+  { kind: 'possum', fromWave: 12, weight: 2, weightPerWave: 0.2 },
 ];
 
 /** Enemies that arrive in packs rather than alone. */
@@ -672,6 +951,7 @@ export const UPGRADE_TUNING = {
 export const CHAPTER_FLOW = {
   afterBossMs: 1500,
   portalRadius: 34,
+  portalAwayPx: 250, // how far to the left and right of the kiwi they open
   travelFadeMs: 600,
 };
 

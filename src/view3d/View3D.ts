@@ -11,11 +11,13 @@ import { Air, environment, Lens, MOOD, type Mood } from './atmosphere';
 import { Particles } from './particles';
 import { SHARED } from './pbr';
 import { glow, glowMap, scorchTexture } from './glow';
+import { Terrain, fallingRock, leafBurst, lightning } from './terrain';
+import { ENEMIES } from '../config/balance';
 import { createRng } from '../systems/rng';
 import { pixelRatio, ResolutionScaler, type Quality } from '../view/quality';
 import { isTouch, onStage, stage } from '../view/stage';
-import { castOf, CHAPTERS } from '../config/chapters';
-import { loadCharacters, model } from './assets';
+import { castOf, CHAPTERS, type ChapterDef } from '../config/chapters';
+import { hasPlace, loadCharacters, loadPlace, model } from './assets';
 
 const u = (px: number) => px / PX_PER_UNIT;
 
@@ -51,7 +53,10 @@ export class View3D {
   private fx: Fx[] = [];
   private rings = new Map<number, Fx>();
   private scenery: Scenery | null = null;
-  private portal: THREE.Object3D | null = null;
+  private portals: THREE.Object3D[] = [];
+  private terrain: Terrain | null = null;
+  /** Extra lamps for the maps that need them: lava, and shots in the dark. Hidden (and free) elsewhere. */
+  private spots = Array.from({ length: 3 }, () => new THREE.PointLight(0xffffff, 0, 17, 1.7));
   private night = 0;
   private dark = false;
   private now = 0;
@@ -111,7 +116,7 @@ export class View3D {
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.05;
     this.sun.shadow.radius = 2.5;
-    this.scene.add(this.hemi, this.sun, this.sun.target, this.back, this.back.target, this.flash, this.lantern, this.mapGroup, this.actorGroup, this.smoke.points, this.sparks.points);
+    this.scene.add(this.hemi, this.sun, this.sun.target, this.back, this.back.target, this.flash, this.lantern, ...this.spots, this.mapGroup, this.actorGroup, this.smoke.points, this.sparks.points);
     this.lens = new Lens(this.renderer, this.scene, this.camera);
 
     onStage(() => this.resize());
@@ -147,13 +152,13 @@ export class View3D {
     if (this.quality === 'high' && this.scaler.push(frameMs)) this.resizeDue = true;
   }
 
-  /** Gets the characters of a map ready. They must be here before the map is shown. */
-  prepare(cast: readonly CharacterId[]): Promise<void> {
-    return loadCharacters(cast);
+  /** Gets a map and everyone on it ready. They must be here before the map is shown. */
+  async prepare(chapter: ChapterDef): Promise<void> {
+    await Promise.all([loadCharacters(castOf(chapter)), loadPlace(chapter.biome)]);
   }
 
-  has(cast: readonly CharacterId[]): boolean {
-    return cast.every((id) => model(id));
+  has(chapter: ChapterDef): boolean {
+    return hasPlace(chapter.biome) && castOf(chapter).every((id) => model(id));
   }
 
   /** A push of the thumb, as a direction in the world. */
@@ -183,7 +188,7 @@ export class View3D {
     for (const obj of [...this.mapGroup.children]) this.mapGroup.remove(obj);
     for (const obj of [...this.actorGroup.children]) this.release(obj);
     for (const f of this.fx) this.scene.remove(f.obj);
-    if (this.portal) this.scene.remove(this.portal);
+    for (const p of this.portals) this.scene.remove(p);
     this.air?.dispose();
     this.obstacles.clear();
     this.canopies = [];
@@ -192,7 +197,7 @@ export class View3D {
     this.rings.clear();
     this.sparks.clear();
     this.smoke.clear();
-    this.portal = null;
+    this.portals = [];
     this.kiwiRig = null;
     this.focus = null; // snap to the kiwi on the first frame of a chapter
     // The game clock restarts at 0 with each map, so times from the last one would lie in the future:
@@ -216,6 +221,12 @@ export class View3D {
     this.back.intensity = mood.back[1];
     SHARED.uRim.value.setRGB(...mood.rim);
     this.lantern.intensity = mood.lantern;
+    this.lantern.distance = mood.dark ?? 20;
+    this.lantern.color.set(mood.dark ? 0xcfe6ff : 0xffcf9a);
+    const lit = map.cracks.length > 0 || map.lamps.length > 0;
+    for (const l of this.spots) l.visible = lit;
+    this.terrain = map.cracks.length || map.piles.length || map.lamps.length ? new Terrain(map, lit ? this.spots : []) : null;
+    if (this.terrain) this.mapGroup.add(this.terrain.group);
     this.lens.setMood(mood);
     this.renderer.toneMappingExposure = mood.grade.exposure * 1.05;
 
@@ -247,6 +258,24 @@ export class View3D {
     };
     const basic = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
     switch (e.type) {
+      case 'leaves': {
+        const { obj, update } = leafBurst(e.n, 1100);
+        obj.position.copy(at(e.x, e.y));
+        update(0);
+        add(obj, 1100, update);
+        this.smoke.burst({ n: 6, at: at(e.x, e.y, 0.5), color: 0x8a5a28, speed: 3, up: 1.5, size: 1.5, grow: 1.4, life: 600, alpha: 0.4, gravity: 0, drag: 3 }, this.now);
+        break;
+      }
+      case 'spark': {
+        const color = shotColor('glowbolt');
+        const m = lightning(e.path, color);
+        add(m, 240, (t) => ((m.material as THREE.MeshBasicMaterial).opacity = (1 - t) * (Math.random() < 0.3 ? 0.4 : 1)));
+        for (const p of e.path.slice(1)) this.sparks.burst({ n: 7, at: at(p.x, p.y, 1), color, speed: 5, up: 3, size: 0.15, life: 300, gain: 3, gravity: 8 }, this.now);
+        break;
+      }
+      case 'drop':
+        this.drop(at(e.x, e.y), u(e.radius), e.look, e.landsAt);
+        break;
       case 'hit': {
         const p = at(e.x, e.y, 0.9);
         const m = glow(e.tint, 1.6, 1);
@@ -361,6 +390,46 @@ export class View3D {
     }
   }
 
+  /** A rock on its way down, and what it does to the ground. */
+  private drop(to: THREE.Vector3, r: number, look: 'boulder' | 'stalactite', landsAt: number): void {
+    const FALL = 460;
+    const rock = fallingRock(look, r);
+    rock.position.set(to.x, 40, to.z);
+    rock.visible = false;
+    this.scene.add(rock);
+    let down = false;
+    this.fx.push({
+      obj: rock,
+      start: landsAt - FALL,
+      end: landsAt + 260,
+      update: () => {
+        const left = landsAt - this.now;
+        rock.visible = left < FALL;
+        if (left > 0) {
+          rock.position.set(to.x - (left / FALL) * (look === 'boulder' ? 7 : 0), 24 * (left / FALL) ** 0.8, to.z - (left / FALL) * (look === 'boulder' ? 4 : 0));
+          if (look === 'boulder') {
+            rock.rotation.set(left / 90, left / 130, 0);
+            if (rock.visible) this.sparks.burst({ n: 2, at: rock.position, color: 0xff6a1e, speed: 1, size: 0.3, life: 350, gain: 2, spread: 0.6 }, this.now);
+          }
+          return;
+        }
+        rock.position.copy(to);
+        rock.scale.setScalar(Math.max(0.01, 1 + left / 260)); // breaks up as the dust rises
+        if (down) return;
+        down = true;
+        const hot = look === 'boulder';
+        const color = hot ? 0x6e5a50 : 0x8496b0;
+        const p = to.clone().setY(0.4);
+        this.smoke.burst({ n: 14, at: p, color, speed: r * 1.9, up: 2, size: r * 0.6, grow: 1.4, life: 900, alpha: 0.42, gravity: -0.3, drag: 3, spread: r * 0.4 }, this.now);
+        this.smoke.burst({ n: 14, at: p, color: hot ? 0x1c1412 : 0x3c4a5c, speed: r * 2.4, up: r * 2.4, size: 0.34, life: 800, alpha: 1, gravity: 20, drag: 0.6 }, this.now);
+        if (hot) {
+          this.sparks.burst({ n: 18, at: p, color: 0xff7a26, speed: r * 3.4, up: r * 2, size: 0.17, life: 600, gain: 3, gravity: 14, drag: 1 }, this.now);
+          this.light(p, 0xff7a30, 60, 260);
+        }
+      },
+    });
+  }
+
   /** New models topple over before they vanish: a stand-in plays the fall where the animal was. */
   private fall(x: number, y: number, kind: CharacterId): void {
     const p = toScene(x, y);
@@ -413,7 +482,13 @@ export class View3D {
       // Underground (the Stoat Warlord tunnelling): the game hides it; the 3D view shows its snow mound.
       const burrowed = e.kind === 'matriarch' && e.untargetable && !e.visible;
       this.syncCharacter({ ...e, visible: e.visible || burrowed }, e.kind, burrowed ? 'burrowed' : e.pose, (e.boss ? 1.15 : 1) * e.size, dtMs, seen);
+      if (e.kind === 'whitepossum' && !e.visible) this.shade(e.id, e.x, e.y, seen);
+      if (e.burning && Math.random() < 0.55) {
+        const p = toScene(e.x, e.y);
+        this.sparks.burst({ n: 1, at: new THREE.Vector3(p.x, 0.5 + Math.random(), p.z), color: Math.random() < 0.5 ? 0xff5a14 : 0xffa030, speed: 0.6, up: 3.2, size: 0.42, grow: -0.4, life: 420, gain: 2, gravity: -2, spread: u(ENEMIES[e.kind].radius) * 0.8 }, this.now);
+      }
     }
+    const lamps: { at: THREE.Vector3; color: number }[] = [];
     for (const p of s.projectiles) {
       const pos = toScene(p.x, p.y);
       const fresh = !this.actors.has(p.id);
@@ -438,6 +513,10 @@ export class View3D {
       const k = off ? Math.max(0, 1 - (this.now - off.from) / 130) ** 2 : 0;
       obj.position.set(pos.x + (off?.x ?? 0) * k, (off?.y ?? 0) * k, pos.z + (off?.z ?? 0) * k);
       obj.rotation.y = headingToYaw(p.rotation);
+      const spinner = obj.userData.spinner as THREE.Object3D | undefined;
+      if (spinner) spinner.rotation.y = this.now / 45;
+      if (!p.hostile) lamps.push({ at: new THREE.Vector3(pos.x, 1.6, pos.z), color: shotColor(p.texture) });
+      if (p.texture === 'fireball') this.sparks.burst({ n: 1, at: obj.position.clone().setY(obj.position.y + 1.1), color: 0xff6a1e, speed: 0.7, up: 0.8, size: 0.4, life: 260, gain: 1.8, gravity: -1.5 }, this.now);
     }
     for (const p of s.pickups) {
       const obj = this.ensure(p.id, `pickup:${p.kind}`, () => {
@@ -480,22 +559,14 @@ export class View3D {
       }
     }
 
-    // Portal.
-    if (s.portal && !this.portal) {
-      this.portal = buildPortal();
-      this.scene.add(this.portal);
-    }
-    if (this.portal) {
-      if (!s.portal) {
-        this.scene.remove(this.portal);
-        this.portal = null;
-      } else {
-        const p = toScene(s.portal.x, s.portal.y);
-        this.portal.position.set(p.x, 0, p.z);
-        if (Math.random() < 0.3) this.sparks.burst({ n: 1, at: new THREE.Vector3(p.x, 0.3, p.z), color: 0x7fe8e0, speed: 0.6, up: 3.5, size: 0.2, life: 1300, gain: 2, gravity: -0.6, spread: 1.6 }, this.now);
-        this.portal.lookAt(this.camera.position.x, 0, this.camera.position.z);
-      }
-    }
+    // The ways on.
+    s.portals.forEach((view, i) => {
+      if (!this.portals[i]) this.scene.add((this.portals[i] = buildPortal(view.color)));
+      const p = toScene(view.x, view.y);
+      this.portals[i].position.set(p.x, 0, p.z);
+      if (Math.random() < 0.3) this.sparks.burst({ n: 1, at: new THREE.Vector3(p.x, 0.3, p.z), color: view.color, speed: 0.6, up: 3.5, size: 0.2, life: 1300, gain: 2.4, gravity: -0.6, spread: 1.6 }, this.now);
+      this.portals[i].lookAt(this.camera.position.x, 0, this.camera.position.z);
+    });
 
     // Snowdrifts: cracked ones shrink a little, broken ones go.
     for (const id of s.crackedObstacles) this.obstacles.get(id)?.scale.setScalar(0.85);
@@ -520,9 +591,12 @@ export class View3D {
     // Water: waves, and the tide sliding in from the sea.
     this.scenery?.update(s.time, s.tideLevel);
 
+    const here = toScene(s.kiwi.x, s.kiwi.y);
+    this.terrain?.update(s.terrain, s.time, new THREE.Vector3(here.x, 0, here.z), lamps, this.sparks, this.smoke);
+
     // Effects.
     this.fx = this.fx.filter((f) => {
-      const t = Math.min(1, (s.time - f.start) / Math.max(1, f.end - f.start));
+      const t = Math.min(1, Math.max(0, s.time - f.start) / Math.max(1, f.end - f.start));
       f.update(t);
       if (s.time >= f.end) {
         this.scene.remove(f.obj);
@@ -545,7 +619,13 @@ export class View3D {
     // doesn't update and can't be used); plus shake.
     // It also leans a little toward the crosshair, to show more of what you're shooting at.
     const k = toScene(s.kiwi.x, s.kiwi.y);
-    this.lantern.position.set(k.x + 1.5, 8, k.z + 5);
+    if (this.mood.dark) {
+      // The kiwi's own light, and all there is; the White Possum's screech makes it shrink.
+      const reach = s.terrain.light ?? 1;
+      this.lantern.position.set(k.x, 6.5, k.z + 1.5);
+      this.lantern.distance = this.mood.dark * reach;
+      this.lantern.intensity = this.mood.lantern * reach * reach * (1 + 0.03 * Math.sin(s.time / 90));
+    } else this.lantern.position.set(k.x + 1.5, 8, k.z + 5);
     k.x += Math.max(-2.5, Math.min(2.5, (aim.x - k.x) * 0.1));
     k.z += Math.max(-2.5, Math.min(2.5, (aim.z - k.z) * 0.1));
     if (!this.focus) this.focus = new THREE.Vector3(k.x, 0, k.z);
@@ -581,7 +661,7 @@ export class View3D {
     this.sun.color.set(mood.sun[0]).lerp(MOON, k * 0.85);
     this.sun.intensity = mood.sun[1] * (1 - 0.72 * k);
     this.hemi.intensity = mood.hemi[2] * (1 - 0.45 * k);
-    this.lantern.intensity = mood.lantern + (NIGHT_LANTERN - mood.lantern) * k;
+    if (!mood.dark) this.lantern.intensity = mood.lantern + (NIGHT_LANTERN - mood.lantern) * k;
     const fog = this.scene.fog as THREE.FogExp2 | null;
     fog?.color.set(mood.fog).lerp(NIGHT_FOG, k * 0.8);
   }
@@ -606,6 +686,12 @@ export class View3D {
       g.add(rig.root);
     }
     g.add(buildBolt('seed'));
+    if (this.terrain) {
+      const burst = leafBurst(4, 1000);
+      burst.update(0.2);
+      g.add(burst.obj, fallingRock('boulder', 2), fallingRock('stalactite', 2), lightning([{ x: 0, y: 0 }, { x: 60, y: 0 }], 0xffffff));
+    }
+    g.add(buildBolt('leaf'), buildProjectile('leaf', true));
     for (const t of ['seed', 'kauri']) g.add(buildProjectile(t), buildProjectile(t, true));
     for (const k of ['honey', 'feather', 'crate'] as const) g.add(buildPickup(k));
     for (const k of ['grub', 'egg', 'nest', 'burrow'] as const) g.add(buildProp(k));
@@ -653,6 +739,19 @@ export class View3D {
     return { x: ((v.x + 1) / 2) * width, y: ((1 - v.y) / 2) * height };
   }
 
+  /** The White Possum up on the ceiling: all you see is its shadow, creeping along the floor. */
+  private shade(id: number, x: number, y: number, seen: Set<number>): void {
+    const obj = this.ensure(SHADE_ID + id, 'shade', () => {
+      const m = new THREE.Mesh(geo('contact', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ map: glowMap(), color: 0x000000, transparent: true, opacity: 0.9, depthWrite: false }));
+      m.renderOrder = 2;
+      return m;
+    }, seen);
+    const p = toScene(x, y);
+    obj.position.set(p.x, 0.09, p.z);
+    obj.scale.set(8.5, 1, 6.5);
+    if (Math.random() < 0.25) this.smoke.burst({ n: 1, at: new THREE.Vector3(p.x, 9, p.z), color: 0x6a7890, speed: 0.6, up: 0, size: 0.3, life: 1100, alpha: 0.9, gravity: 14, spread: 1.6 }, this.now); // grit from above
+  }
+
   private release(obj: THREE.Object3D): void {
     this.actorGroup.remove(obj);
     freeBones(obj);
@@ -675,19 +774,23 @@ export class View3D {
   }
 
   /** Places, poses and animates a character from its snapshot entry. */
-  private syncCharacter(a: ActorView, id: CharacterId, pose: string, size: number, dtMs: number, seen: Set<number>): THREE.Object3D {
+  private syncCharacter(a: ActorView & { lift?: number }, id: CharacterId, pose: string, size: number, dtMs: number, seen: Set<number>): THREE.Object3D {
     const obj = this.ensure(a.id, `char:${id}`, () => {
       const rig = buildCharacter(id);
       rig.root.userData.rig = rig;
       rig.root.userData.tintTarget = rig.body;
-      rig.root.add(contactShadow(rig, id));
+      rig.root.add((rig.root.userData.contact = contactShadow(rig, id)));
       return rig.root;
     }, seen);
     const rig = obj.userData.rig as CharacterRig;
     const p = toScene(a.x, a.y);
     const m = motion(obj.userData.prev as { x: number; z: number } | undefined, p, dtMs);
     obj.userData.prev = { x: p.x, z: p.z };
-    obj.position.set(p.x, 0, p.z);
+    const lift = a.lift ?? 0;
+    obj.position.set(p.x, lift, p.z);
+    // Its shadow stays on the ground.
+    const contact = obj.userData.contact as THREE.Object3D | undefined;
+    if (contact) contact.position.y = 0.025 - lift / size;
     // A rolling ball faces where it's going; everything else faces where the game says.
     const rolling = pose.endsWith('ball') || pose.endsWith('curled');
     if (!rolling) obj.rotation.y = headingToYaw(a.rotation);
@@ -729,6 +832,7 @@ export class View3D {
 
 /** Rings under predators share their ids, out of the way of everything else's. */
 const MARK_ID = 1e9;
+const SHADE_ID = 2e9;
 const MOON = new THREE.Color(0x8fb4ff);
 const NIGHT_FOG = new THREE.Color(0x060d18);
 const NIGHT_LANTERN = 130;

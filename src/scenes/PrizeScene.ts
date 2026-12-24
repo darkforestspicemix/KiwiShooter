@@ -5,11 +5,13 @@ import { stats } from './GameOverScene';
 import { choiceHeight, choices, playAgain, relayout, toMenu } from './overlay';
 import { num, t } from '../i18n';
 import { isJourney, MODES, roundsOf, type ModeId } from '../config/modes';
-import { STAGES } from '../config/chapters';
+import { CHAPTERS, STAGES } from '../config/chapters';
 import { raceTime } from '../systems/goals';
 
 export interface PrizeData {
   mode: ModeId;
+  /** The map it ended on. */
+  chapter: number;
   score: number;
   kills: number;
   goalsWon: number;
@@ -49,21 +51,24 @@ export class PrizeScene extends Phaser.Scene {
     const mode = isJourney(data.mode) ? undefined : MODES.find((m) => m.id === data.mode);
     const goals = STAGES * roundsOf(data.mode, 0).filter((r) => r.goal).length;
     const race = data.mode === 'bossRush';
-    heading(this, cx, y - 92, mode ? `${t(mode.name).toUpperCase()}  ·  ${t(data.difficulty)}` : t('AWARDED: THE GOLDEN KIWI  ·  {level}', { level: t(data.difficulty) }), 26, C.gold, { letterSpacing: 5 }).setOrigin(0.5);
+    const map = data.mode === 'biome' ? CHAPTERS[data.chapter] : null; // one biome by itself
+    const won = mode?.name ?? map?.name;
+    heading(this, cx, y - 92, won ? `${t(won).toUpperCase()}  ·  ${t(data.difficulty)}` : t('AWARDED: THE GOLDEN KIWI  ·  {level}', { level: t(data.difficulty) }), 26, C.gold, { letterSpacing: 5 }).setOrigin(0.5);
     const size = Math.round(Math.min(84, width / 14));
-    gild(this.add.text(cx, y - 28, t('YOU SAVED THE BUSH'), { fontFamily: FONT.title, fontSize: `${size}px`, padding: { x: 10, y: 8 } }).setOrigin(0.5));
+    gild(this.add.text(cx, y - 28, t(map ? 'BIOME SAVED' : 'YOU SAVED THE BUSH'), { fontFamily: FONT.title, fontSize: `${size}px`, padding: { x: 10, y: 8 } }).setOrigin(0.5));
     rule(this, cx, y + 34, 760, 'centre');
     stats(this, cx, y + 54, [
       race ? [t('TIME'), raceTime(data.ms)] : [t('SCORE'), num(data.score)],
       [t(data.newBest ? 'NEW BEST' : 'BEST'), race ? raceTime(data.best) : num(data.best)],
-      goals ? [t('GOALS'), `${data.goalsWon} / ${goals}`] : [t('BOSSES'), `${STAGES}`],
+      map ? [t('TIME'), raceTime(data.ms)] : goals ? [t('GOALS'), `${data.goalsWon} / ${goals}`] : [t('BOSSES'), `${STAGES}`],
       [t('PREDATORS'), `${data.kills}`],
       [t('UPGRADES'), `${data.upgrades}`],
     ]);
     rule(this, cx, y + 146, 760, 'centre');
-    body(this, cx, y + 170, t(data.difficulty === 'HARD' ? 'The forest is loud again tonight.' : 'The forest is loud again tonight. Ready for a harder one?'), 21, C.dim).setOrigin(0.5);
+    body(this, cx, y + 170, t(map ? 'Five waves behind you. Where to next?' : data.difficulty === 'HARD' ? 'The forest is loud again tonight.' : 'The forest is loud again tonight. Ready for a harder one?'), 21, C.dim).setOrigin(0.5);
     choices(this, y + 206, [
-      { label: t('PLAY AGAIN'), key: 'R', code: 'R', run: () => playAgain(this, { fresh: true, mode: data.mode }) },
+      { label: t('PLAY AGAIN'), key: 'R', code: 'R', run: () => playAgain(this, { fresh: true, mode: data.mode, chapter: map ? data.chapter : 0 }) },
+      ...(map ? [{ label: t('BIOMES'), key: 'N', code: 'N', run: () => toMenu(this, 'Biomes') }] : []),
       { label: t('MENU'), key: 'ESC', code: 'ESC', run: () => toMenu(this) },
     ], 800);
     if (!data.again) sfx.play('victory');

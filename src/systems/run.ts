@@ -22,13 +22,15 @@ export interface RunState {
 }
 
 export function newRun(chapter = 0, difficulty: DifficultyId = DEFAULT_DIFFICULTY, mode: ModeId = DEFAULT_MODE): RunState {
-  return { mode, difficulty, chapter, path: pathTo(chapter), firstWave: firstWaveOf(mode, chapter), fightMs: 0, goalsWon: 0, score: 0, kills: 0, health: null, callCharge: 0, upgrades: [] };
+  return { mode, difficulty, chapter, path: mode === 'biome' ? [] : pathTo(chapter), firstWave: firstWaveOf(mode, chapter), fightMs: 0, goalsWon: 0, score: 0, kills: 0, health: null, callCharge: 0, upgrades: [] };
 }
 
 /** Phaser keeps a scene's old data when restarted without any, so a fresh run is passed explicitly. */
 export interface FreshRun {
   fresh: true;
   mode?: ModeId;
+  /** The map to begin on; the first one if left out. */
+  chapter?: number;
 }
 export const FRESH_RUN: FreshRun = { fresh: true };
 
@@ -56,6 +58,6 @@ export function retryRun(run: RunState, at: WaveCheckpoint, difficulty: Difficul
     case 'map':
       return { ...run, difficulty, firstWave: firstWaveOf(run.mode, run.chapter), upgrades: [...run.upgrades], health: null };
     case 'start':
-      return newRun(0, difficulty, run.mode);
+      return newRun(run.mode === 'biome' ? run.chapter : 0, difficulty, run.mode);
   }
 }

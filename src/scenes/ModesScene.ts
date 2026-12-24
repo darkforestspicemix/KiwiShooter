@@ -1,15 +1,14 @@
 import Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
-import { DIFFICULTIES, nextDifficulty } from '../config/difficulty';
 import { MODES, type ModeDef } from '../config/modes';
 import { num, t } from '../i18n';
 import { readBest } from '../systems/bestScore';
-import { loadDifficulty, saveDifficulty } from '../systems/difficulty';
+import { loadDifficulty } from '../systems/difficulty';
 import { raceTime } from '../systems/goals';
-import { backdrop, body, button, C, embers, heading, INK, panel, rule } from '../ui/theme';
+import { backdrop, body, C, embers, heading, INK, panel, rule } from '../ui/theme';
 import { isTouch } from '../view/stage';
 import { launch, resumeLaunch } from './launch';
-import { choiceHeight, relayout } from './overlay';
+import { backAndLevel, choiceHeight, relayout } from './overlay';
 
 const W = 290;
 const H = 480;
@@ -47,25 +46,8 @@ export class ModesScene extends Phaser.Scene {
     const showBests = () => MODES.forEach((m, i) => bests[i].setText(bestOf(m)));
     showBests();
 
-    const levelText = () => t('DIFFICULTY   {level}', { level: t(DIFFICULTIES[loadDifficulty()].label) });
-    const nextLevel = () => {
-      sfx.unlock();
-      sfx.play('click');
-      saveDifficulty(nextDifficulty(loadDifficulty()));
-      level.setLabel(levelText());
-      showBests();
-    };
-    const back = () => {
-      sfx.play('click');
-      this.scene.start('Menu');
-    };
-    const [bw, y] = [Math.min(340, (width - 64) / 2), height - bottom + 6];
-    button(this, cx - bw - 8, y, bw, choiceHeight(), t('BACK'), 'ESC', back);
-    const level = button(this, cx + 8, y, bw, choiceHeight(), levelText(), 'D', nextLevel);
-
+    backAndLevel(this, height - bottom + 6, showBests);
     const kb = this.input.keyboard;
-    kb?.on('keydown-ESC', back);
-    kb?.on('keydown-D', nextLevel);
     ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX'].forEach((key, i) => kb?.on(`keydown-${key}`, () => start(MODES[i])));
     this.cameras.main.fadeIn(250, 5, 12, 12);
     relayout(this);

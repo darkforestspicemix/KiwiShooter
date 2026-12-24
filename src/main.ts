@@ -3,6 +3,7 @@ import { BootScene } from './scenes/BootScene';
 import { GameScene } from './scenes/GameScene';
 import { GameOverScene } from './scenes/GameOverScene';
 import { MenuScene } from './scenes/MenuScene';
+import { BiomesScene } from './scenes/BiomesScene';
 import { ModesScene } from './scenes/ModesScene';
 import { PauseScene } from './scenes/PauseScene';
 import { UpgradeScene } from './scenes/UpgradeScene';
@@ -35,7 +36,7 @@ const game = new Phaser.Game({
   // On a 30 fps screen that is four seconds of slow motion each time.
   fps: { panicMax: 0 },
   physics: { default: 'arcade', arcade: { debug: false } },
-  scene: [BootScene, MenuScene, ModesScene, GalleryScene, GameScene, PauseScene, UpgradeScene, GameOverScene, PrizeScene],
+  scene: [BootScene, MenuScene, ModesScene, BiomesScene, GalleryScene, GameScene, PauseScene, UpgradeScene, GameOverScene, PrizeScene],
 });
 
 // The stage decides the size (see view/stage.ts), and where on it a touch or the mouse is.

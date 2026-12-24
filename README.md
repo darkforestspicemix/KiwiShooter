@@ -197,7 +197,9 @@ Gold arrows show where to go, red ones where an egg is being carried off.
 
 **GAME MODES** in the menu has them all: Normal, Mixed, one goal on its own (three rounds on each map of your route), or the **Boss Marathon**: three bosses, two upgrades after each, against the clock. The clock runs only while you fight; on Easy and Medium a fall means the same boss again with the clock still running. Each mode keeps its own best result per difficulty.
 
-For testing: `?play&mode=nest&chapter=2&wave=7` (modes `normal`, `campaign` (Mixed), `forage`, `bounty`, `nest`, `bossRush`; leave `mode` out for `normal`).
+**BIOMES** in the menu plays any map by itself: its own predators, weapons and boss, but five waves counted from 1, so it starts as gently as the first map does. Beat the boss and you are done. Every biome keeps its own best score.
+
+For testing: `?play&mode=nest&chapter=2&wave=7` (modes `biome`, `normal`, `campaign` (Mixed), `forage`, `bounty`, `nest`, `bossRush`; leave `mode` out for `normal`).
 
 ## How it plays
 

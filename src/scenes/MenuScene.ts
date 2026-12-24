@@ -88,7 +88,10 @@ export class MenuScene extends Phaser.Scene {
     const play = button(this, left, y, w, playH, t('PLAY'), 'ENTER', begin, true);
     y += playH + gap;
     const openModes = click(() => this.scene.start('Modes'));
-    button(this, left, y, w, h, t('GAME MODES'), 'T', openModes);
+    const openBiomes = click(() => this.scene.start('Biomes'));
+    const half = Math.round((w - gap) / 2); // pairs that share a row
+    button(this, left, y, half, h, t('GAME MODES'), 'T', openModes);
+    button(this, left + w - half, y, half, h, t('BIOMES'), 'N', openBiomes);
     y += h + gap;
 
     // Difficulty: what it means is spelled out under the button.
@@ -135,7 +138,6 @@ export class MenuScene extends Phaser.Scene {
       saveCrawlers(!crawlersOn());
       crawlers.setLabel(crawlersText());
     });
-    const half = Math.round((w - gap) / 2); // these two share a row
     const crawlers = button(this, x2 + w - half, y, half, h, crawlersText(), 'B', toggleCrawlers);
 
     const soundText = () => t('SOUND   {state}', { state: t(sfx.muted ? 'OFF' : 'ON') });
@@ -170,6 +172,7 @@ export class MenuScene extends Phaser.Scene {
     const kb = this.input.keyboard;
     kb?.on('keydown-ENTER', begin);
     kb?.on('keydown-T', openModes);
+    kb?.on('keydown-N', openBiomes);
     kb?.on('keydown-D', nextLevel);
     kb?.on('keydown-G', openGallery);
     kb?.on('keydown-V', toggleView);

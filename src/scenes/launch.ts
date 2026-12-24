@@ -30,12 +30,13 @@ function waitForArt(s: Phaser.Scene, show: (text: string) => void): void {
     begun = null;
     s.scene.start('Game', run);
   };
-  if (loadViewMode() === '2d' || view3dReadyFor(CHAPTERS[0])) return enter();
+  const map = CHAPTERS[begun?.chapter ?? 0];
+  if (loadViewMode() === '2d' || view3dReadyFor(map)) return enter();
   // Wait for the 3D art, so the game doesn't open in 2D and switch mid-fight. If it fails, 2D it is.
-  const tell = () => show(t('ENTERING THE BUSH  {n}%', { n: Math.round(view3dProgress() * 100) }));
+  const tell = () => show(map === CHAPTERS[0] ? t('ENTERING THE BUSH  {n}%', { n: Math.round(view3dProgress() * 100) }) : t('ON THE WAY…'));
   tell();
   s.time.addEvent({ delay: 100, loop: true, callback: tell });
   let here = true;
   s.events.once('shutdown', () => (here = false));
-  void loadView3D().then(() => here && enter());
+  void loadView3D(map).then(() => here && enter());
 }

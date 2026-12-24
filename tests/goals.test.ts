@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { GOALS, WAVES } from '../src/config/balance';
 import { castOf, CHAPTERS } from '../src/config/chapters';
 import { BASELINE, DIFFICULTIES } from '../src/config/difficulty';
-import { BOUNTIES, bountyOf, cardsFor, DEFAULT_MODE, firstWaveOf, goalOf, isLastRound, MODES, roundNumber, roundsOf } from '../src/config/modes';
-import { readBest, recordBest } from '../src/systems/bestScore';
+import { BOUNTIES, bountyOf, cardsFor, DEFAULT_MODE, mixFor, firstWaveOf, goalOf, isLastRound, MODES, roundNumber, roundsOf } from '../src/config/modes';
+import { bestSlot, readBest, recordBest } from '../src/systems/bestScore';
 import { atEdge, clock, exitPoint, fleePoint, Forage, Nest, raceTime, Trail } from '../src/systems/goals';
 import { createRng } from '../src/systems/rng';
 import { newRun, nextChapter, retryRun } from '../src/systems/run';
@@ -111,6 +111,23 @@ describe('modes', () => {
       expect(r.every((x) => x.goal === null)).toBe(true);
     }
     expect(nextChapter(newRun(), { score: 0, kills: 0, health: 100, callCharge: 0 }, 1).mode).toBe('normal');
+  });
+
+  it('plays any biome by itself: waves 1 to 5, everyone from that map, no way on', () => {
+    for (let c = 0; c < CHAPTERS.length; c++) {
+      expect(roundsOf('biome', c)).toEqual([1, 2, 3, 4, 5].map((wave) => ({ wave, goal: null })));
+      const mix = mixFor('biome', c);
+      expect(mix.map((m) => m.kind)).toEqual(CHAPTERS[c].mix.map((m) => m.kind));
+      expect(Math.min(...mix.map((m) => m.fromWave))).toBe(1);
+      expect(Math.max(...mix.map((m) => m.fromWave))).toBeLessThan(5); // everyone gets a turn before the boss
+      expect(newRun(c, 'hard', 'biome')).toMatchObject({ chapter: c, firstWave: 1, path: [], upgrades: [] });
+    }
+    expect(mixFor('normal', 2)).toBe(CHAPTERS[2].mix);
+    const run = newRun(4, 'hard', 'biome');
+    const fell = { wave: 3, score: 9, kills: 9, callCharge: 0, goalsWon: 0, upgrades: [] };
+    expect(['easy', 'medium', 'hard'].map((d) => { const r = retryRun(run, fell, d as 'easy'); return [r.chapter, r.firstWave]; })).toEqual([[4, 3], [4, 1], [4, 1]]);
+    expect(isLastRound('biome', 4, 5)).toBe(true);
+    expect(new Set(CHAPTERS.map((_, i) => bestSlot('biome', i))).size).toBe(CHAPTERS.length);
   });
 
   it('gives cards for bosses, goals met, and plain waves only where there are no goals', () => {

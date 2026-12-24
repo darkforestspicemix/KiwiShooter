@@ -1,11 +1,11 @@
-import { GOALS, WAVES, type EnemyKind, type GoalKind } from './balance';
+import { GOALS, WAVES, type EnemyKind, type EnemyMixEntry, type GoalKind } from './balance';
 import { CHAPTERS, chapterFirstWave } from './chapters';
 
 /**
  * What a run is made of. Normal is waves and bosses, nothing else; the campaign mixes a goal into most waves; the others
- * are one kind of round, map after map.
+ * are one kind of round, map after map. A single biome is one map of the player's choice, its waves counted from 1.
  */
-export type ModeId = 'normal' | 'campaign' | 'forage' | 'bounty' | 'nest' | 'bossRush';
+export type ModeId = 'biome' | 'normal' | 'campaign' | 'forage' | 'bounty' | 'nest' | 'bossRush';
 
 export interface ModeDef {
   id: ModeId;
@@ -28,8 +28,8 @@ export const MODES: ModeDef[] = [
 /** What PLAY starts. */
 export const DEFAULT_MODE: ModeId = 'normal';
 
-/** Five numbered waves on every map, the boss last: the whole journey, with or without goals. */
-export const isJourney = (mode: ModeId): boolean => mode === 'normal' || mode === 'campaign';
+/** Five numbered waves on a map, the boss last, with or without goals. */
+export const isJourney = (mode: ModeId): boolean => mode === 'normal' || mode === 'campaign' || mode === 'biome';
 
 export interface Round {
   wave: number;
@@ -53,9 +53,9 @@ const CAMPAIGN: (GoalKind | null)[][] = [
 
 /** The rounds of a mode on a map. Waves keep the campaign's numbers, and with them its difficulty curve. */
 export function roundsOf(mode: ModeId, chapter: number): Round[] {
-  const first = chapterFirstWave(chapter);
+  const first = mode === 'biome' ? 1 : chapterFirstWave(chapter);
   if (mode === 'campaign') return CAMPAIGN[chapter % CAMPAIGN.length].map((goal, i) => ({ wave: first + i, goal }));
-  if (mode === 'normal') return Array.from({ length: WAVES.bossEvery }, (_, i) => ({ wave: first + i, goal: null }));
+  if (mode === 'normal' || mode === 'biome') return Array.from({ length: WAVES.bossEvery }, (_, i) => ({ wave: first + i, goal: null }));
   if (mode === 'bossRush') return [{ wave: first + WAVES.bossEvery - 1, goal: null }];
   return Array.from({ length: GOALS.roundsPerMap }, (_, i) => ({ wave: first + i, goal: mode }));
 }
@@ -75,7 +75,13 @@ export function roundNumber(mode: ModeId, chapter: number, wave: number): number
 export function cardsFor(mode: ModeId, chapter: number, wave: number, goalWon: boolean): number {
   if (wave % WAVES.bossEvery === 0) return mode === 'bossRush' ? 2 : 1;
   if (goalOf(mode, chapter, wave)) return goalWon ? 1 : 0;
-  return mode === 'normal' && wave > firstWaveOf(mode, chapter) ? 1 : 0;
+  return (mode === 'normal' || mode === 'biome') && wave > firstWaveOf(mode, chapter) ? 1 : 0;
+}
+
+/** Who comes on a map in this mode. Where its waves count from 1, so do the waves its predators first turn up on. */
+export function mixFor(mode: ModeId, chapter: number): EnemyMixEntry[] {
+  const early = chapterFirstWave(chapter) - firstWaveOf(mode, chapter);
+  return mode === 'biome' && early ? CHAPTERS[chapter].mix.map((m) => ({ ...m, fromWave: m.fromWave - early })) : CHAPTERS[chapter].mix;
 }
 
 /** How a wanted predator makes life difficult. */

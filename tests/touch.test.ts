@@ -151,7 +151,7 @@ describe('art for phones', () => {
     expect(castOf(CHAPTERS[0])).not.toContain('bighog');
   });
   it('has a light copy of every model and texture', () => {
-    const names = (files: Record<string, unknown>) => Object.keys(files).map((f) => f.split('/').pop()!).filter((f) => !/^(key|icon-|portrait-)/.test(f)).sort();
+    const names = (files: Record<string, unknown>) => Object.keys(files).map((f) => f.split('/').pop()!).filter((f) => !/^(key|icon-|portrait-|biome-)/.test(f)).sort();
     const full = names(import.meta.glob('../public/art/*.{glb,webp}', { query: '?url' }));
     expect(full.length).toBeGreaterThan(30);
     expect(names(import.meta.glob('../public/art/phone/*.{glb,webp}', { query: '?url' }))).toEqual(full);

@@ -326,6 +326,11 @@ export const PL: Record<string, string> = {
   'Get up the beach: the water slows everyone': 'Uciekaj w głąb plaży: woda spowalnia wszystkich',
 
   // Goals and game modes
+  'BIOMES': 'BIOMY',
+  'BIOME SAVED': 'BIOM OCALONY',
+  'ON THE WAY…': 'W DROGĘ…',
+  'Five waves, and the last one is the boss': 'Pięć fal, a na końcu boss',
+  'Five waves behind you. Where to next?': 'Pięć fal za tobą. Dokąd teraz?',
   'Normal': 'Normalny',
   'Mixed': 'Mieszany',
   'Wave after wave of predators, and a boss at the end of each map. Nothing else to do.': 'Fala za falą drapieżników, a na końcu każdej mapy boss. Bez dodatkowych zadań.',

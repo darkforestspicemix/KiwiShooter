@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { worldTextures } from './worldTextures';
 
 const PORTRAITS = ['kiwi', 'rat', 'cat', 'possum', 'dog', 'stoat', 'matriarch', 'hedgehog', 'bighog', 'boar', 'stag', 'whitepossum', 'goat', 'ferret', 'wallaby', 'skitter', 'spider', 'centipede', 'leech', 'lizard', 'basilisk', 'croc', 'rattler', 'viper', 'scorpion', 'cobra', 'salamander', 'beetle', 'toad', 'dartfrog', 'eel', 'otter', 'hare', 'tahr', 'crab', 'octopus', 'jellyfish', 'wasp', 'weasel'];
+/** On the menus from the start. */
+const FIRST = ['kiwi', 'rat', 'boar'];
 const ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest', 'burrow', 'leaf', 'glow', 'ember', 'mud', 'wave', 'echo', 'lantern', 'dart', 'whip', 'pot', 'cactus', 'sand', 'vortex', 'flame', 'lavaball', 'steam', 'pocketgeyser', 'zap', 'buoy', 'blower', 'snowball', 'pincers', 'puffer', 'whirl', 'hive'];
 
 /** Loads the pictures (menus, icons) and draws the 2D view's sprites in code. A picture that fails to load is simply not shown. */
@@ -14,12 +16,12 @@ export class BootScene extends Phaser.Scene {
     this.load.setPath(`${import.meta.env.BASE_URL}art/`);
     this.load.image('key', 'key.webp');
     for (const i of ICONS) this.load.image(`icon-${i}`, `icon-${i}.webp`);
-    this.load.image('portrait-kiwi', 'portrait-kiwi.webp');
+    for (const p of FIRST) this.load.image(`portrait-${p}`, `portrait-${p}.webp`);
   }
 
   create(): void {
     // The other portraits are only needed later: fetch them without holding up the menu.
-    for (const p of PORTRAITS) if (p !== 'kiwi') this.load.image(`portrait-${p}`, `portrait-${p}.webp`);
+    for (const p of PORTRAITS) if (!FIRST.includes(p)) this.load.image(`portrait-${p}`, `portrait-${p}.webp`);
     this.load.start();
     const emberTex = this.textures.createCanvas('ember', 32, 32);
     if (emberTex) {

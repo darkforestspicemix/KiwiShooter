@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GOALS, WAVES } from '../src/config/balance';
 import { castOf, CHAPTERS } from '../src/config/chapters';
 import { BASELINE, DIFFICULTIES } from '../src/config/difficulty';
-import { BOUNTIES, bountyOf, firstWaveOf, goalOf, isLastRound, MODES, roundNumber, roundsOf } from '../src/config/modes';
+import { BOUNTIES, bountyOf, cardsFor, DEFAULT_MODE, firstWaveOf, goalOf, isLastRound, MODES, roundNumber, roundsOf } from '../src/config/modes';
 import { readBest, recordBest } from '../src/systems/bestScore';
 import { atEdge, clock, exitPoint, fleePoint, Forage, Nest, raceTime, Trail } from '../src/systems/goals';
 import { createRng } from '../src/systems/rng';
@@ -101,6 +101,23 @@ describe('modes', () => {
       expect([r[0].goal, r[4].goal]).toEqual([null, null]);
       expect(r.map((x) => x.goal).filter(Boolean).sort()).toEqual(['bounty', 'forage', 'nest']);
     }
+  });
+
+  it('never mixes a goal into the normal mode, which is what PLAY starts', () => {
+    expect(DEFAULT_MODE).toBe('normal');
+    for (let c = 0; c < CHAPTERS.length; c++) {
+      const r = roundsOf('normal', c);
+      expect(r.map((x) => x.wave)).toEqual(roundsOf('campaign', c).map((x) => x.wave));
+      expect(r.every((x) => x.goal === null)).toBe(true);
+    }
+    expect(nextChapter(newRun(), { score: 0, kills: 0, health: 100, callCharge: 0 }, 1).mode).toBe('normal');
+  });
+
+  it('gives cards for bosses, goals met, and plain waves only where there are no goals', () => {
+    expect([1, 2, 3, 4, 5].map((w) => cardsFor('normal', 0, w, false))).toEqual([0, 1, 1, 1, 1]);
+    expect([1, 2, 3, 4, 5].map((w) => cardsFor('campaign', 0, w, true))).toEqual([0, 1, 1, 1, 1]);
+    expect([1, 2, 3, 4, 5].map((w) => cardsFor('campaign', 0, w, false))).toEqual([0, 0, 0, 0, 1]);
+    expect(cardsFor('bossRush', 0, 5, false)).toBe(2);
   });
 
   it('numbers rounds the way the player counts them', () => {

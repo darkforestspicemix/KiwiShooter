@@ -5,7 +5,7 @@ import { distanceToPath, landingSpot } from '../systems/hazards';
 import { inEllipse, type Ellipse } from '../systems/terrain';
 import { TideCycle, waterLine } from '../systems/coast';
 import type { EnemyKind, EnemyMixEntry, GoalKind } from '../config/balance';
-import { GOAL_LOST, GOAL_WON, MODES, bountyOf, goalOf, isLastRound, roundNumber, type ModeId } from '../config/modes';
+import { GOAL_LOST, GOAL_WON, MODES, bountyOf, cardsFor, goalOf, isJourney, isLastRound, roundNumber, type ModeId } from '../config/modes';
 import type { Hazard, HazardHost } from '../hazards/Hazard';
 import { AutumnHazard } from '../hazards/AutumnHazard';
 import { CavesHazard } from '../hazards/CavesHazard';
@@ -454,7 +454,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     const resume = () => sfx.hush(false);
     this.events.on(Phaser.Scenes.Events.PAUSE, pause).on(Phaser.Scenes.Events.RESUME, resume);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off(Phaser.Scenes.Events.PAUSE, pause).off(Phaser.Scenes.Events.RESUME, resume));
-    const mode = MODES.find((m) => m.id === this.run.mode);
+    const mode = isJourney(this.run.mode) ? undefined : MODES.find((m) => m.id === this.run.mode);
     if (mode) this.hud.announce(t(mode.name), t(this.chapter.name), WAVES.firstDelayMs - 300);
     else if (this.run.chapter === 0) this.hud.announce(t('Defend the bush!'), t('Rats incoming'));
     else this.hud.announce(t(this.chapter.name), t(this.chapter.subtitle), 2600);
@@ -702,12 +702,13 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   }
 
   /** Once a wave is over: the cards it earned, then the way on (or the prize screen) if it was the map's last. */
-  private roundOver(boss: boolean, last: boolean): void {
+  private roundOver(wave: number, last: boolean): void {
     if (this.over) return;
     if (last && isLastChapter(this.run.chapter)) return this.victory();
     if (last && this.v3) for (const next of this.ways) void loadView3D(CHAPTERS[next]); // whoever lives there
-    const picks = boss ? (this.run.mode === 'bossRush' ? 2 : 1) : this.goalWon ? 1 : 0;
-    this.offerCards(picks, t(boss ? 'BOSS DEFEATED' : 'GOAL COMPLETE'), () => {
+    const { mode, chapter } = this.run;
+    const header = wave % WAVES.bossEvery === 0 ? 'BOSS DEFEATED' : goalOf(mode, chapter, wave) ? 'GOAL COMPLETE' : 'WAVE CLEARED';
+    this.offerCards(cardsFor(mode, chapter, wave, this.goalWon), t(header), () => {
       if (last) this.openPortals();
     });
   }
@@ -1271,7 +1272,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
       const lost = open && !this.goalWon;
       sfx.play(lost ? 'powerDown' : 'waveClear');
       if (last) this.waves.halt(); // no next wave: upgrade cards and the portal come first
-      this.time.delayedCall(boss ? CHAPTER_FLOW.afterBossMs : GOALS.rewardDelayMs, () => this.roundOver(boss, last));
+      this.time.delayedCall(boss ? CHAPTER_FLOW.afterBossMs : GOALS.rewardDelayMs, () => this.roundOver(ev.wave, last));
       if (lost) this.hud.announce(t(GOAL_LOST[this.goalKind!]), t('No upgrade this time. On you go!'), 2000);
       else this.hud.announce(open ? t(GOAL_WON[this.goalKind!]) : t('Wave cleared!'), t('+{bonus} bonus · +{health} health', { bonus, health: this.difficulty.healOnClear }), 1800);
     }
@@ -1287,7 +1288,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     const { mode, chapter } = this.run;
     const { wave } = this.waves;
     const goal = this.goal && { title: this.goalTitle, msLeft: this.goal.timeLeft(now), hud: this.goal.hud() };
-    const round = mode === 'campaign' ? t('WAVE {wave}', { wave }) : mode === 'bossRush' ? t('BOSS {n} / {all}', { n: this.chapter.stage + 1, all: STAGES }) : t('ROUND {n}', { n: roundNumber(mode, chapter, wave) });
+    const round = isJourney(mode) ? t('WAVE {wave}', { wave }) : mode === 'bossRush' ? t('BOSS {n} / {all}', { n: this.chapter.stage + 1, all: STAGES }) : t('ROUND {n}', { n: roundNumber(mode, chapter, wave) });
     this.hud.update(this.kiwi, this.weapon, this.waves, this.score, now, goal, mode === 'bossRush' ? this.fightMs : null, round);
   }
 

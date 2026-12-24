@@ -12,7 +12,7 @@ import { launch, resumeLaunch } from './launch';
 import { choiceHeight, relayout } from './overlay';
 
 const W = 290;
-const H = 400;
+const H = 480;
 const GAP = 22;
 const PIC = 172;
 
@@ -66,7 +66,7 @@ export class ModesScene extends Phaser.Scene {
     const kb = this.input.keyboard;
     kb?.on('keydown-ESC', back);
     kb?.on('keydown-D', nextLevel);
-    ['ONE', 'TWO', 'THREE', 'FOUR'].forEach((key, i) => kb?.on(`keydown-${key}`, () => start(MODES[i])));
+    ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX'].forEach((key, i) => kb?.on(`keydown-${key}`, () => start(MODES[i])));
     this.cameras.main.fadeIn(250, 5, 12, 12);
     relayout(this);
     resumeLaunch(this, say);
@@ -95,7 +95,7 @@ export class ModesScene extends Phaser.Scene {
     const name = heading(this, 0, -H / 2 + PIC + 40, t(m.name).toUpperCase(), 34, C.gold, { letterSpacing: 1 }).setOrigin(0.5);
     name.setScale(Math.min(1, (W - 28) / name.width));
     parts.push(name);
-    parts.push(body(this, 0, -H / 2 + PIC + 64, t(m.blurb), 21, C.bone, { align: 'center', wordWrap: { width: W - 34 }, lineSpacing: -1 }).setOrigin(0.5, 0));
+    parts.push(body(this, 0, -H / 2 + PIC + 64, t(m.blurb), 26, C.bone, { align: 'center', wordWrap: { width: W - 34 }, lineSpacing: -1 }).setOrigin(0.5, 0));
     const best = heading(this, 0, H / 2 - 24, '', 23, C.moss, { letterSpacing: 1 }).setOrigin(0.5);
     parts.push(best);
     if (!isTouch()) parts.push(body(this, W / 2 - 24, -H / 2 + 28, `${i + 1}`, 22, C.gold, { fontStyle: '700' }).setOrigin(0.5));

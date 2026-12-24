@@ -6,7 +6,7 @@ import { retryRun, type RunState, type WaveCheckpoint } from '../systems/run';
 import { CHAPTERS, STAGES } from '../config/chapters';
 import { choices, playAgain, relayout, toMenu } from './overlay';
 import { num, t } from '../i18n';
-import { roundNumber, roundsOf } from '../config/modes';
+import { isJourney, roundNumber, roundsOf } from '../config/modes';
 import { raceTime } from '../systems/goals';
 
 export interface GameOverData {
@@ -37,7 +37,7 @@ export class GameOverScene extends Phaser.Scene {
     const round = roundNumber(mode, chapter, data.wave);
     const again = race ? t('the same boss again, while the clock keeps running.') : null;
     const from: Record<RetryFrom, string> = {
-      wave: again ?? (mode === 'campaign' ? t('try again from wave {wave}.', { wave: data.checkpoint.wave }) : t('try again from round {n}.', { n: round })),
+      wave: again ?? (isJourney(mode) ? t('try again from wave {wave}.', { wave: data.checkpoint.wave }) : t('try again from round {n}.', { n: round })),
       map: again ?? t('try again from the start of {map}.', { map: t(CHAPTERS[data.run.chapter].name) }),
       start: t('try again from the very beginning.'),
     };
@@ -50,7 +50,7 @@ export class GameOverScene extends Phaser.Scene {
     stats(this, cx, cy - 46, [
       ...(race
         ? ([[t('TIME'), raceTime(data.run.fightMs)], [t('BEST'), data.best ? raceTime(data.best) : '–'], [t('BOSS'), `${round} / ${STAGES}`]] as [string, string][])
-        : ([[t('SCORE'), num(data.score)], [t(data.newBest ? 'NEW BEST' : 'BEST'), num(data.best)], mode === 'campaign' ? [t('WAVE'), `${data.wave}`] : [t('ROUND'), `${round} / ${roundsOf(mode, 0).length * STAGES}`]] as [string, string][])),
+        : ([[t('SCORE'), num(data.score)], [t(data.newBest ? 'NEW BEST' : 'BEST'), num(data.best)], isJourney(mode) ? [t('WAVE'), `${data.wave}`] : [t('ROUND'), `${round} / ${roundsOf(mode, 0).length * STAGES}`]] as [string, string][])),
       [t('PREDATORS STOPPED'), `${data.kills}`],
     ]);
     rule(this, cx, cy + 52, 620, 'centre');

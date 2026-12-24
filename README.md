@@ -183,7 +183,9 @@ When 3 or fewer predators are left in a wave, arrows at the screen edge point to
 
 ## Goals and game modes
 
-On every map, three of the five waves have a goal. Predators keep coming (fewer than in a plain wave) until it is settled. Reach it and you **choose an upgrade card**; miss it and you simply play on without one.
+**Normal**, which is what **PLAY** starts, is five waves on each map with a boss at the end, and nothing else to do. Every wave after a map's first brings an **upgrade card**.
+
+In the **Mixed** mode three of the five waves have a goal instead. Predators keep coming (fewer than in a plain wave) until it is settled. Reach it and you **choose an upgrade card**; miss it and you simply play on without one.
 
 | Goal | What to do | Easy / Medium / Hard |
 |---|---|---|
@@ -193,9 +195,9 @@ On every map, three of the five waves have a goal. Predators keep coming (fewer 
 
 Gold arrows show where to go, red ones where an egg is being carried off.
 
-**PLAY** starts the campaign. **GAME MODES** in the menu starts one goal on its own (three rounds on each map of your route), or the **Boss Marathon**: three bosses, two upgrades after each, against the clock. The clock runs only while you fight; on Easy and Medium a fall means the same boss again with the clock still running. Each mode keeps its own best result per difficulty.
+**GAME MODES** in the menu has them all: Normal, Mixed, one goal on its own (three rounds on each map of your route), or the **Boss Marathon**: three bosses, two upgrades after each, against the clock. The clock runs only while you fight; on Easy and Medium a fall means the same boss again with the clock still running. Each mode keeps its own best result per difficulty.
 
-For testing: `?play&mode=nest&chapter=2&wave=7` (modes `forage`, `bounty`, `nest`, `bossRush`; leave `mode` out for the campaign).
+For testing: `?play&mode=nest&chapter=2&wave=7` (modes `normal`, `campaign` (Mixed), `forage`, `bounty`, `nest`, `bossRush`; leave `mode` out for `normal`).
 
 ## How it plays
 

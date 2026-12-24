@@ -4,7 +4,7 @@ import { backdrop, body, C, embers, FONT, gild, heading, rule } from '../ui/them
 import { stats } from './GameOverScene';
 import { choiceHeight, choices, playAgain, relayout, toMenu } from './overlay';
 import { num, t } from '../i18n';
-import { MODES, roundsOf, type ModeId } from '../config/modes';
+import { isJourney, MODES, roundsOf, type ModeId } from '../config/modes';
 import { STAGES } from '../config/chapters';
 import { raceTime } from '../systems/goals';
 
@@ -46,7 +46,8 @@ export class PrizeScene extends Phaser.Scene {
     const real = this.textures.exists('icon-trophy');
     const trophy = this.add.image(cx, y - 100 - cup / 2, real ? 'icon-trophy' : 'trophy').setScale(0);
     this.tweens.add({ targets: trophy, scale: real ? cup / trophy.height : cup / 184, duration: 700, ease: 'Back.Out' });
-    const mode = MODES.find((m) => m.id === data.mode);
+    const mode = isJourney(data.mode) ? undefined : MODES.find((m) => m.id === data.mode);
+    const goals = STAGES * roundsOf(data.mode, 0).filter((r) => r.goal).length;
     const race = data.mode === 'bossRush';
     heading(this, cx, y - 92, mode ? `${t(mode.name).toUpperCase()}  ·  ${t(data.difficulty)}` : t('AWARDED: THE GOLDEN KIWI  ·  {level}', { level: t(data.difficulty) }), 26, C.gold, { letterSpacing: 5 }).setOrigin(0.5);
     const size = Math.round(Math.min(84, width / 14));
@@ -55,7 +56,7 @@ export class PrizeScene extends Phaser.Scene {
     stats(this, cx, y + 54, [
       race ? [t('TIME'), raceTime(data.ms)] : [t('SCORE'), num(data.score)],
       [t(data.newBest ? 'NEW BEST' : 'BEST'), race ? raceTime(data.best) : num(data.best)],
-      race ? [t('BOSSES'), `${STAGES}`] : [t('GOALS'), `${data.goalsWon} / ${STAGES * roundsOf(data.mode, 0).filter((r) => r.goal).length}`],
+      goals ? [t('GOALS'), `${data.goalsWon} / ${goals}`] : [t('BOSSES'), `${STAGES}`],
       [t('PREDATORS'), `${data.kills}`],
       [t('UPGRADES'), `${data.upgrades}`],
     ]);

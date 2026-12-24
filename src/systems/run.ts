@@ -1,6 +1,6 @@
 import { DEFAULT_DIFFICULTY, DIFFICULTIES, type DifficultyId } from '../config/difficulty';
 import { CHAPTERS, pathTo } from '../config/chapters';
-import { firstWaveOf, type ModeId } from '../config/modes';
+import { DEFAULT_MODE, firstWaveOf, type ModeId } from '../config/modes';
 import type { UpgradeId } from './upgrades';
 
 /** Everything carried from one map to the next. Passed as scene data when the game scene restarts. */
@@ -21,7 +21,7 @@ export interface RunState {
   goalsWon: number;
 }
 
-export function newRun(chapter = 0, difficulty: DifficultyId = DEFAULT_DIFFICULTY, mode: ModeId = 'campaign'): RunState {
+export function newRun(chapter = 0, difficulty: DifficultyId = DEFAULT_DIFFICULTY, mode: ModeId = DEFAULT_MODE): RunState {
   return { mode, difficulty, chapter, path: pathTo(chapter), firstWave: firstWaveOf(mode, chapter), fightMs: 0, goalsWon: 0, score: 0, kills: 0, health: null, callCharge: 0, upgrades: [] };
 }
 

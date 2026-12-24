@@ -1,8 +1,11 @@
 import { GOALS, WAVES, type EnemyKind, type GoalKind } from './balance';
 import { CHAPTERS, chapterFirstWave } from './chapters';
 
-/** What a run is made of. The campaign mixes everything; the others are one kind of round, map after map. */
-export type ModeId = 'campaign' | 'forage' | 'bounty' | 'nest' | 'bossRush';
+/**
+ * What a run is made of. Normal is waves and bosses, nothing else; the campaign mixes a goal into most waves; the others
+ * are one kind of round, map after map.
+ */
+export type ModeId = 'normal' | 'campaign' | 'forage' | 'bounty' | 'nest' | 'bossRush';
 
 export interface ModeDef {
   id: ModeId;
@@ -14,11 +17,19 @@ export interface ModeDef {
 }
 
 export const MODES: ModeDef[] = [
+  { id: 'normal', name: 'Normal', blurb: 'Wave after wave of predators, and a boss at the end of each map. Nothing else to do.', picture: 'portrait-kiwi' },
   { id: 'forage', name: 'Night Foraging', blurb: 'Gather huhu grubs in the dark and carry them to your burrow before the time runs out.', picture: 'icon-grub' },
   { id: 'bounty', name: 'Most Wanted', blurb: 'One marked predator with a trick of its own. Beat it before it gets away.', picture: 'portrait-rat' },
   { id: 'nest', name: 'Nest Guard', blurb: 'They are after the eggs, not you. Chase the thieves and win the eggs back.', picture: 'icon-nest' },
   { id: 'bossRush', name: 'Boss Marathon', blurb: 'Three bosses in a row, two upgrades after each. The clock is running.', picture: 'portrait-boar' },
+  { id: 'campaign', name: 'Mixed', blurb: 'A bit of everything: the task changes from wave to wave, with a boss at the end of each map.', picture: 'icon-vortex' },
 ];
+
+/** What PLAY starts. */
+export const DEFAULT_MODE: ModeId = 'normal';
+
+/** Five numbered waves on every map, the boss last: the whole journey, with or without goals. */
+export const isJourney = (mode: ModeId): boolean => mode === 'normal' || mode === 'campaign';
 
 export interface Round {
   wave: number;
@@ -44,6 +55,7 @@ const CAMPAIGN: (GoalKind | null)[][] = [
 export function roundsOf(mode: ModeId, chapter: number): Round[] {
   const first = chapterFirstWave(chapter);
   if (mode === 'campaign') return CAMPAIGN[chapter % CAMPAIGN.length].map((goal, i) => ({ wave: first + i, goal }));
+  if (mode === 'normal') return Array.from({ length: WAVES.bossEvery }, (_, i) => ({ wave: first + i, goal: null }));
   if (mode === 'bossRush') return [{ wave: first + WAVES.bossEvery - 1, goal: null }];
   return Array.from({ length: GOALS.roundsPerMap }, (_, i) => ({ wave: first + i, goal: mode }));
 }
@@ -52,11 +64,18 @@ export const firstWaveOf = (mode: ModeId, chapter: number): number => roundsOf(m
 export const isLastRound = (mode: ModeId, chapter: number, wave: number): boolean => wave >= roundsOf(mode, chapter).at(-1)!.wave;
 export const goalOf = (mode: ModeId, chapter: number, wave: number): GoalKind | null => roundsOf(mode, chapter).find((r) => r.wave === wave)?.goal ?? null;
 
-/** What the player calls this wave: its number in the campaign, or its place in the mode's own count. */
+/** What the player calls this wave: its number on the journey, or its place in the mode's own count. */
 export function roundNumber(mode: ModeId, chapter: number, wave: number): number {
-  if (mode === 'campaign') return wave;
+  if (isJourney(mode)) return wave;
   const before = CHAPTERS[chapter].stage * roundsOf(mode, chapter).length;
   return before + wave - firstWaveOf(mode, chapter) + 1;
+}
+
+/** Upgrade cards for a wave just survived. Without goals to win them, the plain waves after a map's first bring one each. */
+export function cardsFor(mode: ModeId, chapter: number, wave: number, goalWon: boolean): number {
+  if (wave % WAVES.bossEvery === 0) return mode === 'bossRush' ? 2 : 1;
+  if (goalOf(mode, chapter, wave)) return goalWon ? 1 : 0;
+  return mode === 'normal' && wave > firstWaveOf(mode, chapter) ? 1 : 0;
 }
 
 /** How a wanted predator makes life difficult. */

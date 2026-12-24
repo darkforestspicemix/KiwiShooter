@@ -326,6 +326,11 @@ export const PL: Record<string, string> = {
   'Get up the beach: the water slows everyone': 'Uciekaj w głąb plaży: woda spowalnia wszystkich',
 
   // Goals and game modes
+  'Normal': 'Normalny',
+  'Mixed': 'Mieszany',
+  'Wave after wave of predators, and a boss at the end of each map. Nothing else to do.': 'Fala za falą drapieżników, a na końcu każdej mapy boss. Bez dodatkowych zadań.',
+  'A bit of everything: the task changes from wave to wave, with a boss at the end of each map.': 'Wszystkiego po trochu: co falę inne zadanie, a na końcu każdej mapy boss.',
+  'WAVE CLEARED': 'FALA ODPARTA',
   'Night Foraging': 'Nocne żerowanie',
   'Most Wanted': 'List gończy',
   'Nest Guard': 'Strażnik gniazda',

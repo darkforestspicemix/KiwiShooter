@@ -6,6 +6,7 @@ import { relayout } from './overlay';
 import { DIFFICULTIES, nextDifficulty } from '../config/difficulty';
 import { loadDifficulty, saveDifficulty } from '../systems/difficulty';
 import { FRESH_RUN } from '../systems/run';
+import { DEFAULT_MODE } from '../config/modes';
 import { loadViewMode, otherMode, saveViewMode } from '../view/viewMode';
 import { loadView3D, view3dIfLoaded } from '../view3d/loader';
 import { crawlersOn, saveCrawlers } from '../systems/crawlers';
@@ -157,7 +158,7 @@ export class MenuScene extends Phaser.Scene {
     const bestLabel = heading(this, right, height * 0.085, '', 20 * k, C.dim, { letterSpacing: 2 }).setOrigin(1, 0);
     const bestValue = heading(this, right, height * 0.085 + 20 * k, '', 46 * k, C.gold).setOrigin(1, 0);
     const showBest = () => {
-      const best = readBest(loadDifficulty());
+      const best = readBest(loadDifficulty(), undefined, DEFAULT_MODE);
       bestLabel.setText(best > 0 ? t('BEST SCORE  ·  {level}', { level: t(DIFFICULTIES[loadDifficulty()].label) }) : '');
       bestValue.setText(best > 0 ? num(best) : '');
     };

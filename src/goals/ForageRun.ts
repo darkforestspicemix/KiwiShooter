@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import { Forage, Trail } from '../systems/goals';
 import type { Vec2 } from '../systems/movement';
 import { pickSpawnPoint } from '../systems/spawnPoint';
-import { GoalRun, type GoalArrows, type GoalHost, type GoalHud } from './GoalRun';
+import { GoalRun, type GoalArrows, type GoalHome, type GoalHost, type GoalHud } from './GoalRun';
 
 const F = GOALS.forage;
 
@@ -79,10 +79,19 @@ export class ForageRun extends GoalRun {
 
   arrows(): GoalArrows {
     const { kiwi } = this.host;
-    const enough = this.rules.carried >= F.carry || this.rules.carried + this.rules.delivered >= this.rules.need;
-    if (enough) return { go: [this.burrow], alarm: [] };
+    if (this.enough) return { go: [], alarm: [] };
     const near = [...this.grubs].sort((a, b) => dist(a.img, kiwi) - dist(b.img, kiwi)).slice(0, 2).map((g) => g.img);
-    return { go: this.rules.carried > 0 ? [this.burrow, ...near] : near, alarm: [] };
+    return { go: near, alarm: [] };
+  }
+
+  /** The burrow is hard to spot at night, so its sign is there from the start. */
+  home(): GoalHome {
+    return { at: this.burrow, picture: 'icon-burrow', call: this.enough };
+  }
+
+  /** A full load, or all that is still needed: nothing left to do but go home. */
+  private get enough(): boolean {
+    return this.rules.carried >= F.carry || this.rules.carried + this.rules.delivered >= this.rules.need;
   }
 
   private pick(g: { img: Phaser.GameObjects.Image }, now: number): void {

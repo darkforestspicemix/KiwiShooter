@@ -187,7 +187,7 @@ On every map, three of the five waves have a goal. Predators keep coming (fewer 
 
 | Goal | What to do | Easy / Medium / Hard |
 |---|---|---|
-| **Night Foraging** | Carry huhu grubs to your burrow before the time runs out. Five at a time at most; each one slows you down, a hit shakes some loose, and a full load is worth double points | 12 grubs in 117 s / 16 in 104 s / 20 in 90 s |
+| **Night Foraging** | Carry huhu grubs to your burrow before the time runs out. Five at a time at most; each one slows you down, a hit shakes some loose, and a full load is worth double points. A sign always points the way to the burrow and calls you home when you can carry no more | 12 grubs in 117 s / 16 in 104 s / 20 in 90 s |
 | **Most Wanted** | Beat one marked predator before it gets away. A *thief* runs and heals on your honey, a *ghost* vanishes when hurt, a *pack leader* is shielded by its guards | 78 s / 69 s / 60 s |
 | **Nest Guard** | Rats, stoats and hedgehogs carry off the three eggs. Stop the thief, then touch the egg to send it home. One egg left at the end is enough | hold for 39 s / 52 s / 65 s |
 

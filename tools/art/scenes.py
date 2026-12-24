@@ -859,10 +859,19 @@ def icon(name, px=192, samples=40):
                 m.data.materials[i] = gold.m
         lathe('base', (0, 0, -1.22), (0, 0, 1), [(0, 0.66), (0.10, 0.70), (0.16, 0.60), (0.40, 0.54), (0.46, 0.60), (0.56, 0.58), (0.56, 0)], stand, 48)
         lathe('band', (0, 0, -0.98), (0, 0, 1), [(0, 0.565), (0.0, 0.60), (0.09, 0.59), (0.09, 0.55)], gold.m, 48)
-    elif name in ('grub', 'egg', 'nest'):  # the game's own models, turned toward the camera
+    elif name in ('grub', 'egg', 'nest', 'burrow'):  # the game's own models, turned toward the camera
         from mathutils import Euler
         if name == 'nest':
             parts = [(T.nest(rng), (0, 0, -0.42), (0, 0.42, 0), 0.78)] + [(T.egg(), (0.05 + dx, dy, 0.02 + dz), (rx, 0.35, 0), 0.86) for dx, dy, dz, rx in ((0.10, -0.36, -0.28, 0.35), (0.10, 0.36, -0.28, -0.35), (-0.25, 0, -0.12, 0.0))]
+        elif name == 'burrow':  # a light in the doorway: home, readable at the size of a coin
+            objs = T.burrow(rng)
+            lamp = M.N('doorway')
+            lamp.to((1.0, 0.60, 0.16, 1), 'Base Color').to((1.0, 0.36, 0.03, 1), 'Emission Color').to(1.5, 'Emission Strength')
+            objs[1].data.materials[0] = lamp.m
+            moss = M.N('moss')
+            moss.to(moss.mix(moss.noise(3, 4), (0.05, 0.13, 0.015), (0.17, 0.30, 0.04)), 'Base Color').to(0.9, 'Roughness').to(moss.bump(moss.noise(24, 4), 0.5, 0.05), 'Normal')
+            objs[0].data.materials[0] = moss.m
+            parts = [(objs, (-0.2, 0, -0.55), (0, 0.12, math.pi / 2), 0.56)]
         elif name == 'egg':
             parts = [(T.egg(), (0, 0.22, -0.85), (0.24, 0.1, 0), 2.2)]
         else:
@@ -879,7 +888,7 @@ def icon(name, px=192, samples=40):
     print('saved icon', name)
 
 
-ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest', 'leaf', 'ember', 'glow', 'mud', 'wave', 'echo', 'lantern', 'dart', 'whip', 'pot', 'cactus', 'sand', 'vortex', 'flame', 'lavaball', 'steam', 'pocketgeyser', 'zap', 'buoy', 'blower', 'snowball', 'pincers', 'puffer', 'whirl', 'hive']
+ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest', 'burrow', 'leaf', 'ember', 'glow', 'mud', 'wave', 'echo', 'lantern', 'dart', 'whip', 'pot', 'cactus', 'sand', 'vortex', 'flame', 'lavaball', 'steam', 'pocketgeyser', 'zap', 'buoy', 'blower', 'snowball', 'pincers', 'puffer', 'whirl', 'hive']
 
 if __name__ == '__main__':
     what = sys.argv[1]

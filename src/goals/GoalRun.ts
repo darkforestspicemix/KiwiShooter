@@ -51,6 +51,15 @@ export interface GoalArrows {
   alarm: Vec2[];
 }
 
+/** The place to bring things back to, shown by a sign of its own. */
+export interface GoalHome {
+  at: Vec2;
+  /** Texture of the picture on the sign. */
+  picture: string;
+  /** Time to go there now. */
+  call: boolean;
+}
+
 /** One goal being played: its things on the map, what predators do about them, and whether it is settled. */
 export abstract class GoalRun {
   abstract readonly kind: GoalKind;
@@ -73,6 +82,9 @@ export abstract class GoalRun {
   abstract update(now: number): void;
   abstract hud(): GoalHud;
   abstract arrows(): GoalArrows;
+  home(): GoalHome | null {
+    return null;
+  }
   /** What this predator should be doing instead of hunting the kiwi; null: hunt. */
   errand(_e: Enemy): Errand | null {
     return null;

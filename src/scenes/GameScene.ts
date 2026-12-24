@@ -43,6 +43,7 @@ import { SlotBar, type Slot } from '../ui/SlotBar';
 import { TouchControls } from '../ui/TouchControls';
 import { isTouch } from '../view/stage';
 import { weaponIcon } from '../ui/theme';
+import { HomeSign } from '../ui/HomeSign';
 import { OffscreenArrows } from '../ui/OffscreenArrows';
 import { Portals } from '../ui/Portals';
 import { ChargeMeter } from '../systems/abilities';
@@ -238,6 +239,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
   private goalsWon = 0;
   private goArrows!: OffscreenArrows;
   private alarmArrows!: OffscreenArrows;
+  private homeSign!: HomeSign;
   private nightShade!: Phaser.GameObjects.Rectangle;
   /** Time spent fighting. */
   private fightMs = 0;
@@ -438,6 +440,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     this.portals = new Portals(this);
     this.goArrows = new OffscreenArrows(this, 3, 'arrow-goal');
     this.alarmArrows = new OffscreenArrows(this, 3);
+    this.homeSign = new HomeSign(this);
     this.nightShade = this.add.rectangle(0, 0, WORLD.width, WORLD.height, 0x040c22, 1).setOrigin(0, 0).setDepth(22).setAlpha(0);
     this.pickupDirector.start(this.now);
     this.bindWeaponKeys();
@@ -552,6 +555,7 @@ export class GameScene extends Phaser.Scene implements EnemyHost {
     const way = this.goal?.arrows() ?? { go: [], alarm: [] };
     this.goArrows.update(way.go, time, project);
     this.alarmArrows.update(way.alarm, time, project);
+    this.homeSign.update(this.goal?.outcome ? null : (this.goal?.home() ?? null), this.kiwi, time, project);
     this.fadeCanopies();
     this.footsteps(line);
     this.updatePickups(time);

@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import { worldTextures } from './worldTextures';
 
-const PORTRAITS = ['kiwi', 'rat', 'cat', 'possum', 'dog', 'stoat', 'matriarch', 'hedgehog', 'bighog', 'boar', 'stag', 'whitepossum', 'goat', 'ferret', 'wallaby', 'skitter', 'spider', 'centipede', 'leech', 'lizard', 'basilisk', 'croc', 'rattler', 'viper', 'scorpion', 'cobra', 'salamander', 'beetle', 'toad', 'dartfrog', 'eel', 'otter'];
-const ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest', 'leaf', 'glow', 'ember', 'mud', 'wave', 'echo', 'lantern', 'dart', 'whip', 'pot', 'cactus', 'sand', 'vortex', 'flame', 'lavaball', 'steam', 'pocketgeyser', 'zap', 'buoy'];
+const PORTRAITS = ['kiwi', 'rat', 'cat', 'possum', 'dog', 'stoat', 'matriarch', 'hedgehog', 'bighog', 'boar', 'stag', 'whitepossum', 'goat', 'ferret', 'wallaby', 'skitter', 'spider', 'centipede', 'leech', 'lizard', 'basilisk', 'croc', 'rattler', 'viper', 'scorpion', 'cobra', 'salamander', 'beetle', 'toad', 'dartfrog', 'eel', 'otter', 'hare', 'tahr', 'crab', 'octopus', 'jellyfish', 'wasp', 'weasel'];
+const ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest', 'leaf', 'glow', 'ember', 'mud', 'wave', 'echo', 'lantern', 'dart', 'whip', 'pot', 'cactus', 'sand', 'vortex', 'flame', 'lavaball', 'steam', 'pocketgeyser', 'zap', 'buoy', 'blower', 'snowball', 'pincers', 'puffer', 'whirl', 'hive'];
 
 /** Loads the pictures (menus, icons) and draws the 2D view's sprites in code. A picture that fails to load is simply not shown. */
 export class BootScene extends Phaser.Scene {

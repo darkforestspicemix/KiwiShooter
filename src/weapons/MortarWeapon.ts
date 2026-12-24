@@ -8,6 +8,11 @@ export type BlastHandler = (x: number, y: number, radius: number, damage: number
 export type StandHandler = (at: { x: number; y: number }, ms: number) => void;
 export type LaunchHandler = (from: { x: number; y: number }, to: { x: number; y: number }, flightMs: number) => void;
 
+/** It lies there until someone steps on it. `burst` sets it off. */
+export type MineHandler = (at: { x: number; y: number }, burst: () => void) => void;
+/** It rolls there along the ground. `burst` is for wherever it ends. */
+export type RollHandler = (from: { x: number; y: number }, angle: number, far: number, burst: (at: { x: number; y: number }) => void) => void;
+
 /** Lobs an egg over obstacles to the aim point; it bursts on landing. The lantern first stands there for a while. */
 export class MortarWeapon extends Weapon<MortarWeaponStats> {
   constructor(
@@ -17,14 +22,25 @@ export class MortarWeapon extends Weapon<MortarWeaponStats> {
     private onLaunch: LaunchHandler = () => {},
     private onStand: StandHandler = () => {},
     private onCloud: (at: { x: number; y: number }) => void = () => {},
+    private onMine: MineHandler = () => {},
+    private onRoll: RollHandler = () => {},
   ) {
     super(stats);
   }
 
   protected fire(origin: Phaser.Math.Vector2, _angle: number, aim: Phaser.Math.Vector2): void {
-    const { minRangePx, rangePx, flightMs, blastRadius, damage, look, lureMs, cloud, again } = this.stats;
+    const { minRangePx, rangePx, flightMs, blastRadius, damage, look, lureMs, cloud, again, roll, trip } = this.stats;
     const target = clampToRange(origin, aim, minRangePx, rangePx);
     const scene = this.scene;
+    if (roll) {
+      const far = Math.hypot(target.x - origin.x, target.y - origin.y);
+      this.onRoll(origin, Math.atan2(target.y - origin.y, target.x - origin.x), far, (at) => {
+        this.burst(at.x, at.y);
+        this.onBlast(at.x, at.y, blastRadius, damage);
+        this.clusterBlasts(at.x, at.y);
+      });
+      return;
+    }
     this.onLaunch(origin, target, flightMs);
 
     // Where it will land, so the player can read the shot.
@@ -55,6 +71,10 @@ export class MortarWeapon extends Weapon<MortarWeaponStats> {
           if (last) this.clusterBlasts(target.x, target.y);
           if (cloud) this.onCloud(target);
         };
+        if (trip) {
+          marker.setVisible(false); // it isn't going off just yet
+          return this.onMine(target, () => burst());
+        }
         if (again) {
           // The first one straight away, the others from where it stands.
           burst(false);

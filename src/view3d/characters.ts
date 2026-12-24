@@ -479,6 +479,13 @@ export const CHARACTERS: Record<CharacterId, CharacterFactory> = {
   dartfrog: rat,
   eel: rat,
   otter: () => stoatBody('stoat'),
+  hare: rat,
+  tahr: boar,
+  crab: () => hedgehogBody('hedgehog'),
+  octopus: () => hedgehogBody('hedgehog'),
+  jellyfish: () => hedgehogBody('hedgehog'),
+  wasp: rat,
+  weasel: () => stoatBody('stoat'),
 };
 
 export function buildCharacter(id: CharacterId): CharacterRig {

@@ -55,7 +55,7 @@ The best score is kept separately for each. All the numbers are in `src/config/d
 | 2 | Kauri Scatter | Short-range fan of 6 seeds with knockback. Clears space when swarmed. |
 | 3 | Moa Egg Mortar | Lobbed over obstacles to the crosshair; area damage. Best on packs. |
 
-Some maps swap slots 2 and 3 as well (your upgrades carry over). So far:
+Every map but the first swaps slots 2 and 3 as well (your upgrades carry over):
 
 | Map | Key | Weapon | Role |
 |---|---|---|---|
@@ -69,6 +69,12 @@ Some maps swap slots 2 and 3 as well (your upgrades carry over). So far:
 | Volcano | 3 | Lava Ball | Bursts, and leaves a burning pool. Frogs jump over it, salamanders don't mind it. |
 | Geyser Fields | 2 | Steam Jet | Blows everyone in front of you far away, and you back a step: hop away while you shoot. |
 | Geyser Fields | 3 | Pocket Geyser | Stands where it lands and goes off three times, throwing whoever is on it into the air. |
+| Winter Alps | 2 | Snow Blower | A steady gust of snow up close. Whoever is hit slows down, and after nine hits freezes solid in a block of ice for 1.5 s. |
+| Winter Alps | 3 | Rolling Snowball | Rolls along the ground and grows, pushing everyone out of the way, then bursts. |
+| The Coast | 2 | Pincers | Two claws, short reach. They go straight through shells and spines, and turn crabs on their backs. |
+| The Coast | 3 | Pufferfish Mine | Lies in wait for up to 7 s. When someone comes close it blows itself up, bursts, and sends spines in every direction. |
+| Autumn Forest | 2 | Leaf Whirl | A slow, wide whirl of leaves: hits again and again, takes the small ones along, makes them dizzy and sweeps up shots. |
+| Autumn Forest | 3 | Beehive | Stands there for 3.4 s while its bees go after whoever is near, then bursts. |
 | Stormy Fiord | 2 | Sparker | Three sparks that jump from one predator to the next and stop them for a moment. |
 | Stormy Fiord | 3 | Storm Buoy | Floats there for almost 3 s, striking everyone near with lightning in turn, then bursts. |
 
@@ -76,7 +82,7 @@ Each weapon keeps its own cooldown, so switching never resets it.
 
 ## Predators
 
-Don't like spiders? **Spiders: off** in the menu (**B**) sends rats, possums and dogs in their place (scorpions and big beetles count as spiders).
+Don't like spiders? **Spiders: off** in the menu (**B**) sends rats, possums and dogs in their place (scorpions, big beetles and wasps count as spiders).
 
 | Predator | From wave | Behaviour | How to beat it |
 |---|---|---|---|
@@ -100,6 +106,13 @@ Don't like spiders? **Spiders: off** in the menu (**B**) sends rats, possums and
 | Fire Salamander | 11 (volcano) | Slow. Its throat glows (**!**), then it sweeps a jet of fire after you. Fire and lava do nothing to it | Run round behind it; it turns slowly |
 | Bombardier Beetle | 12 (volcano) | Turns its back on you and lets off three boiling puffs (**!**). Beaten, it blows up a second later | Step aside; finish it off among its friends, the bang hurts them more than you |
 | Giant Otter | 11 (fiord) | Slides past on its belly (**!**), bounces off trees, stands up and throws a stone | Jump aside, then hit it while it stands there |
+| Snow Hare | 6 (Alps) | Zigzags at a distance, turns its back (**!**) and kicks three snowballs that numb the legs, then lies down flat | Step aside when it turns; freeze it with the Snow Blower |
+| Tahr | 7 (Alps) | Starts a snowball that grows as it rolls (**!**) and flattens other predators too; up close it rears up and butts | Step off the line, or shoot the ball apart |
+| Shore Crab | 11 (coast) | Circles sideways, raises its claws (**!**), dashes in and holds on. Its shell stops more than half of every shot | Pincers or a blast turn it over: its belly takes 1.7×. Dodge to break free |
+| Jellyfish | 12 (coast) | Drifts in as a group; stings everyone near while it glows (pink ring) | Shoot from afar, keep out of the rings |
+| Octopus | 13 (coast) | Hard to see; shows its colours (**!**) and throws ink (red circle) that leaves a slowing pool; shoots off when hurt | Hit it while it takes aim |
+| Wasp | 6 (Autumn Forest) | A swarm circles overhead and dives one by one (**!**) | Shoot the one that stops; the Leaf Whirl sweeps up the rest |
+| Weasel | 7 (Autumn Forest) | Dances (**!**), bites three times, rolls out of the way of shots, hides in leaf piles when hurt | Shoot when the dance is over |
 | Electric Eel | 12 (fiord) | Travels from puddle to puddle, then gives everything in the red circle a shock (**!**) that numbs your legs. Lightning charges it up | Keep off the puddles and out of the circle; after a shock its battery is flat |
 | **Wild Boar** (boss) | 5 | Charges, stomps (red circle), squeals for rats. Enraged below 40% health | Step out of the circle or dodge through it; make it charge into a tree to stun it and deal 1.5× damage |
 
@@ -216,6 +229,7 @@ Best with headphones: every sound comes from where it happens, so a growl on the
 | Every map its own predators and weapons: the Caves (skitters, spiders, centipedes, Echo Blaster, Glow-worm Lantern) | ✅ |
 | Two new maps: the Swamp (leeches, monitor lizards, basilisks, the Old Crocodile) and the Desert (rattlesnakes, vipers, scorpions, the King Cobra), each with three weapons of its own | ✅ |
 | New animals and weapons for the Volcano (fire salamanders, bombardier beetles), the Geyser Fields (mud toads, dart frogs) and the Fiord (electric eels, giant otters) | ✅ |
+| New animals and weapons for the Alps (snow hares, tahrs), the Coast (crabs, jellyfish, octopuses) and the Autumn Forest (wasps, weasels) | ✅ |
 
 What's next, and the decisions behind it: [docs/ROADMAP.md](docs/ROADMAP.md).
 

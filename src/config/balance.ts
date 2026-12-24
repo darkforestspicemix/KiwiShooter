@@ -44,6 +44,10 @@ export interface BulletWeaponStats extends BaseWeaponStats {
   hitRadius?: number; // wider than its picture's middle line: a wave rather than a bullet
   startlePx?: number; // firing it shakes whatever hangs from the ceiling loose, this far around
   recoilPx?: number; // firing it throws the kiwi back this far
+  freeze?: { hits: number; ms: number }; // this many hits in quick succession, and it stands there like a block of ice
+  crack?: boolean; // goes straight through shells and spines
+  dizzyMs?: number; // whoever is light enough goes round and round for this long
+  rehitMs?: number; // hits the same one again and again, this often
   knockback: number; // push speed (px/s) given to an enemy on hit; 0 = none
   stunMs: number; // how long a knocked-back enemy stops chasing
 }
@@ -70,9 +74,17 @@ export interface MortarWeaponStats extends BaseWeaponStats {
   toss?: { px: number; ms: number; dazeMs: number };
   /** While it stands there, lightning goes from it to one predator after another (Storm Buoy). */
   zap?: { px: number; everyMs: number; damage: number; stunMs: number };
+  /** Rolls along the ground instead of flying, and grows (Rolling Snowball). */
+  roll?: { speed: number; fromRadius: number; toRadius: number; growPx: number; damage: number; push: number };
+  /** Lies there until someone steps close, or `lureMs` is up (Pufferfish Mine). */
+  trip?: { px: number; fuseMs: number };
+  /** Spines fly out all round when it bursts. */
+  spines?: { count: number; damage: number; rangePx: number };
+  /** While it stands there, bees go after whoever is near (Beehive). */
+  bees?: { px: number; everyMs: number; damage: number; speed: number; lifetimeMs: number };
 }
 
-export type MortarLook = 'lantern' | 'pot' | 'vortex' | 'lavaball' | 'geyser' | 'buoy';
+export type MortarLook = 'lantern' | 'pot' | 'vortex' | 'lavaball' | 'geyser' | 'buoy' | 'puffer' | 'hive';
 
 /** Flies out, then back to the kiwi, passing through enemies (each can be hit once per pass). */
 export interface BoomerangWeaponStats extends BaseWeaponStats {
@@ -489,6 +501,108 @@ export const WEAPONS = {
     lureMs: 2700,
     zap: { px: 235, everyMs: 380, damage: 17, stunMs: 420 },
   },
+  /** Winter Alps, slot 2. */
+  snowBlower: {
+    kind: 'bullet',
+    name: 'Snow Blower',
+    short: 'Blower',
+    texture: 'flurry',
+    fireIntervalMs: 105,
+    bulletSpeed: 500,
+    rangePx: 240,
+    damage: 7,
+    pellets: 1,
+    spreadDeg: 30,
+    knockback: 0,
+    stunMs: 0,
+    pierce: 99,
+    hitRadius: 19,
+    slowMul: 0.45,
+    slowMs: 900,
+    freeze: { hits: 9, ms: 1500 },
+  },
+  /** Winter Alps, slot 3. */
+  rollingSnowball: {
+    kind: 'mortar',
+    name: 'Rolling Snowball',
+    short: 'Snowball',
+    fireIntervalMs: 1900,
+    minRangePx: 120,
+    rangePx: 560,
+    flightMs: 1000,
+    damage: 36,
+    blastRadius: 108,
+    roll: { speed: 430, fromRadius: 15, toRadius: 42, growPx: 420, damage: 20, push: 330 },
+  },
+  /** The Coast, slot 2. */
+  pincers: {
+    kind: 'bullet',
+    name: 'Pincers',
+    short: 'Pincers',
+    texture: 'pincers',
+    fireIntervalMs: 620,
+    bulletSpeed: 820,
+    rangePx: 150,
+    damage: 20,
+    pellets: 2, // both claws, up close
+    spreadDeg: 30,
+    knockback: 120,
+    stunMs: 240,
+    pierce: 99,
+    hitRadius: 25,
+    crack: true,
+  },
+  /** The Coast, slot 3. */
+  pufferMine: {
+    kind: 'mortar',
+    name: 'Pufferfish Mine',
+    short: 'Puffer',
+    fireIntervalMs: 1900,
+    minRangePx: 60,
+    rangePx: 540,
+    flightMs: 500,
+    damage: 38,
+    blastRadius: 105,
+    look: 'puffer',
+    lureMs: 7000,
+    trip: { px: 84, fuseMs: 360 },
+    spines: { count: 14, damage: 13, rangePx: 250 },
+  },
+  /** Autumn Forest, slot 2. */
+  leafWhirl: {
+    kind: 'bullet',
+    name: 'Leaf Whirl',
+    short: 'Whirl',
+    texture: 'leafwhirl',
+    fireIntervalMs: 940,
+    bulletSpeed: 330,
+    rangePx: 400,
+    damage: 15,
+    pellets: 1,
+    spreadDeg: 2,
+    knockback: 210, // takes the small ones along
+    stunMs: 200,
+    pierce: 99,
+    hitRadius: 36,
+    parry: true,
+    dizzyMs: 520,
+    rehitMs: 260,
+  },
+  /** Autumn Forest, slot 3. */
+  beehive: {
+    kind: 'mortar',
+    name: 'Beehive',
+    short: 'Hive',
+    fireIntervalMs: 2900,
+    minRangePx: 80,
+    rangePx: 540,
+    flightMs: 520,
+    damage: 26,
+    blastRadius: 100,
+    look: 'hive',
+    lureMs: 3400,
+    bees: { px: 330, everyMs: 340, damage: 13, speed: 330, lifetimeMs: 2400 },
+  },
 } as const satisfies Record<string, WeaponStats>;
 
 /** Crate weapons: 15 s in a temporary slot 4. */
@@ -538,7 +652,7 @@ export const OBSTACLES = {
   spawnClearRadius: 200, // keep the spawn point free
 };
 
-export type EnemyKind = 'rat' | 'cat' | 'possum' | 'dog' | 'boar' | 'stoat' | 'matriarch' | 'hedgehog' | 'bighog' | 'stag' | 'whitepossum' | 'goat' | 'ferret' | 'wallaby' | 'skitter' | 'spider' | 'centipede' | 'leech' | 'lizard' | 'basilisk' | 'croc' | 'rattler' | 'viper' | 'scorpion' | 'cobra' | 'salamander' | 'beetle' | 'toad' | 'dartfrog' | 'eel' | 'otter';
+export type EnemyKind = 'rat' | 'cat' | 'possum' | 'dog' | 'boar' | 'stoat' | 'matriarch' | 'hedgehog' | 'bighog' | 'stag' | 'whitepossum' | 'goat' | 'ferret' | 'wallaby' | 'skitter' | 'spider' | 'centipede' | 'leech' | 'lizard' | 'basilisk' | 'croc' | 'rattler' | 'viper' | 'scorpion' | 'cobra' | 'salamander' | 'beetle' | 'toad' | 'dartfrog' | 'eel' | 'otter' | 'hare' | 'tahr' | 'crab' | 'octopus' | 'jellyfish' | 'wasp' | 'weasel';
 
 export interface EnemyStats {
   kind: EnemyKind;
@@ -882,6 +996,83 @@ export const ENEMIES: Record<EnemyKind, EnemyStats> = {
     contactIntervalMs: 700,
     score: 35,
     knockbackTaken: 0.7,
+  },
+  hare: {
+    kind: 'hare',
+    name: 'Snow Hare',
+    maxHealth: 36,
+    speed: 205,
+    radius: 13,
+    contactDamage: 6,
+    contactIntervalMs: 700,
+    score: 20,
+    knockbackTaken: 1,
+  },
+  tahr: {
+    kind: 'tahr',
+    name: 'Tahr',
+    maxHealth: 118,
+    speed: 92,
+    radius: 22,
+    contactDamage: 10,
+    contactIntervalMs: 800,
+    score: 50,
+    knockbackTaken: 0.2,
+  },
+  crab: {
+    kind: 'crab',
+    name: 'Shore Crab',
+    maxHealth: 84,
+    speed: 165,
+    radius: 19,
+    contactDamage: 11,
+    contactIntervalMs: 800,
+    score: 40,
+    knockbackTaken: 0.5,
+  },
+  octopus: {
+    kind: 'octopus',
+    name: 'Octopus',
+    maxHealth: 84,
+    speed: 88,
+    radius: 18,
+    contactDamage: 11,
+    contactIntervalMs: 800,
+    score: 45,
+    knockbackTaken: 0.4,
+  },
+  jellyfish: {
+    kind: 'jellyfish',
+    name: 'Jellyfish',
+    maxHealth: 30,
+    speed: 88,
+    radius: 14,
+    contactDamage: 0,
+    contactIntervalMs: 900,
+    score: 12,
+    knockbackTaken: 0.8,
+  },
+  wasp: {
+    kind: 'wasp',
+    name: 'Wasp',
+    maxHealth: 16,
+    speed: 200,
+    radius: 11,
+    contactDamage: 0,
+    contactIntervalMs: 800,
+    score: 10,
+    knockbackTaken: 1,
+  },
+  weasel: {
+    kind: 'weasel',
+    name: 'Weasel',
+    maxHealth: 54,
+    speed: 185,
+    radius: 13,
+    contactDamage: 7,
+    contactIntervalMs: 700,
+    score: 30,
+    knockbackTaken: 0.9,
   },
   boar: {
     kind: 'boar',
@@ -1309,6 +1500,132 @@ export const OTTER = {
   againMs: [900, 1700] as [number, number],
 };
 
+/** Winter Alps: zigzags about at a distance, turns its back and kicks snowballs, or lies down and is gone. */
+export const HARE = {
+  hopMs: 230,
+  zigzag: 0.85, // radians to either side
+  zigMs: [280, 620] as [number, number],
+  nearPx: 210, // keeps this far off...
+  farPx: 320, // ...and no further
+  kickRange: 390,
+  turnMs: 520, // its back to you: here it comes
+  balls: 3,
+  arcDeg: 30,
+  ballSpeed: 360,
+  ballRange: 460,
+  ballDamage: 5,
+  numbMul: 0.62, // the kiwi walks at this share of its speed...
+  numbMs: 900, // ...for this long
+  kickRestMs: 520,
+  lieChance: 0.55,
+  lieMs: [900, 1700] as [number, number],
+  againMs: [1300, 2400] as [number, number],
+};
+
+/** A snowball that rolls along the ground, whoever set it off. */
+export const TAHR = {
+  ballRange: 430,
+  ballMinPx: 150,
+  pawMs: 820, // pawing the snow: step off the line
+  ballSpeed: 285,
+  ballFrom: 13,
+  ballTo: 36,
+  ballGrowPx: 330,
+  ballFar: 640,
+  ballHealth: 42, // shoot it apart
+  ballDamage: 13,
+  ballShove: 120,
+  ballEnemyDamage: 30, // it doesn't care who is in the way
+  ballEnemyDazeMs: 900,
+  hornRange: 130,
+  rearMs: 560, // up on its hind legs
+  buttSpeed: 460,
+  buttPx: 165,
+  buttDamage: 14,
+  buttShove: 170,
+  restMs: 950,
+  againMs: 1900,
+};
+
+/** The Coast: sideways round the kiwi, claws up, and in. On its back it is helpless. */
+export const CRAB = {
+  circlePx: 230,
+  shell: 0.42, // of the damage gets through...
+  bellyMul: 1.7, // ...unless it lies on its back
+  flipMs: 1900,
+  flipPush: 260, // knocked harder than this, it goes over
+  pinchRange: 260,
+  raiseMs: 580,
+  dashSpeed: 570,
+  dashPastPx: 45,
+  pinchDamage: 15,
+  holdMul: 0.12, // it doesn't let go...
+  holdMs: 850, // ...for this long, unless the kiwi dodges
+  restMs: 620,
+  againMs: 1300,
+};
+
+/** The Coast: hard to see, throws ink, and leaves in a cloud of it when it is hurt. */
+export const OCTOPUS = {
+  inkRange: 370,
+  aimMs: 640, // shows its colours
+  inkMs: 720, // in the air
+  lead: 0.5, // throws at where the kiwi will be by half the way
+  inkRadius: 78,
+  inkDamage: 13,
+  puddleMs: 3600,
+  puddleSlow: 0.5,
+  restMs: 900,
+  againMs: 1100,
+  jetBelow: 0.55, // of its health: off it goes, once
+  jetSpeed: 470,
+  jetMs: 620,
+  swimMul: 1.5, // in the tide, where others wade
+};
+
+/** The Coast: a drifting group. Don't touch, above all not while it glows. */
+export const JELLYFISH = {
+  driftMs: 1500,
+  warnMs: 420, // lights up
+  litMs: 1000,
+  stingPx: 38, // beyond the kiwi itself
+  stingDamage: 10,
+  numbMul: 0.6,
+  numbMs: 800,
+  sway: 0.45,
+};
+
+/** Autumn Forest: a swarm circles overhead, and one after another comes down. */
+export const WASP = {
+  orbitPx: [150, 225] as [number, number],
+  aimMs: 420,
+  diveRange: 290,
+  diveSpeed: 540,
+  divePastPx: 80,
+  diveDamage: 8,
+  againMs: [1200, 3000] as [number, number],
+};
+
+/** Autumn Forest: dances until you don't know where to look, then bites three times. Steps aside when shot at. */
+export const WEASEL = {
+  danceRange: 205,
+  danceMs: 820,
+  danceSpeed: 90,
+  bites: 3,
+  biteMs: 230,
+  bitePx: 128,
+  biteGapMs: 170,
+  biteDamage: 11,
+  restMs: 750,
+  againMs: [700, 1400] as [number, number],
+  dodgePx: 120, // a shot this close, coming its way
+  dodgeMs: 270,
+  dodgeSpeed: 430,
+  dodgeEveryMs: 2300,
+  hideBelow: 0.5, // of its health: into the nearest pile of leaves, once
+  hidePx: 420,
+};
+
 export type CobraAttack = 'spit' | 'strike' | 'circle' | 'call';
 
 /** The King Cobra, boss of the Desert. */
@@ -1641,6 +1958,7 @@ export const AUTUMN = {
   piles: 15,
   pileRadius: 46,
   hideChance: 0.4, // of the predators arriving, while there is a pile to hide in
+  weaselHideChance: 0.75, // they know the forest best
   minHideFromKiwi: 240,
   noticePx: 160, // it stirs when the kiwi comes this close...
   stirMs: 650, // ...and jumps out after this (Difficulty.warn scales it)
@@ -1739,32 +2057,31 @@ export const BUSH_MIX: EnemyMixEntry[] = [
   { kind: 'dog', fromWave: 4, weight: 1.5, weightPerWave: 0.5, hint: 'Dogs charge in a line. Make them hit a tree!' },
 ];
 
-/** Winter Alps (waves 6-10): stoats join; everything else is already known. */
+/** Winter Alps (waves 6-10): whoever likes the snow. */
 export const WINTER_MIX: EnemyMixEntry[] = [
-  { kind: 'stoat', fromWave: 6, weight: 7, weightPerWave: 0.5, hint: STOAT_HINT },
   { kind: 'rat', fromWave: 6, weight: 4, weightPerWave: 0 },
-  { kind: 'cat', fromWave: 6, weight: 3, weightPerWave: 0.3 },
-  { kind: 'possum', fromWave: 6, weight: 2.5, weightPerWave: 0.3 },
-  { kind: 'dog', fromWave: 7, weight: 1.5, weightPerWave: 0.4 },
+  { kind: 'stoat', fromWave: 6, weight: 3.4, weightPerWave: 0.2, hint: STOAT_HINT },
+  { kind: 'hare', fromWave: 6, weight: 3.4, weightPerWave: 0.2, hint: 'A hare that turns its back is about to kick snow. The Snow Blower freezes it to the spot!' },
+  { kind: 'tahr', fromWave: 7, weight: 2, weightPerWave: 0.4, hint: 'The tahr sends a snowball rolling, and it flattens everyone. Step off the line, or shoot it apart!' },
+  { kind: 'cat', fromWave: 8, weight: 1.2, weightPerWave: 0 },
 ];
 
-/** Coast (waves 11-15): hedgehogs join. */
+/** Coast (waves 11-15): what the tide brings in, a new one each wave. */
 export const COAST_MIX: EnemyMixEntry[] = [
-  { kind: 'hedgehog', fromWave: 11, weight: 4, weightPerWave: 0.4, hint: HEDGEHOG_HINT },
-  { kind: 'stoat', fromWave: 11, weight: 4, weightPerWave: 0.3, hint: STOAT_HINT },
-  { kind: 'rat', fromWave: 11, weight: 4, weightPerWave: 0 },
-  { kind: 'cat', fromWave: 11, weight: 2.5, weightPerWave: 0.3 },
-  { kind: 'possum', fromWave: 11, weight: 2, weightPerWave: 0.3 },
-  { kind: 'dog', fromWave: 12, weight: 1.5, weightPerWave: 0.4 },
+  { kind: 'rat', fromWave: 11, weight: 3.4, weightPerWave: 0 },
+  { kind: 'hedgehog', fromWave: 11, weight: 2, weightPerWave: 0, hint: HEDGEHOG_HINT },
+  { kind: 'crab', fromWave: 11, weight: 3.8, weightPerWave: 0.2, hint: 'A crab has a hard shell and a soft belly. The Pincers turn it over!' },
+  { kind: 'jellyfish', fromWave: 12, weight: 3, weightPerWave: 0.1, hint: 'Jellyfish drift in slowly. Keep away from the ones that glow!' },
+  { kind: 'octopus', fromWave: 13, weight: 2.4, weightPerWave: 0.3, hint: 'Did that sand just move? An octopus! Step out of the circle before the ink lands.' },
 ];
 
-/** Autumn Forest (waves 6-10): hedgehogs join. */
+/** Autumn Forest (waves 6-10): what buzzes, and what dances. */
 export const AUTUMN_MIX: EnemyMixEntry[] = [
-  { kind: 'hedgehog', fromWave: 6, weight: 3.5, weightPerWave: 0.3, hint: HEDGEHOG_HINT },
-  { kind: 'rat', fromWave: 6, weight: 6, weightPerWave: 0 },
-  { kind: 'cat', fromWave: 6, weight: 3.5, weightPerWave: 0.3 },
-  { kind: 'possum', fromWave: 6, weight: 2.5, weightPerWave: 0.3 },
-  { kind: 'dog', fromWave: 7, weight: 1.5, weightPerWave: 0.4 },
+  { kind: 'rat', fromWave: 6, weight: 4, weightPerWave: 0 },
+  { kind: 'hedgehog', fromWave: 6, weight: 2.2, weightPerWave: 0.1, hint: HEDGEHOG_HINT },
+  { kind: 'wasp', fromWave: 6, weight: 3.6, weightPerWave: 0.1, hint: 'Wasps circle, and dive one by one. The Leaf Whirl sweeps up the whole swarm!' },
+  { kind: 'weasel', fromWave: 7, weight: 3, weightPerWave: 0.4, hint: 'Weasels dance, and step aside when shot at. The Leaf Whirl is too wide to dodge!' },
+  { kind: 'possum', fromWave: 8, weight: 1.2, weightPerWave: 0 },
 ];
 
 /**
@@ -1823,10 +2140,10 @@ export const FIORD_MIX: EnemyMixEntry[] = [
 ];
 
 /** Enemies that arrive in packs rather than alone. */
-export const PACK_KINDS: EnemyKind[] = ['rat', 'stoat', 'skitter', 'leech', 'dartfrog'];
+export const PACK_KINDS: EnemyKind[] = ['rat', 'stoat', 'skitter', 'leech', 'dartfrog', 'jellyfish', 'wasp'];
 
 /** No more than this many of these at once: each takes some watching. */
-export const MOST_AT_ONCE: Partial<Record<EnemyKind, number>> = { spider: 4, centipede: 3, lizard: 5, basilisk: 5, viper: 4, scorpion: 4, salamander: 3, beetle: 4, toad: 4, eel: 3, otter: 4 };
+export const MOST_AT_ONCE: Partial<Record<EnemyKind, number>> = { spider: 4, centipede: 3, lizard: 5, basilisk: 5, viper: 4, scorpion: 4, salamander: 3, beetle: 4, toad: 4, eel: 3, otter: 4, hare: 6, tahr: 3, crab: 4, octopus: 3, jellyfish: 9, wasp: 9, weasel: 4 };
 
 export const SPAWNER = {
   /** Minions a boss calls in get this share of the wave's extra health (0.5: x2 instead of x3 at wave 15). */
@@ -1888,7 +2205,7 @@ export const GOALS = {
   nest: {
     eggs: 3,
     seconds: 65,
-    raiders: ['rat', 'stoat', 'hedgehog', 'skitter', 'lizard'] as EnemyKind[], // the others keep the kiwi busy
+    raiders: ['rat', 'stoat', 'hedgehog', 'skitter', 'lizard', 'hare', 'crab', 'weasel'] as EnemyKind[], // the others keep the kiwi busy
     maxRaiders: 4, // after the eggs at the same time; Difficulty.goalNeed scales it
     othersShare: 0.4, // cats, dogs and possums: never more of the crowd than this, so thieves keep coming
     thiefSpeed: 80, // px/s at most, whoever it is: an egg is heavy

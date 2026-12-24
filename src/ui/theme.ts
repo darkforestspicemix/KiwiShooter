@@ -174,6 +174,7 @@ const ICON: Record<string, string> = {
   Fern: 'fern', Frost: 'frost', Pāua: 'paua', Scatter: 'kauri', Mortar: 'mortar', Hail: 'hail', Boomerang: 'boomerang', Huhu: 'huhu', Leaf: 'leaf', Glow: 'glow', Ember: 'ember', Mud: 'mud', Wave: 'wave', Echo: 'echo', Lantern: 'lantern',
   Dart: 'dart', Whip: 'whip', Spores: 'pot', Cactus: 'cactus', Sand: 'sand', Vortex: 'vortex',
   Flame: 'flame', Lava: 'lavaball', Steam: 'steam', Geyser: 'pocketgeyser', Spark: 'zap', Buoy: 'buoy',
+  Blower: 'blower', Snowball: 'snowball', Pincers: 'pincers', Puffer: 'puffer', Whirl: 'whirl', Hive: 'hive',
 };
 
 /** Texture of a weapon's picture, from its short name. */

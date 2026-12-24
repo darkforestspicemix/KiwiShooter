@@ -22,14 +22,19 @@ interface Vortex extends Vec2 {
   how: NonNullable<MortarWeaponStats['pull']>;
 }
 
-/** Stands there and does something: a pocket geyser between two eruptions, a storm buoy. */
+/** Stands there and does something: a pocket geyser between two eruptions, a storm buoy, a mine, a beehive. */
 interface Stand extends Vec2 {
   img: Phaser.GameObjects.Image;
-  kind: 'geyser' | 'buoy';
+  kind: 'geyser' | 'buoy' | 'puffer' | 'hive';
   since: number;
   until: number;
   next: number;
   zap: MortarWeaponStats['zap'] | null;
+  bees: MortarWeaponStats['bees'] | null;
+  /** A mine: who it goes off for, and what then. Once it swells up, `litAt` says since when. */
+  trip: MortarWeaponStats['trip'] | null;
+  litAt: number;
+  burst?: () => void;
   /** When it last struck each. */
   struck: WeakMap<Enemy, number>;
 }
@@ -45,6 +50,7 @@ export class Fields {
     private hurt: (e: Enemy, damage: number) => void,
     private emit: (e: ViewEvent) => void,
     private spark: (path: Vec2[], from?: number) => void,
+    private bee: (from: Vec2, to: Vec2, how: NonNullable<MortarWeaponStats['bees']>) => void = () => {},
   ) {}
 
   addCloud(at: Vec2, r: number, how: Cloud['how'], now: number): void {
@@ -72,10 +78,16 @@ export class Fields {
     sfx.play('vortex', at);
   }
 
-  addStand(kind: Stand['kind'], at: Vec2, ms: number, now: number, zap: Stand['zap'] = null): void {
+  addStand(kind: Stand['kind'], at: Vec2, ms: number, now: number, { zap = null, bees = null }: { zap?: Stand['zap']; bees?: Stand['bees'] } = {}): void {
     const img = this.scene.add.image(at.x, at.y, kind).setDepth(7);
-    this.stands.push({ x: at.x, y: at.y, img, kind, since: now, until: now + ms, next: now + 260, zap, struck: new WeakMap() });
-    sfx.play(kind === 'buoy' ? 'buoy' : 'bubble', at);
+    this.stands.push({ x: at.x, y: at.y, img, kind, since: now, until: now + ms, next: now + 260, zap, bees, trip: null, litAt: 0, struck: new WeakMap() });
+    sfx.play(kind === 'buoy' ? 'buoy' : kind === 'hive' ? 'hive' : 'bubble', at);
+  }
+
+  /** Lies there for `ms` at most, and goes off for the first one to come close. */
+  addMine(at: Vec2, ms: number, trip: NonNullable<Stand['trip']>, now: number, burst: () => void): void {
+    const img = this.scene.add.image(at.x, at.y, 'puffer').setDepth(7);
+    this.stands.push({ x: at.x, y: at.y, img, kind: 'puffer', since: now, until: now + ms + trip.fuseMs, next: now + 200, zap: null, bees: null, trip, litAt: 0, burst, struck: new WeakMap() });
   }
 
   update(now: number, dtMs: number, enemies: readonly Enemy[]): void {
@@ -108,13 +120,29 @@ export class Fields {
       }
     }
     for (const s of this.stands) this.stand(s, now, enemies);
-    this.stands = this.stands.filter((s) => now < s.until || (s.img.destroy(), false));
+    const over = this.stands.filter((s) => now >= s.until);
+    this.stands = this.stands.filter((s) => now < s.until);
+    for (const s of over) {
+      s.img.destroy();
+      s.burst?.();
+    }
     this.clouds = this.clouds.filter((c) => now < c.until || (c.puffs.forEach((p) => p.destroy()), c.pool?.destroy(), false));
     this.whirls = this.whirls.filter((v) => now < v.until || (v.img.destroy(), false));
   }
 
   private stand(s: Stand, now: number, enemies: readonly Enemy[]): void {
-    const { zap } = s;
+    const { zap, bees, trip } = s;
+    if (trip) return this.mine(s, trip, now, enemies);
+    if (bees) {
+      s.img.setAngle(Math.sin(now / 38) * 4);
+      if (now < s.next) return;
+      s.next = now + 90;
+      const close = enemies.filter((e) => e.active && !e.untargetable && Math.hypot(e.x - s.x, e.y - s.y) <= bees.px);
+      if (!close.length) return;
+      s.next = now + bees.everyMs;
+      this.bee(s, close[Math.floor(Math.random() * close.length)], bees);
+      return;
+    }
     s.img.setScale(s.kind === 'geyser' ? 1 + 0.07 * Math.sin(now / 45) : 1 + 0.04 * Math.sin(now / 160)).setRotation(s.kind === 'buoy' ? Math.sin(now / 240) * 0.14 : 0);
     if (!zap || now < s.next) return;
     s.next = now + 70; // looks again soon, if there is nobody
@@ -130,6 +158,18 @@ export class Fields {
     if (e.active && e.stats.knockbackTaken > 0) e.shock(zap.stunMs, now);
   }
 
+  private mine(s: Stand, trip: NonNullable<Stand['trip']>, now: number, enemies: readonly Enemy[]): void {
+    if (!s.litAt) {
+      s.img.setScale(1 + 0.05 * Math.sin(now / 220));
+      const near = now >= s.next && enemies.some((e) => e.active && !e.untargetable && Math.hypot(e.x - s.x, e.y - s.y) <= trip.px + e.stats.radius);
+      if (!near && now < s.until - trip.fuseMs) return;
+      s.litAt = now;
+      s.until = now + trip.fuseMs;
+      sfx.play('inflate', s);
+    }
+    s.img.setScale(1 + 1.1 * Math.min(1, (now - s.litAt) / trip.fuseMs)).setAngle(Math.sin(now / 22) * 6);
+  }
+
   private drawLava(c: Cloud, now: number): void {
     const g = c.pool!;
     const k = Math.max(0.05, Math.min(1, (c.until - now) / 700, (now - (c.until - c.how.ms)) / 180));
@@ -138,7 +178,7 @@ export class Fields {
   }
 
   views(): PropView[] {
-    const stands = this.stands.map((s): PropView => ({ id: idOf(s.img), kind: s.kind, x: s.x, y: s.y, rotation: 0, lift: 0, held: false, visible: true }));
+    const stands = this.stands.map((s): PropView => ({ id: idOf(s.img), kind: s.kind, x: s.x, y: s.y, rotation: 0, lift: 0, held: false, visible: true, ...(s.trip && { size: s.img.scaleX }) }));
     return [...stands, ...this.vortexViews()];
   }
 

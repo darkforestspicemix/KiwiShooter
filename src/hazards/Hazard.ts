@@ -81,6 +81,14 @@ export abstract class Hazard {
   water(): readonly (Vec2 & { r: number })[] {
     return [];
   }
+  /** Somewhere to hide close by (weasels). */
+  hideout(_near: Vec2, _px: number): Vec2 | null {
+    return null;
+  }
+  /** Hides it in what it stands at. False if there is no room after all. */
+  takeIn(_e: Enemy): boolean {
+    return false;
+  }
   /** Sets off the `n` geysers around the kiwi in `ms`, and says where they are (bosses). */
   wakeVents(_n: number, _ms: number): Vec2[] {
     return [];

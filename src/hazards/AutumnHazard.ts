@@ -50,14 +50,37 @@ export class AutumnHazard extends Hazard {
 
   onArrival(e: Enemy, called: boolean): void {
     const { host } = this;
-    if (host.guarding || (!called && Math.random() > A.hideChance)) return;
-    const free = this.piles.filter((p) => p.backAt === null && !p.guest && Math.hypot(p.x - host.kiwi.x, p.y - host.kiwi.y) > A.minHideFromKiwi);
+    if (host.guarding || e.flies || (!called && Math.random() > (e.kind === 'weasel' ? A.weaselHideChance : A.hideChance))) return;
+    const free = this.free.filter((p) => Math.hypot(p.x - host.kiwi.x, p.y - host.kiwi.y) > A.minHideFromKiwi);
     if (!free.length) return;
     // Near enough to the kiwi to matter.
     free.sort((a, b) => Math.hypot(a.x - host.kiwi.x, a.y - host.kiwi.y) - Math.hypot(b.x - host.kiwi.x, b.y - host.kiwi.y));
-    const p = free[Math.floor(Math.random() * Math.min(5, free.length))];
+    this.settle(free[Math.floor(Math.random() * Math.min(5, free.length))], e);
+  }
+
+  private get free(): Pile[] {
+    return this.piles.filter((p) => p.backAt === null && !p.guest);
+  }
+
+  /** Not one the kiwi stands next to. */
+  hideout(near: Vec2, px: number): Vec2 | null {
+    const { kiwi } = this.host;
+    const d = (p: Vec2) => Math.hypot(p.x - near.x, p.y - near.y);
+    const p = this.free.filter((q) => d(q) < px && Math.hypot(q.x - kiwi.x, q.y - kiwi.y) > A.noticePx * 1.2).sort((a, b) => d(a) - d(b))[0];
+    return p ? { x: p.x, y: p.y } : null;
+  }
+
+  takeIn(e: Enemy): boolean {
+    const p = this.free.find((q) => Math.hypot(q.x - e.x, q.y - e.y) < A.pileRadius);
+    if (!p) return false;
+    this.settle(p, e);
+    this.host.play('rustle', p);
+    return true;
+  }
+
+  private settle(p: Pile, e: Enemy): void {
     p.guest = e;
-    p.since = host.now;
+    p.since = this.host.now;
     p.jumpAt = 0;
     e.stow(p.x, p.y);
   }

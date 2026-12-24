@@ -449,5 +449,134 @@ def beetle(size=1024):
     finish('beetle', items, rig, painter, size)
 
 
+def wasp(size=1024):
+    """Hovers; its feet dangle. Bones: body, head, belly, b1, b2 and sting (the end that bends under), wingL/R, leg L or R 0-2, palp (feelers) L/R.
+    The wings are a mesh of their own, 'wings', so the game can make them see-through."""
+    gold, black = A(0.90, 0.46, 0.015), A(0.022, 0.014, 0.012)
+    b = Sculpt()
+    b.ell((0.10, 0, 1.00), (0.36, 0.30, 0.31), k=0.04).ell((0.20, 0, 1.13), (0.23, 0.22, 0.20), k=0.06).ell((-0.20, 0, 1.03), (0.16, 0.17, 0.17), k=0.05)
+    bones = {'body': (None, A(0.05, 0, 1.00)), 'head': ('body', A(0.44, 0, 1.02)), 'belly': ('body', A(-0.32, 0, 1.03))}
+    reach = {'body': [(A(-0.18, 0, 1.03), A(0.20, 0, 1.02), 0.29)]}
+    b.ell((0.66, 0, 1.00), (0.235, 0.335, 0.300), k=0.03).ell((0.80, 0, 0.86), (0.14, 0.18, 0.15), k=0.06)
+    b.cap((0.35, 0, 1.02), (0.52, 0, 1.01), 0.12, 0.12, 0.04)
+    reach['head'] = [(A(0.56, 0, 1.0), A(0.78, 0, 0.96), 0.27)]
+    # The waist, then six rings of belly hanging down and under.
+    spine = [A(*q) for q in ((-0.32, 0, 1.03), (-0.56, 0, 1.03), (-0.90, 0, 0.93), (-1.22, 0, 0.72), (-1.42, 0, 0.44))]
+    b.cap(spine[0] + A(0.08, 0, 0), spine[1] + A(0.10, 0, 0), 0.080, 0.075, 0.04)
+    ring = lambda t: (1 - t % 1) * spine[1 + int(t)] + (t % 1) * spine[min(4, 2 + int(t))]
+    for i in range(7):
+        t = 0.10 + i * 0.43
+        c, d = ring(min(2.95, t)), unit(ring(min(2.95, t + 0.1)) - ring(max(0, t - 0.1)))
+        r = (0.23, 0.315, 0.335, 0.315, 0.265, 0.195, 0.115)[i]
+        b.ell(tuple(c), (0.175, r, r), rot=(0, math.atan2(d[2], -d[0]), 0), k=0.030)
+    par = 'body'
+    for i, n in enumerate(('belly', 'b1', 'b2')):
+        bones[n] = (par, spine[[0, 2, 3][i]])
+        par = n
+    reach['belly'] = [(spine[0] - A(0.02, 0, 0), spine[1], 0.09), (spine[1], spine[2], 0.30)]
+    reach['b1'] = [(spine[2] - A(0.06, 0, 0.04), spine[3], 0.28)]
+    reach['b2'] = [(spine[3] - A(0.05, 0, 0.06), spine[4], 0.17)]
+    bones['sting'] = ('b2', spine[4])
+    er, eyeat = 0.165, A(0.735, 0.215, 1.045)
+    for s, m in (('L', A(1, 1, 1)), ('R', A(1, -1, 1))):
+        e = eyeat * m
+        b.ell(e, (er * 1.02,) * 3, k=0.02, cut=True)
+        b.cap(e + A(0.13, -0.13 * m[1], 0.10), e + A(-0.06, 0.12 * m[1], 0.20), 0.045, 0.038, 0.04)
+        q = [A(*v) * m for v in ((0.82, 0.075, 1.17), (0.98, 0.14, 1.40), (1.26, 0.24, 1.44), (1.48, 0.34, 1.30))]
+        bones['palp' + s] = ('head', q[0])
+        b.path(q, [0.045, 0.036, 0.040, 0.030], 0.03)
+        reach['palp' + s] = [(q[0] + A(0.02, 0, 0.05), q[1], 0.04), (q[1], q[2], 0.04), (q[2], q[3], 0.04)]
+        q = [A(*v) * m for v in ((0.86, 0.13, 0.82), (1.00, 0.16, 0.74), (1.06, 0.05, 0.68))]
+        bones['fang' + s] = ('head', q[0])
+        b.path(q, [0.080, 0.062, 0.020], 0.03)
+        reach['fang' + s] = [(q[0], q[2], 0.06)]
+        for i, (x, out, back) in enumerate(((0.28, 0.40, 0.30), (0.08, 0.46, 0.0), (-0.12, 0.40, -0.42))):
+            h = A(x, 0.16, 0.80) * m
+            k = A(x + back * 0.45, 0.16 + out, 0.74) * m
+            f = A(x + back * 0.9, 0.10 + out, 0.36) * m
+            t = A(x + back * 0.9 - 0.12, 0.06 + out * 0.8, 0.10) * m
+            bones[f'leg{s}{i}'], bones[f'foot{s}{i}'] = ('body', h), (f'leg{s}{i}', k)
+            b.cap(h, k, 0.062, 0.058, 0.04).cap(k, f, 0.052, 0.036, 0.02).cap(f, t, 0.030, 0.020, 0.02)
+            reach[f'leg{s}{i}'] = [(h * 0.7 + k * 0.3, k, 0.06)]
+            reach[f'foot{s}{i}'] = [(k, f, 0.045), (f, t, 0.03)]
+        bones['wing' + s] = ('body', A(0.10, 0.20, 1.27) * m)
+    body = b.mesh('coat', 0.0205, M.vcol(0.8, 0.0, 40.0, 'shell'))
+    thin(body, 7600)
+    rig = Rig(bones, reach, 0.022)
+    body['paint'] = 'hide'
+    items = [(body, rig.weights(get_mesh(body)[0]))]
+    solid = lambda o, bone: items.append((o, rig.rigid(len(get_mesh(o)[0]), bone)))
+    # Down on its collar.
+    rng = np.random.default_rng(4)
+    P, N = spots(body, rng, 90, lambda P, N: (P[:, 0] > -0.18) * (P[:, 0] < 0.46) * (P[:, 2] > 1.02) * (np.abs(P[:, 1]) < 0.34), 0.055)
+    o = lock(P, N, np.tile(A(-1, 0, 0.1), (len(P), 1)), 0.13 * rng.uniform(0.8, 1.25, len(P)), np.full(len(P), 0.060), rng, lift=0.75, curl=0.25, seg=2, ring=3)
+    o.data.materials.append(M.vcol(0.8, 0.0, 40.0, 'shell'))
+    o['paint'] = 'lock'
+    solid(o, 'body')
+    for s, m in (('L', A(1, 1, 1)), ('R', A(1, -1, 1))):
+        solid(eye(eyeat * m, er, 0.62 * m[1], -0.08, M.eye((0.95, 0.10, 0.02))), 'head')
+        l = lid(eyeat * m, er * 1.11, 0.62, 18, 0.62, m[1])
+        l.data.materials.append(M.vcol(0.8, 0.0, 40.0, 'shell'))
+        l['paint'] = 'lid'
+        solid(l, 'head')
+        root = A(0.10, 0.20, 1.27)
+        V, F = [], []
+        for fore in (1, 0):  # both wings of a side in one piece
+            L, W, turn, z = (1.42, 0.46, 0.55, 0.0) if fore else (0.98, 0.36, 0.98, -0.03)
+            nu, nv, k0 = 12, 4, len(V)
+            for i in range(nu + 1):
+                t = i / nu
+                half = W * 0.5 * (math.sin(math.pi * min(1, 0.06 + 0.94 * t) ** 1.25)) ** 0.62 + 0.012
+                for j in range(nv + 1):
+                    v = (j / nv - 0.40) * 2 * half
+                    c, sn = math.cos(turn), math.sin(turn)
+                    y, x = t * L, v
+                    V.append(root + A(-y * sn + x * c, y * c + x * sn, z + 0.10 * math.sin(t * 2.4) + 0.02 * math.cos(j * 1.6)))
+            F += [[k0 + i * (nv + 1) + j, k0 + i * (nv + 1) + j + 1, k0 + (i + 1) * (nv + 1) + j + 1, k0 + (i + 1) * (nv + 1) + j] for i in range(nu) for j in range(nv)]
+        w = mesh_obj('wing' + s, np.array(V) * m, F, M.vcol(0.3, 0.0, 40.0, 'shell'))
+        w['paint'], w['mesh'], w['detail'] = 'wing', 'wings', 1.2
+        solid(w, 'wing' + s)
+    q = [spine[4] + A(0.04, 0, 0.06), spine[4] + A(-0.08, 0, -0.16), spine[4] + A(-0.05, 0, -0.42)]
+    solid(tube('barb', q, 0.062, M.horn((0.10, 0.03, 0.02), (0.02, 0.008, 0.006), 2, 0.0, 0.5), 9, taper=[1.1, 0.7, 0.05], up=(0, 1, 0)), 'sting')
+    tree = bvh([body])
+    for x in (-0.62, -0.86):
+        solid(gem(tree, (x, 0, 2.4), (x, 0, 0.9), 0.070, 1.5), 'belly')
+    solid(gem(tree, (-1.6, 0, 1.6), (-1.05, 0, 0.82), 0.060, 1.5), 'b1')
+
+    def painter(o, tx):
+        P, N = tx['P'], tx['N']
+        if o['paint'] == 'lid':
+            return np.tile(gold * 0.55, (len(P), 1)), None, 0.3
+        if o['paint'] == 'lock':
+            return np.tile(gold * 0.95, (len(P), 1)) * (0.6 + 0.8 * vnoise(P, 9, 2))[:, None], None, 0.9
+        if o['paint'] == 'wing':
+            y = np.abs(P[:, 1])
+            vein = smooth(np.abs(np.sin(9 * (P[:, 0] + 0.7 * y) + 2 * np.sin(5 * y))), 0.16, 0.05)
+            c = np.tile(A(0.95, 0.72, 0.36), (len(P), 1))
+            return mix(c, (0.16, 0.055, 0.012), vein * 0.9), None, 0.2
+        n = fbm(P, 3.0, 3, 4)
+        side = np.abs(P[:, 1])
+        c = np.tile(gold, (len(P), 1)) * (1 + 0.25 * n)[:, None]
+        # Stripes run along the belly's own curve.
+        ts = np.linspace(0, 2.95, 60)
+        line = np.array([ring(t) for t in ts])
+        at = ts[np.linalg.norm(P[:, None] * A(1, 0, 1) - line[None], axis=2).argmin(1)]
+        belly = (P[:, 0] < -0.42) & (side < 0.40)
+        c = mix(c, black, belly * smooth(np.abs((at / 0.43 - 0.23 + 0.5 + 0.10 * np.cos(P[:, 1] * 16)) % 1 - 0.5), 0.20, 0.27))
+        c = mix(c, black, belly * smooth(at, 2.45, 2.65))
+        chest = (P[:, 0] > -0.42) & (P[:, 0] < 0.45)
+        c = mix(c, black, chest * smooth(np.abs(side - 0.16), 0.040, 0.075) * 0.95)
+        c = mix(c, black, (P[:, 0] > 0.45) * smooth(P[:, 2], 1.14, 1.20) * 0.95)
+        c = mix(c, black, (P[:, 0] > 0.75) * (P[:, 2] > 1.19))
+        c = mix(c, black, (P[:, 0] > 0.90) * smooth(P[:, 2], 0.80, 0.74))
+        leg = (P[:, 2] < 0.80) & (side > 0.24) & (P[:, 0] > -0.75)
+        c = np.where(leg[:, None], mix(np.tile(gold, (len(P), 1)), black, smooth(P[:, 2], 0.52, 0.60) * 0.95), c)
+        ed = np.linalg.norm(P * A(1, 0, 1) + side[:, None] * A(0, 1, 0) - eyeat, axis=1)
+        c = mix(c, (0.008, 0.004, 0.004), 0.9 * smooth(ed, 0.215, 0.172))
+        return np.clip(c, 0, 1), relief(lambda p, q: 0.005 * fbm(p, 9, 3, 3), tx, 0.004, 0.7), 0.26
+    finish('wasp', items, rig, painter, size)
+
+
+
 if __name__ == '__main__':
     main(globals())

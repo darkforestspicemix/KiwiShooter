@@ -83,7 +83,7 @@ describe('lava pools and buoys', () => {
     const sparks: unknown[] = [];
     const f = new Fields(scene, (e) => hits.push(e), () => undefined, (path) => sparks.push(path));
     const [a, b, far] = [animal('rat', 60), animal('rat', -90), animal('rat', 600)];
-    f.addStand('buoy', { x: 0, y: 0 }, WEAPONS.stormBuoy.lureMs, 0, WEAPONS.stormBuoy.zap);
+    f.addStand('buoy', { x: 0, y: 0 }, WEAPONS.stormBuoy.lureMs, 0, { zap: WEAPONS.stormBuoy.zap });
     run(f, [a, b, far], 2600);
     expect(hits.length).toBeGreaterThan(4);
     expect(sparks).toHaveLength(hits.length);

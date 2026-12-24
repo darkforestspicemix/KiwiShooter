@@ -114,7 +114,7 @@ export interface PickupView {
 }
 
 /** Things that belong to a goal: what to gather, guard, or bring it to. */
-export type PropKind = 'grub' | 'egg' | 'nest' | 'burrow' | 'lantern' | 'web' | 'vortex' | 'geyser' | 'buoy';
+export type PropKind = 'grub' | 'egg' | 'nest' | 'burrow' | 'lantern' | 'web' | 'vortex' | 'geyser' | 'buoy' | 'puffer' | 'hive' | 'snowball' | 'ice';
 
 export interface PropView {
   id: number;
@@ -127,6 +127,10 @@ export interface PropView {
   /** Being carried: no need to shine for attention. */
   held: boolean;
   visible: boolean;
+  /** Things that grow: a snowball's radius in px, how far a pufferfish is blown up (1: not at all), the size of whoever is in the ice. */
+  size?: number;
+  /** How far it has rolled, in px. */
+  spin?: number;
 }
 
 /** A coloured ring under a predator that matters to the goal. */
@@ -166,11 +170,14 @@ export interface WorldSnapshot {
   aim: { x: number; y: number };
 }
 
+/** A burst without fire: what a pufferfish, a snowball or a beehive leaves behind. */
+export type SoftBlast = 'spray' | 'snow' | 'honey';
+
 /** Short-lived visual effects, announced as they happen so every view can show them. */
 export type ViewEvent =
   | { type: 'hit'; x: number; y: number; tint: number }
   | { type: 'death'; x: number; y: number; kind: EnemyKind; pose: string }
-  | { type: 'blast'; x: number; y: number; radius: number; scorch: boolean }
+  | { type: 'blast'; x: number; y: number; radius: number; scorch: boolean; look?: SoftBlast }
   | { type: 'snowPuff'; x: number; y: number }
   /** A pile of leaves flying apart. */
   | { type: 'leaves'; x: number; y: number; n: number }
@@ -198,7 +205,7 @@ export type ViewEvent =
   | { type: 'ring'; id: number; x: number; y: number; radius: number; color: number; grow: boolean; untilMs: number }
   | { type: 'ringEnd'; id: number }
   /** A lobbed mortar egg: from, to, flight time. It lands as a 'blast'. */
-  | { type: 'lob'; fromX: number; fromY: number; toX: number; toY: number; ms: number; blastRadius: number; look?: MortarLook; standsMs?: number }
+  | { type: 'lob'; fromX: number; fromY: number; toX: number; toY: number; ms: number; blastRadius: number; look?: MortarLook | 'ink'; standsMs?: number }
   /** Spores hang about here for a while, or lava lies about. */
-  | { type: 'cloud'; x: number; y: number; radius: number; ms: number; look?: 'spores' | 'lava' }
+  | { type: 'cloud'; x: number; y: number; radius: number; ms: number; look?: 'spores' | 'lava' | 'ink' }
   | { type: 'shockwave'; x: number; y: number; radius: number };

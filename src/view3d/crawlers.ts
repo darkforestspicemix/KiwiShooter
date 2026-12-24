@@ -20,11 +20,12 @@ interface Eight {
   pairs?: number;
 }
 
-export const EIGHT: Record<'spider' | 'skitter' | 'scorpion' | 'beetle', Eight> = {
+export const EIGHT: Record<'spider' | 'skitter' | 'scorpion' | 'beetle' | 'crab', Eight> = {
   spider: { reach: 1.5, lift: 0.42, low: 0.05, nerves: 0.6 },
   skitter: { reach: 0.8, lift: 0.3, low: 0, nerves: 1.4 },
   scorpion: { reach: 1.1, lift: 0.3, low: 0, nerves: 0.5 },
   beetle: { reach: 1.0, lift: 0.26, low: 0, nerves: 0.4, pairs: 3 },
+  crab: { reach: 1.15, lift: 0.3, low: 0, nerves: 0.4, pairs: 3 },
 };
 
 /** Spiders: eight legs in two sets of four, fangs, feelers and a heavy behind. */
@@ -50,6 +51,7 @@ export function eightLegs(bone: Bones, size: number, how: Eight, thread: THREE.O
   let rear = 0;
   let air = 0;
   let tip = 0;
+  let over = 0;
   let wasUp = false;
   let dead = -1;
   const target = new THREE.Vector3();
@@ -67,7 +69,8 @@ export function eightLegs(bone: Bones, size: number, how: Eight, thread: THREE.O
       spin = follow(spin, clamp(lastYaw === null ? 0 : (turn(lastYaw, yaw) / dt) * 1000, -9, 9), dt, 60);
       lastYaw = yaw;
       if (dead >= 0) dead = Math.min(1, dead + dt / 380);
-      const d = dead < 0 ? 0 : ease(dead);
+      over = follow(over, s.pose.endsWith('flipped') ? 1 : 0, dt, 80);
+      const d = Math.max(over, dead < 0 ? 0 : ease(dead));
       // It steps when it turns on the spot, too: every foot follows the ground beneath it.
       const pace = speed + Math.abs(spin) * 1.1;
       const g = gait(pace, how.reach);
@@ -115,7 +118,8 @@ export function eightLegs(bone: Bones, size: number, how: Eight, thread: THREE.O
         if (d > 0) {
           // On its back, legs folding over it.
           const curl = 1 - 0.62 * d;
-          target.lerp(q0.set(home.x + (rest.x - home.x) * curl, 1.05 + 0.1 * Math.sin(i * 2 + z), -rest.z * curl), d);
+          const kick = dead < 0 ? 0.3 : 0; // or, still alive, kicking to get up
+          target.lerp(q0.set(home.x + (rest.x - home.x) * curl + kick * Math.sin(t * 13 + i * 2.1 + z), 1.05 + 0.1 * Math.sin(i * 2 + z) + kick * Math.cos(t * 15 + i * 1.7 + z), -rest.z * curl), d);
         }
         limb.reach(body.position, q, target);
       }

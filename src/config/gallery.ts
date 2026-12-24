@@ -147,6 +147,48 @@ export const GALLERY: GalleryEntry[] = [
     tip: 'Jump aside when it crouches. The best moment to hit it is while it stands there looking for its stone.',
   },
   {
+    id: 'hare', name: 'Snow Hare', sprite: 'hare', role: 'Predator',
+    description: 'Runs faster than it thinks, and it thinks about snowballs.',
+    attacks: 'Zigzags about, turns its back and kicks a fan of snowballs that numb your legs. Then it lies down flat in the snow.',
+    tip: 'When it shows you its white tail, step aside. The Snow Blower freezes it before it hops off.',
+  },
+  {
+    id: 'tahr', name: 'Tahr', sprite: 'tahr', role: 'Predator',
+    description: 'A climber from the Himalayas, with a mane, a rope, and a firm belief that all of this slope is its own.',
+    attacks: 'Starts a snowball that grows as it rolls and flattens everyone in the way. Up close it rears up and butts.',
+    tip: 'Get other predators between you and the snowball. Or shoot it apart before it is big.',
+  },
+  {
+    id: 'crab', name: 'Shore Crab', sprite: 'crab', role: 'Predator',
+    description: 'Never walks straight, never gives anything back.',
+    attacks: 'Circles you sideways, raises its claws, dashes in and holds on tight.',
+    tip: 'Its shell stops half of every shot. The Pincers or a big blast turn it over, and its belly is soft. If it has you, dodge.',
+  },
+  {
+    id: 'octopus', name: 'Octopus', sprite: 'octopus', role: 'Predator',
+    description: 'Eight arms, three hearts, and the colour of whatever it is sitting on.',
+    attacks: 'Creeps up unseen and throws ink, which hurts, and leaves a slippery pool. When it is hurt it shoots off in a dark cloud.',
+    tip: 'Watch for sand that moves. It has to show its colours before it throws, and that is your moment.',
+  },
+  {
+    id: 'jellyfish', name: 'Jellyfish', sprite: 'jellyfish', role: 'Predator',
+    description: 'No brain, no bones, no hurry. The tide brought it, and nobody has told it to stop.',
+    attacks: 'Drifts towards you in a group. While it glows, it stings everyone who comes near.',
+    tip: 'Shoot them from afar and leave yourself a way out. At high tide they drift faster.',
+  },
+  {
+    id: 'wasp', name: 'Wasp', sprite: 'wasp', role: 'Predator',
+    description: 'Came with a cargo of aeroplane parts, eighty years ago, and has been angry ever since.',
+    attacks: 'Circles above you with its friends, just out of reach. Then they dive, one after another.',
+    tip: 'Shoot the one that stops in the air: it dives next. The Leaf Whirl sweeps up the whole swarm.',
+  },
+  {
+    id: 'weasel', name: 'Weasel', sprite: 'weasel', role: 'Predator',
+    description: 'The smallest hunter in the forest, and by far the best dancer.',
+    attacks: 'Dances until you don\'t know where to look, then bites three times. Rolls away from shots, and hides in the leaf piles.',
+    tip: 'Save your shots for the end of the dance. It can\'t roll away from the Leaf Whirl or the bees.',
+  },
+  {
     id: 'boar', name: 'Wild Boar', sprite: 'boar', role: 'Boss',
     description: 'Boss of the Native Bush. Immovable, bristly and short-tempered.',
     attacks: 'Charge; stomp (red circle); squeals for rats. Enraged below 40% health.',

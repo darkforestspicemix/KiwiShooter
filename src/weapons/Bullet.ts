@@ -21,6 +21,14 @@ export class Bullet extends Phaser.Physics.Arcade.Image {
   venom = 0;
   /** Knocks enemy shots out of the air (Flax Whip). */
   parry = false;
+  /** So many hits freeze an enemy solid (Snow Blower). */
+  freeze: { hits: number; ms: number } | null = null;
+  /** Gets under shells and spines (Pincers). */
+  crack = false;
+  /** Sends whoever it hits spinning (Leaf Whirl), and hits again every so often. */
+  dizzyMs = 0;
+  rehitMs = 0;
+  private rehitIn = 0;
   /** Needles it bursts into where it ends (Cactus Gun). */
   shards: { count: number; mul: number; rangePx: number } | null = null;
   /** Called with where it ended, for those. */
@@ -42,7 +50,9 @@ export class Bullet extends Phaser.Physics.Arcade.Image {
   fire(x: number, y: number, angle: number, speed: number, range: number, damage: number, texture = 'seed', knockback = 0, stunMs = 0, pierce = 0, slowMul = 1, slowMs = 0, bounces = 0): void {
     this.bouncesLeft = bounces;
     this.burnMs = this.chain = this.splashRadius = this.venom = 0;
-    this.parry = false;
+    this.parry = this.crack = false;
+    this.freeze = null;
+    this.dizzyMs = this.rehitMs = this.rehitIn = 0;
     this.shards = this.onBurst = null;
     this.slowMul = slowMul;
     this.slowMs = slowMs;
@@ -74,6 +84,10 @@ export class Bullet extends Phaser.Physics.Arcade.Image {
   preUpdate(_time: number, delta: number): void {
     if (!this.active) return;
     this.travelled += (this.speed * delta) / 1000;
+    if (this.rehitMs > 0 && (this.rehitIn -= delta) <= 0) {
+      this.rehitIn = this.rehitMs;
+      this.hits.clear();
+    }
     if (this.travelled >= this.range) this.end();
     else if ((this.body as Phaser.Physics.Arcade.Body).bounce.x > 0) {
       const v = (this.body as Phaser.Physics.Arcade.Body).velocity;

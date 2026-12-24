@@ -30,6 +30,13 @@ import { Toad } from '../entities/Toad';
 import { Dartfrog } from '../entities/Dartfrog';
 import { Eel } from '../entities/Eel';
 import { Otter } from '../entities/Otter';
+import { Hare } from '../entities/Hare';
+import { Tahr } from '../entities/Tahr';
+import { Crab } from '../entities/Crab';
+import { Octopus } from '../entities/Octopus';
+import { Jellyfish } from '../entities/Jellyfish';
+import { Wasp } from '../entities/Wasp';
+import { Weasel } from '../entities/Weasel';
 import { Stag } from '../entities/Stag';
 import { WhitePossum } from '../entities/WhitePossum';
 import type { Vec2 } from './movement';
@@ -69,6 +76,13 @@ const FACTORIES: Record<EnemyKind, (scene: Phaser.Scene) => Enemy> = {
   dartfrog: (s) => new Dartfrog(s),
   eel: (s) => new Eel(s),
   otter: (s) => new Otter(s),
+  hare: (s) => new Hare(s),
+  tahr: (s) => new Tahr(s),
+  crab: (s) => new Crab(s),
+  octopus: (s) => new Octopus(s),
+  jellyfish: (s) => new Jellyfish(s),
+  wasp: (s) => new Wasp(s),
+  weasel: (s) => new Weasel(s),
 };
 
 /** Places enemies away from the kiwi and clear of obstacles, reusing pooled ones per kind. */

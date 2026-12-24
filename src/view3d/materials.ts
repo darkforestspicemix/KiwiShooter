@@ -47,7 +47,10 @@ export function geo<T extends THREE.BufferGeometry>(key: string, make: () => T):
   let g = geoCache.get(key);
   if (!g) {
     g = make();
+    g.userData.shared = true;
     geoCache.set(key, g);
   }
   return g as T;
 }
+
+export const isShared = (g: THREE.BufferGeometry): boolean => !!g.userData.shared;

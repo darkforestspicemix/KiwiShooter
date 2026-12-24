@@ -8,6 +8,7 @@ import { geo, outlined, toon } from './materials';
 import { model } from './assets';
 import { acidShot, flameShot, lavaBall, pocketGeyser, sparkShot, steamShot, stormBuoy } from './arsenal';
 import { cloudTexture } from './atmosphere';
+import { beehive, beeShot, bigSnowball, flurryShot, iceBlock, inkBlob, pincerShot, pufferfish, snowballShot, spineShot, whirlShot } from './oddments';
 import { glow, glowMap } from './glow';
 import { SHARED } from './pbr';
 import { dress } from './sculpted';
@@ -141,6 +142,12 @@ const SHOT_COLORS: Record<string, number> = {
   steam: 0x5a8088, // steam has no light of its own
   zap: 0x6ac0ff,
   acid: 0xffd040,
+  flurry: 0x8ad0ff,
+  snowball: 0xdcecff,
+  pincers: 0xff6a30,
+  leafwhirl: 0xf09a28,
+  spine: 0xffc850,
+  bee: 0xffb820,
 };
 
 /** The light a shot gives off (muzzle flash, trail). */
@@ -155,6 +162,7 @@ export function buildProjectile(texture: string, hostile = false): THREE.Object3
   if (texture === 'mudclod') return mudBall(true);
   if (texture === 'flame') return flameShot(true);
   if (texture === 'acid') return acidShot();
+  if (texture === 'snowball') return snowballShot();
   const base = SHOT_COLORS[texture] ?? 0xffffff;
   const g = new THREE.Group();
   const long = LONG.has(texture);
@@ -182,7 +190,7 @@ export function buildProjectile(texture: string, hostile = false): THREE.Object3
 }
 
 /** The shots the robotic arm turns into energy; the living ones (boomerang, beetles) stay what they are. */
-const BOLTS = new Set(['seed', 'kauri', 'frost', 'paua', 'hail', 'leaf', 'glowbolt', 'fireball', 'mudball', 'wave', 'echo', 'dart', 'whip', 'cactus', 'needle', 'sandpuff', 'flame', 'steam', 'zap']);
+const BOLTS = new Set(['seed', 'kauri', 'frost', 'paua', 'hail', 'leaf', 'glowbolt', 'fireball', 'mudball', 'wave', 'echo', 'dart', 'whip', 'cactus', 'needle', 'sandpuff', 'flame', 'steam', 'zap', 'flurry', 'pincers', 'leafwhirl', 'spine', 'bee']);
 export const isBolt = (texture: string): boolean => BOLTS.has(texture);
 
 /** Not everything that flies is light: a ball of mud, dripping as it goes. */
@@ -310,7 +318,10 @@ function sandShot(): THREE.Object3D {
 }
 
 /** What a mortar throws instead of an egg. */
-export function buildLob(look: MortarLook): THREE.Object3D {
+export function buildLob(look: MortarLook | 'ink'): THREE.Object3D {
+  if (look === 'ink') return inkBlob();
+  if (look === 'puffer') return pufferfish();
+  if (look === 'hive') return beehive();
   if (look === 'lantern') return buildProp('lantern');
   if (look === 'lavaball') return lavaBall();
   if (look === 'geyser') return pocketGeyser();
@@ -501,6 +512,11 @@ export function buildBolt(texture: string): THREE.Object3D {
   if (texture === 'flame') return flameShot();
   if (texture === 'steam') return steamShot();
   if (texture === 'zap') return sparkShot();
+  if (texture === 'flurry') return flurryShot();
+  if (texture === 'pincers') return pincerShot();
+  if (texture === 'leafwhirl') return whirlShot();
+  if (texture === 'spine') return spineShot();
+  if (texture === 'bee') return beeShot();
   const c = new THREE.Color(shotColor(texture));
   const hsl = c.getHSL({ h: 0, s: 0, l: 0 });
   c.setHSL(hsl.h, Math.max(0.85, hsl.s), Math.min(0.58, hsl.l)); // pure light: stronger than the seed it stands for
@@ -608,6 +624,10 @@ const PROP: Record<PropKind, { size: number; color: number; glow: number }> = {
   vortex: { size: 1, color: 0xf0b050, glow: 0 },
   geyser: { size: 1.15, color: 0x5ad8f0, glow: 0 },
   buoy: { size: 1.2, color: 0x5ab4ff, glow: 0 },
+  puffer: { size: 1.15, color: 0xffb030, glow: 0 },
+  hive: { size: 1.1, color: 0xffb030, glow: 0 },
+  snowball: { size: 1, color: 0xeef6ff, glow: 0 },
+  ice: { size: 1, color: 0x9ad8ff, glow: 0 },
 };
 
 /** Something a goal is about. Turned by its parent, so `userData.item` can sway on its own. */
@@ -629,6 +649,11 @@ export function buildProp(kind: PropKind): THREE.Object3D {
     g.add(halo, pool);
   } else if (kind === 'vortex') {
     item.add(whirlwind());
+  } else if (kind === 'puffer' || kind === 'hive' || kind === 'snowball' || kind === 'ice') {
+    const m = { puffer: pufferfish, hive: beehive, snowball: bigSnowball, ice: iceBlock }[kind]();
+    m.scale.setScalar(size);
+    Object.assign(g.userData, m.userData);
+    item.add(m);
   } else if (kind === 'geyser' || kind === 'buoy') {
     const m = kind === 'geyser' ? pocketGeyser() : stormBuoy();
     m.scale.setScalar(size);

@@ -3,8 +3,9 @@ import math
 
 import numpy as np
 
+import kit
 import mats as M
-from coat import smooth
+from coat import smooth, unit
 from kit import *
 from rigged import A, cat, four_legs, main, spines, spots
 
@@ -553,6 +554,123 @@ def wallaby(size=2048):
           tufts=lambda c, r, J, tl: [
               (lambda P, N: (P[:, 0] > 0.12) * (P[:, 0] < 0.62) * (P[:, 2] > 1.40) * (P[:, 2] < 1.95), 110, 0.055, 0.26, 0.10, A(-0.45, 0, -1), 0.26, 0.20),
               (lambda P, N: (N[:, 0] < -0.35) * (P[:, 2] > 0.95) * (P[:, 0] > -0.75) * (np.abs(P[:, 1]) < 0.16), 40, 0.07, 0.24, 0.11, A(-0.7, 0, -0.7), 0.36, 0.24)])
+
+
+def hare(size=1024):
+    """The Alps' trickster: a mountain hare halfway into its winter coat, in somebody's red scarf."""
+    white = A(0.86, 0.86, 0.88)
+
+    def own(P, c, tone, h, t, l):
+        coat_ = smooth(P[:, 2] + 0.10 * fbm(P, 3, 2, 8), 0.62, 0.50) * (1 - h)
+        c = mix(c, white, np.maximum(coat_, l) * 0.95)
+        c = mix(c, white, h * smooth(np.linalg.norm((P - A(1.18, 0, 0.93)) / A(0.20, 0.24, 0.13), axis=1), 1.15, 0.80) * 0.9)
+        c = mix(c, white * 0.95, 0.9 * h * smooth(np.linalg.norm(P * A(1, 0, 1) + np.abs(P) * A(0, 1, 0) - A(1.10, 0.20, 1.12), axis=1), 0.20, 0.13))
+        return mix(c, white, t * 0.96)
+
+    def gear(body, rig, rng):
+        red, stripe = M.cloth((0.55, 0.030, 0.022)), M.cloth((0.78, 0.70, 0.55))
+        tree, out = bvh([body]), []
+        q, _ = wrap(tree, (0.66, 0, 0.88), (0.80, 0, 0.60), 36, 0.030)
+        out.append((strap('scarf', q, (0.80, 0, 0.60), 0.150, 0.060, red), 'neck'))
+        q, _ = wrap(tree, (0.70, 0, 0.82), (0.80, 0, 0.45), 36, 0.050)
+        out.append((strap('scarf', q, (0.80, 0, 0.45), 0.110, 0.055, red), 'neck'))
+        a = A(0.62, 0.30, 0.90)
+        for k, (d1, d2) in enumerate(((A(-0.26, 0.10, 0.03), A(-0.58, 0.16, -0.06)), (A(-0.20, 0.17, -0.10), A(-0.42, 0.26, -0.28)))):
+            pts = [a, a + d1, a + d2]
+            out.append((tube('end', pts, 0.085, red, 8, taper=[0.7, 1.0, 1.05], flat=0.32, up=(0.1, 1, 0.3)), 'chest'))
+            for f in (0.70, 0.86):
+                c = a + d1 + (d2 - d1) * f
+                out.append((tube('stripe', [c - (d2 - d1) * 0.045, c, c + (d2 - d1) * 0.045], 0.091, stripe, 8, taper=[1.03, 1.04, 1.05], flat=0.34, up=(0.1, 1, 0.3)), 'chest'))
+        return out
+    beast('hare', size, torso=[((0.40, 0, 0.66), (0.33, 0.265, 0.31)), ((0.02, 0, 0.72), (0.46, 0.31, 0.34)), ((-0.42, 0, 0.72), (0.42, 0.36, 0.40))], ridge=0.86,
+          head=(0.94, 0, 1.06), hr=0.310, snout=(0.090, 0.215, 0.140, 0.105), eye=(0.52, 0.72, 0.22, 0.096, 0.92), iris=(0.62, 0.26, 0.03), brow=1.15, neck=(0.23, 0.22), jaw=0.03, cheeks=1.08,
+          legs=(0.46, 0.17, 0.50, -0.44, 0.28, 0.62, 0.088, 0.142), nose=(0.24, 0.085, 0.080), nosesize=0.050, whisk=0.26, claws=0.10, teeth=[(0.02, 0.17, 0.13, 0.036, 0)],
+          ear=dict(at=(-0.30, 0.36, 0.72), kind='round', dims=(0.24, 0.88, 0.24, 0.20), col=(0.20, 0.195, 0.22), pink=(0.62, 0.36, 0.31)), slant=0.55, lidup=20, lids=(0.20, 0.185, 0.19),
+          tail=[(-0.78, 0, 0.88), (-0.88, 0, 0.96), (-0.96, 0, 1.03), (-1.02, 0, 1.09), (-1.06, 0, 1.13)], tailr=[0.10, 0.135, 0.145, 0.125, 0.06], taillen=1.1,
+          fur=0.17, aspect=0.42, relief=0.080, budget=8000, colour=coatfn((0.080, 0.085, 0.115), (0.165, 0.170, 0.215), (0.34, 0.34, 0.40), tuple(white), 0.46, 0.08, extra=own), extra=gear,
+          tufts=lambda c, r, J, tl: [
+              (lambda P, N: (P[:, 0] < -0.84), 26, 0.07, 0.17, 0.11, lambda P: np.stack([-1 + 0 * P[:, 0], P[:, 1] * 3, 0.8 + 0 * P[:, 0]], 1), 0.55, 0.15),
+              (lambda P, N: (P[:, 0] > 0.62) * (P[:, 0] < 0.78) * (P[:, 2] < 0.66), 26, 0.06, 0.17, 0.09, A(-0.2, 0, -1), 0.35, 0.2),
+              (lambda P, N: near(P, c + A(-0.10 * r, 0, 0.95 * r), 0.10), 7, 0.045, 0.17, 0.08, A(-0.8, 0, 0.8), 0.8, 0.3)])
+
+
+def tahr(size=1024):
+    """The Alps' ram: a Himalayan tahr, short curved horns and a straw mane down to its knees."""
+    straw = A(0.62, 0.42, 0.19)
+
+    def own(P, c, tone, h, t, l):
+        front = smooth(P[:, 0], -0.10, 0.25) * (1 - h) * (1 - l)
+        c = mix(c, straw * (0.85 + 0.14 * tone)[:, None], front * 0.94)
+        c = mix(c, (0.040, 0.024, 0.016), 0.92 * smooth(P[:, 0], 1.12, 1.26) * (P[:, 2] > 1.0))
+        c = mix(c, (0.045, 0.028, 0.018), 0.85 * (1 - h) * (np.abs(P[:, 1]) < 0.07) * (P[:, 0] < -0.1) * (P[:, 2] > 1.1))
+        return mix(c, (0.030, 0.020, 0.015), l * smooth(P[:, 2], 0.50, 0.24))
+
+    def gear(body, rig, rng):
+        out = []
+        horn = M.horn((0.30, 0.215, 0.140), (0.055, 0.036, 0.024), 2, 1.5, 2.05)
+        for y in (1, -1):
+            pts = curve3([(1.02, 0.10 * y, 1.60), (1.00, 0.14 * y, 1.86), (0.84, 0.21 * y, 2.02), (0.62, 0.27 * y, 1.99), (0.50, 0.29 * y, 1.84)], 34)
+            t = np.linspace(0, 1, 34)
+            r = (0.155 * (1 - t) ** 0.60 + 0.012) * (1 + 0.12 * np.abs(np.sin(t * 22)) ** 3)
+            out.append((tube('horn', pts, 1.0, horn, 14, taper=list(r), up=(0, y, 0.2)), 'head'))
+        # A climber's rope round its middle.
+        q, _ = wrap(bvh([body]), (-0.20, 0, 1.02), (1, 0, 0.10), 40, 0.035)
+        out.append((strap('rope', q, (1, 0, 0.10), 0.085, 0.060, M.leather((0.42, 0.075, 0.020))), 'spine'))
+        return out
+    long = lambda a, w, n: (a, n, 0.068, 0.52, 0.125, w, 0.20, 0.16)
+    beast('tahr', size, torso=[((0.42, 0, 1.06), (0.50, 0.44, 0.52)), ((-0.08, 0, 1.03), (0.54, 0.41, 0.46)), ((-0.58, 0, 1.02), (0.40, 0.37, 0.42))], ridge=1.25,
+          head=(1.08, 0, 1.40), hr=0.325, snout=(0.27, 0.225, 0.155, 0.175), eye=(0.60, 0.68, 0.24, 0.080, 0.92), iris=(0.95, 0.52, 0.04), slit=True, brow=1.15, neck=(0.38, 0.31), jaw=0.03,
+          legs=(0.50, 0.25, 0.80, -0.62, 0.25, 0.84, 0.112, 0.130), nose=(0.050, 0.034, 0.030), nosesize=0.075, hoof=True, teeth=[(0.10, 0.45, 0.07, 0.030, 1)],
+          ear=dict(at=(-0.12, 0.86, 0.40), kind='point', dims=(0.17, 0.33, 1.20, 0.0), col=(0.115, 0.062, 0.030), pink=(0.34, 0.20, 0.15)), slant=0.60, lidup=14, lids=(0.055, 0.032, 0.020),
+          tail=[(-0.94, 0, 1.18), (-1.06, 0, 1.24), (-1.15, 0, 1.28), (-1.22, 0, 1.30), (-1.28, 0, 1.30)], tailr=[0.075, 0.075, 0.070, 0.060, 0.035], taillen=1.0,
+          fur=0.25, aspect=0.32, relief=0.100, budget=9000, colour=coatfn((0.060, 0.030, 0.014), (0.165, 0.085, 0.036), (0.33, 0.185, 0.080), (0.20, 0.110, 0.050), 0.66, extra=own), extra=gear,
+          tufts=lambda c, r, J, tl: [
+              long(lambda P, N: (P[:, 0] > 0.10) * (P[:, 0] < 0.98) * (np.abs(P[:, 1]) > 0.16) * (P[:, 2] > 0.66) * (P[:, 2] < 1.42) * (P[:, 0] < 0.95 - 0.1), A(-0.30, 0, -1), 210),
+              (lambda P, N: (P[:, 0] > 0.55) * (P[:, 0] < 1.02) * (P[:, 2] > 0.60) * (P[:, 2] < 1.16) * (N[:, 0] > 0.2), 60, 0.070, 0.46, 0.12, A(-0.25, 0, -1), 0.26, 0.18),
+              (lambda P, N: (P[:, 0] > 0.0) * (P[:, 0] < 0.86) * (N[:, 2] > 0.75) * (np.abs(P[:, 1]) < 0.16), 80, 0.055, 0.34, 0.11, A(-1, 0, 0.30), 0.55, 0.32)])
+
+
+def weasel(size=1024):
+    """The autumn woods' dancer: half a stoat, twice the cheek. Leaves stuck all over it."""
+    white = A(0.88, 0.78, 0.60)
+
+    def own(P, c, tone, h, t, l):
+        line = 0.44 + 0.42 * smooth(P[:, 0], 0.50, 1.02) + 0.015 * tone
+        c = mix(c, white, smooth(P[:, 2], line + 0.03, line - 0.03) * (P[:, 0] > -0.55) * (1 - l) * (1 - t))
+        c = mix(c, white, 0.9 * l * smooth(P[:, 2], 0.17, 0.10))
+        c = mix(c, (0.075, 0.026, 0.010), 0.75 * h * smooth(np.abs(P[:, 2] - 0.98), 0.075, 0.045) * smooth(P[:, 0], 1.12, 1.20))  # a bandit's stripe across the eyes
+        return c
+
+    def gear(body, rig, rng):
+        out, tree = [], bvh([body])
+        cols = [(0.46, 0.030, 0.010), (0.50, 0.120, 0.010), (0.42, 0.200, 0.014), (0.26, 0.022, 0.010)]
+        for i, (x, y, bone) in enumerate(((0.52, 0.10, 'chest'), (0.20, -0.13, 'spine'), (-0.12, 0.12, 'spine'), (-0.52, -0.08, 'hips'), (-0.78, 0.13, 'hips'), (0.74, -0.10, 'chest'))):
+            h = tree.ray_cast(Vector((x, y, 2)), Vector((0, 0, -1)))
+            p, n = np.array(h[0]), np.array(h[1])
+            a = i * 2.3
+            d = unit(A(math.cos(a), math.sin(a), 0) - (A(math.cos(a), math.sin(a), 0) @ n) * n)
+            s = np.cross(n, d)
+            V, F = [p + n * 0.028], []
+            m = 30
+            for j in range(m):  # a maple leaf: five points
+                q = j / m * 2 * math.pi
+                r = 0.205 * (0.52 + 0.48 * abs(math.cos(2.5 * q)) ** 1.5) * (0.75 + 0.35 * math.cos(q))
+                V.append(p + d * math.cos(q) * r + s * math.sin(q) * r + n * (0.030 + 0.10 * r + 0.025 * math.sin(3 * q)))
+                F.append([0, 1 + j, 1 + (j + 1) % m])
+            o = mesh_obj('leaf', np.array(V), F, M.leather(cols[i % 4]))
+            md = o.modifiers.new('t', 'SOLIDIFY')
+            md.thickness, md.offset = 0.014, 1
+            kit._apply(o)
+            out.append((o, bone))
+        return out
+    beast('weasel', size, torso=[((0.52, 0, 0.56), (0.36, 0.225, 0.25)), ((0.0, 0, 0.57), (0.60, 0.230, 0.245)), ((-0.62, 0, 0.55), (0.42, 0.26, 0.27))], ridge=0.68,
+          head=(1.06, 0, 0.90), hr=0.335, snout=(0.07, 0.200, 0.108, 0.080), eye=(0.70, 0.54, 0.24, 0.096, 0.55), iris=(0.10, 0.62, 0.22), brow=0.95, neck=(0.205, 0.215), jaw=0.045,
+          legs=(0.58, 0.16, 0.44, -0.66, 0.19, 0.44, 0.086, 0.112), nose=(0.24, 0.080, 0.065), nosesize=0.052, whisk=0.24, claws=0.11, teeth=[(0.25, 0.50, 0.105, 0.022, 0), (0.05, 0.60, 0.07, 0.018, 1)],
+          ear=dict(at=(-0.16, 0.76, 0.58), kind='round', dims=(0.27, 0.24, 0.55, 0.0), pink=(0.58, 0.30, 0.22)), slant=0.52, lidup=24, lids=(0.22, 0.075, 0.018),
+          tail=[(-0.98, 0, 0.58), (-1.22, 0.02, 0.60), (-1.44, 0.02, 0.70), (-1.62, 0.0, 0.84), (-1.74, 0.0, 0.98)], tailr=[0.080, 0.078, 0.076, 0.070, 0.035], taillen=0.9,
+          fur=0.12, aspect=0.40, relief=0.060, budget=7000, colour=coatfn((0.20, 0.062, 0.014), (0.48, 0.165, 0.032), (0.74, 0.32, 0.075), tuple(white), 0.44, 0.05, extra=own), extra=gear,
+          tufts=[(lambda P, N: (P[:, 0] > 0.70) * (P[:, 0] < 0.92) * (P[:, 2] > 0.50) * (np.abs(P[:, 1]) > 0.08), 40, 0.05, 0.14, 0.075, lambda P: np.stack([-1 + 0 * P[:, 0], P[:, 1] * 0.8, (P[:, 2] - 0.72) * 0.9], 1), 0.35, 0.2)])
+
 
 
 if __name__ == '__main__':

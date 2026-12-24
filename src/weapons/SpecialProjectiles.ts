@@ -86,8 +86,9 @@ export class HuhuBeetle extends Phaser.Physics.Arcade.Image implements SpecialPr
     private lifetimeMs: number,
     public damage: number,
     private findTarget: (x: number, y: number, range: number) => (Pos & { active: boolean }) | null,
+    texture = 'huhu',
   ) {
-    super(scene, x, y, 'huhu');
+    super(scene, x, y, texture);
     this.heading = angle;
     this.setDepth(30);
   }

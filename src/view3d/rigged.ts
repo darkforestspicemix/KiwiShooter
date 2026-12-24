@@ -3,6 +3,7 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { model } from './assets';
 import type { CharacterId, CharacterRig } from './characters';
 import { beetle, centipede, EIGHT, eightLegs } from './crawlers';
+import { crab, jellyfish, octopus, wasp } from './drifters';
 import { HOPPERS, hopper } from './hoppers';
 import { leech, mound, scorpion, serpent, SNAKES, SPRAWL, sprawler } from './reptiles';
 import { blink, clamp, ease, follow, gait, Leg, Spring, step, turn } from './motion';
@@ -46,8 +47,9 @@ const BOUND: Manner['beat'] = [0, 0.1, 0.5, 0.62];
 
 type Crawler = 'spider' | 'skitter' | 'centipede' | 'beetle';
 type Scaly = 'leech' | 'lizard' | 'basilisk' | 'croc' | 'rattler' | 'viper' | 'scorpion' | 'cobra' | 'salamander' | 'eel' | 'toad' | 'dartfrog';
+type Drifter = 'crab' | 'octopus' | 'jellyfish' | 'wasp';
 
-const MANNERS: Record<Exclude<CharacterId, 'kiwi' | Crawler | Scaly>, Manner> = {
+const MANNERS: Record<Exclude<CharacterId, 'kiwi' | Crawler | Scaly | Drifter>, Manner> = {
   cat: { reach: 0.85, run: 4.2, beat: TROT, arch: 0, low: 0.3, tail: 0.45, wag: 1, lunge: 'leap', eyes: 0.4 },
   rat: { reach: 0.6, run: 4.2, beat: TROT, arch: 0.05, low: 0.12, tail: 0, wag: 0.8, lunge: 'leap', eyes: 0.62 },
   possum: { reach: 0.6, run: 3.4, beat: TROT, arch: 0.04, low: 0.15, tail: 0.1, wag: 0.7, lunge: 'leap', eyes: 0.5 },
@@ -62,13 +64,16 @@ const MANNERS: Record<Exclude<CharacterId, 'kiwi' | Crawler | Scaly>, Manner> = 
   ferret: { reach: 0.75, run: 3, beat: BOUND, arch: 0.26, low: 0.1, tail: 0.15, wag: 1, lunge: 'leap', eyes: 0.5 },
   wallaby: { reach: 1.3, run: 3, beat: [0, 0.03, 0, 0], arch: 0, low: 0, tail: 0, wag: 0.35, lunge: 'leap', eyes: 0.66, hop: 0.42 },
   otter: { reach: 0.7, run: 4, beat: BOUND, arch: 0.22, low: 0.08, tail: 0.05, wag: 0.7, lunge: 'leap', eyes: 0.48, stand: 0.55 },
+  hare: { reach: 1.05, run: 3.6, beat: BOUND, arch: 0.3, low: 0.02, tail: 0.3, wag: 0.3, lunge: 'leap', eyes: 0.92 },
+  tahr: { reach: 0.85, run: 3.4, beat: TROT, arch: 0.05, low: 0.3, tail: 0.3, wag: 0.8, lunge: 'charge', eyes: 0.62 },
+  weasel: { reach: 0.65, run: 4, beat: BOUND, arch: 0.32, low: 0.06, tail: 0.15, wag: 1.1, lunge: 'leap', eyes: 0.54 },
   bighog: { reach: 0.36, run: 2, beat: TROT, arch: 0.02, low: 0, tail: 0, wag: 0.2, lunge: 'charge', eyes: 0.6 },
 };
 
 /** Parts that shine by themselves: the Goat's horn rings, the White Possum's mushrooms, marks that warn. */
-const SHINE: Partial<Record<CharacterId, [color: number, strength: number]>> = { goat: [0xff3c0a, 2.2], whitepossum: [0x1c94ff, 1.3], spider: [0xff4a10, 2.4], skitter: [0x20e0b0, 1.6], centipede: [0xffa01c, 2.2], scorpion: [0xffb81c, 2.4], salamander: [0xff5a14, 2], beetle: [0xffb020, 2.4], eel: [0x3ad8ff, 1.8] };
+const SHINE: Partial<Record<CharacterId, [color: number, strength: number]>> = { goat: [0xff3c0a, 2.2], whitepossum: [0x1c94ff, 1.3], spider: [0xff4a10, 2.4], skitter: [0x20e0b0, 1.6], centipede: [0xffa01c, 2.2], scorpion: [0xffb81c, 2.4], salamander: [0xff5a14, 2], beetle: [0xffb020, 2.4], eel: [0x3ad8ff, 1.8], jellyfish: [0xffc060, 2], wasp: [0xff7a18, 2.2] };
 /** And how they flare up when something is about to happen. */
-const FLARE: Partial<Record<CharacterId, string>> = { salamander: 'hot', beetle: 'open', eel: 'charged' };
+const FLARE: Partial<Record<CharacterId, string>> = { salamander: 'hot', beetle: 'open', eel: 'charged', jellyfish: 'lit' };
 
 /** The character's model with its bones ready to move, or null if it isn't loaded. */
 export function riggedCharacter(id: CharacterId): CharacterRig | null {
@@ -86,6 +91,7 @@ export function riggedCharacter(id: CharacterId): CharacterRig | null {
   const skins: THREE.Mesh[] = [];
   /** The centipede's pieces. */
   const pieces: Record<'head' | 'segment' | 'hindmost', THREE.Object3D[]> = { head: [], segment: [], hindmost: [] };
+  let film: THREE.MeshStandardMaterial | null = null; // a wasp's wings
   let solid: THREE.MeshStandardMaterial | null = null; // one per character, so it can flash on its own
   holder.traverse((o) => {
     if ((o as THREE.Bone).isBone) bones.set(o.name, o);
@@ -109,14 +115,24 @@ export function riggedCharacter(id: CharacterId): CharacterRig | null {
     if (!solid) {
       solid = solidMaterial(old, 1);
       solid.side = THREE.FrontSide;
-      if (id === 'whitepossum') solid.color.multiplyScalar(0.62); // white fur right under the kiwi's lamp would burn out
+      if (id === 'whitepossum' || id === 'hare') solid.color.multiplyScalar(0.62); // white fur right under the kiwi's lamp would burn out
       materials.push(solid);
     }
     mesh.material = solid;
     mesh.castShadow = mesh.receiveShadow = true;
-    let curled = false;
-    for (let p: THREE.Object3D | null = mesh; p && p !== holder; p = p.parent) curled ||= p.name === 'curled';
-    if (curled) ball = mesh;
+    if (within(mesh, holder, 'wings')) {
+      if (!film) {
+        film = solid.clone();
+        Object.assign(film, { transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false });
+        film.color.multiplyScalar(0.7);
+        film.emissive.set(0x3a2408);
+        materials.push(film);
+      }
+      mesh.material = film;
+      mesh.castShadow = false;
+      return;
+    }
+    if (within(mesh, holder, 'curled')) ball = mesh;
     else {
       skins.push(mesh);
       body ??= mesh;
@@ -148,11 +164,17 @@ export function riggedCharacter(id: CharacterId): CharacterRig | null {
     box.max.y *= 1.5;
   } else if (id === 'scorpion') act = scorpion(bone, SIZE[id]);
   else if (id === 'leech') act = leech(bone, SIZE[id]);
-  else act = fourLegs(bone, SIZE[id], MANNERS[id]);
+  else if (id === 'crab') act = crab(bone, SIZE[id]);
+  else if (id === 'octopus') act = octopus(bone, SIZE[id]);
+  else if (id === 'jellyfish' || id === 'wasp') {
+    act = id === 'wasp' ? wasp(bone, SIZE[id]) : jellyfish(bone, SIZE[id]);
+    box.max.y += (id === 'wasp' ? 0.6 : 1.1) * SIZE[id]; // modelled where it stands, not where it flies
+  } else act = fourLegs(bone, SIZE[id], MANNERS[id]);
   const rig: CharacterRig = { root, body: body!, materials, iconHeight: box.max.y + 0.7, box, posed: true, ...act };
   if (glow && FLARE[id]) flare(rig, glow, SHINE[id]![1], FLARE[id]!);
   if (ball) curl(rig, ball, bone('ball'), skins, SIZE[id]);
   if (id === 'matriarch') burrow(rig, holder, snowdrift());
+  if (id === 'octopus') camouflage(rig, solid!);
   if (id === 'viper') burrow(rig, holder, mound(0xc4935a, 1.25));
   if (id === 'croc') burrow(rig, holder, mound(0x2c2a18, 2.3, true));
   return rig;
@@ -170,6 +192,26 @@ function flare(rig: CharacterRig, glow: THREE.MeshStandardMaterial, base: number
   rig.animate = (s) => {
     hot = follow(hot, s.pose.endsWith(pose) ? 1 : 0, s.dtMs, 110);
     glow.emissiveIntensity = (base * (0.85 + 0.15 * Math.sin(s.time / 310)) + hot * (4.2 + 1.4 * Math.sin(s.time / 31))) * out;
+    animate(s);
+  };
+}
+
+/** Whether `o` is part of the mesh with this name. */
+function within(o: THREE.Object3D, top: THREE.Object3D, name: string): boolean {
+  for (let p: THREE.Object3D | null = o; p && p !== top; p = p.parent) if (p.name === name) return true;
+  return false;
+}
+
+/** Fades into the ground while its pose ends with 'hidden'; a shimmer is all that gives it away. */
+function camouflage(rig: CharacterRig, skin: THREE.MeshStandardMaterial): void {
+  const { animate } = rig;
+  let seen = 1;
+  skin.transparent = true;
+  rig.animate = (s) => {
+    const hidden = s.pose.endsWith('hidden');
+    seen = follow(seen, hidden ? 0.24 + 0.08 * Math.sin(s.time / 420) : 1, s.dtMs, 130);
+    skin.opacity = seen;
+    rig.body.castShadow = seen > 0.7;
     animate(s);
   };
 }
@@ -386,6 +428,10 @@ function fourLegs(bone: (n: string) => THREE.Object3D, size: number, how: Manner
   const leaps = how.lunge === 'leap';
   const tall = how.stand ?? 0;
   let slide = 0;
+  let kick = 0;
+  let flatten = 0;
+  let dance = 0;
+  let roll = 0;
   const seed = Math.random() * 10;
   const curl = tail.map((_, i) => new Spring(0, 90 - i * 14, 8 - i));
   const hit = new Spring(0, 200, 13);
@@ -427,6 +473,14 @@ function fourLegs(bone: (n: string) => THREE.Object3D, size: number, how: Manner
       const flat = s.pose.endsWith('sliding'); // on its belly, legs trailing
       if (slide > 0.5 && !flat) land.v += 2;
       slide = follow(slide, flat ? 1 : 0, dtMs, 50);
+      kick = follow(kick, s.pose.endsWith('kicking') ? 1 : 0, dtMs, 45); // on its forepaws, hind feet flung out behind
+      flatten = follow(flatten, s.pose.endsWith('lying') ? 1 : 0, dtMs, 80);
+      dance = follow(dance, s.pose.endsWith('dancing') ? 1 : 0, dtMs, 70);
+      const tumbling = s.pose.endsWith('rolling');
+      roll = tumbling ? Math.min(1, roll + dtMs / 300) : roll > 0.5 ? 0 : roll;
+      const spun = Math.sin((Math.PI / 2) * roll) * 2 * Math.PI;
+      const ball = Math.sin(Math.PI * roll);
+      const [d1, d2] = [Math.sin(t * 11 + seed) * dance, Math.abs(Math.sin(t * 11 + seed)) * dance];
       const dig = s.act === 'crouch' && !leaps ? crouch : 0; // pawing the ground before a charge
       const drop = land.update(0, dtMs);
       const h = hit.update(0, dtMs);
@@ -436,18 +490,18 @@ function fourLegs(bone: (n: string) => THREE.Object3D, size: number, how: Manner
       const c2 = Math.cos(phase * 4 * Math.PI);
       const wiggle = leaps ? crouch * Math.sin(t * 17) * 0.10 : 0; // the rump, just before the pounce
 
-      hips.position.set(hips0.x - (0.10 * crouch + 0.16 * rear) * k, hips0.y + (c2 * 0.030 * run + Math.abs(arch) * 0.25 + breathe * 0.008 - 0.20 * crouch * (leaps ? 1 : 0.45) - 0.14 * rear + 0.34 * leap + drop * 0.55 - 0.42 * d + air - 0.36 * slide + 0.10 * tall * rear) * k, hips0.z + wiggle * 0.5 * k);
-      hips.rotation.set(s1 * 0.05 * run + h * 0.35 * side + d * 1.45 * side + slide * 0.16 * Math.sin(t * 9 + seed), s1 * 0.09 * run + wiggle, c2 * 0.03 * run + arch * 0.9 + 0.10 * leap - 0.05 * crouch - 0.10 * dig + (0.42 + tall) * rear, 'YXZ');
+      hips.position.set(hips0.x - (0.10 * crouch + 0.16 * rear) * k, hips0.y + (c2 * 0.030 * run + Math.abs(arch) * 0.25 + breathe * 0.008 - 0.20 * crouch * (leaps ? 1 : 0.45) - 0.14 * rear + 0.34 * leap + drop * 0.55 - 0.42 * d + air - 0.36 * slide + 0.10 * tall * rear + 0.30 * kick - 0.42 * flatten + 0.38 * d2 + 0.25 * ball) * k, hips0.z + wiggle * 0.5 * k);
+      hips.rotation.set(s1 * 0.05 * run + h * 0.35 * side + d * 1.45 * side + slide * 0.16 * Math.sin(t * 9 + seed) + spun + 0.35 * d1, s1 * 0.09 * run + wiggle + 0.55 * d1, c2 * 0.03 * run + arch * 0.9 + 0.10 * leap - 0.05 * crouch - 0.10 * dig + (0.42 + tall) * rear - 0.72 * kick + 0.45 * d2 * Math.sin(t * 5.5 + seed), 'YXZ');
       hips.updateMatrix();
-      spine.rotation.set(0, -s1 * 0.09 * run + clamp(spin * 0.05, -0.3, 0.3), -c2 * 0.05 * run - arch * 1.3 - 0.07 * crouch + 0.05 * leap + 0.18 * rear + h * 0.3 + 0.10 * slide);
+      spine.rotation.set(0, -s1 * 0.09 * run + clamp(spin * 0.05, -0.3, 0.3) - 0.5 * d1, -c2 * 0.05 * run - arch * 1.3 - 0.07 * crouch + 0.05 * leap + 0.18 * rear + h * 0.3 + 0.10 * slide + 0.42 * kick - 0.55 * d2 - 0.5 * ball);
       chest.rotation.set(-s1 * 0.05 * run, -s1 * 0.06 * run + clamp(spin * 0.05, -0.3, 0.3), 0.04 * run - arch * 0.6 + 0.02 * crouch + 0.10 * leap + 0.12 * rear);
       // Stalking: head low and level, eyes on the prey.
       const low = how.low * run + 0.45 * crouch + 0.38 * charge;
       const roar = rear * (0.75 + 0.25 * Math.sin(t * 34));
-      neck.rotation.set(0, clamp(spin * 0.04, -0.3, 0.3), -low * 0.9 - 0.10 * leap - 0.10 * rear + arch * 0.8 + breathe * 0.015);
-      head.rotation.set(s1 * 0.03 * run, Math.sin(t * 0.8 + seed) * 0.14 * (1 - w) * (1 - crouch), low * (0.85 - 0.45 * charge) + c2 * 0.02 * run - 0.05 * leap - (0.25 + tall) * rear - h * 0.5 + 0.20 * slide);
+      neck.rotation.set(0, clamp(spin * 0.04, -0.3, 0.3), -low * 0.9 - 0.10 * leap - 0.10 * rear + arch * 0.8 + breathe * 0.015 + 0.25 * kick - 0.30 * flatten + 0.35 * d2 - 0.4 * ball);
+      head.rotation.set(s1 * 0.03 * run, Math.sin(t * 0.8 + seed) * 0.14 * (1 - w) * (1 - crouch) - 0.5 * d1, low * (0.85 - 0.45 * charge) + c2 * 0.02 * run - 0.05 * leap - (0.25 + tall) * rear - h * 0.5 + 0.20 * slide);
       jaw.rotation.z = -0.55 * leap - 0.42 * slide - 0.40 * charge - 0.16 * crouch - 0.65 * roar - clamp(Math.abs(h) * 1.4, 0, 0.5) - 0.3 * d;
-      const back = 0.75 * crouch + 0.95 * leap + 0.8 * slide + 0.6 * charge + 0.7 * rear + 0.25 * run;
+      const back = 0.75 * crouch + 0.95 * leap + 0.8 * slide + 0.6 * charge + 0.7 * rear + 0.25 * run + 1.25 * flatten + 0.8 * kick;
       const twitch = Math.max(0, Math.sin(t * 1.3 + seed * 3) - 0.96) * 9;
       earL.rotation.set(-0.45 * back - twitch, 0, 0.75 * back);
       earR.rotation.set(0.45 * back, 0, 0.75 * back + twitch);
@@ -467,10 +521,10 @@ function fourLegs(bone: (n: string) => THREE.Object3D, size: number, how: Manner
       hind.forEach((leg, i) => {
         const st = step(phase + how.beat[i], going.stance, going.reach * (0.35 + 0.65 * w), 0.20 * k);
         target.copy(leg.home);
-        target.x += st.along * run + (-0.55 * leap - 0.06 * crouch - 0.72 * slide) * k;
-        target.y += st.lift * run + (air * 0.8 + (0.26 + 0.10 * i) * leap + 0.16 * slide + d * (0.25 + 0.2 * i)) * k;
+        target.x += st.along * run + (-0.55 * leap - 0.06 * crouch - 0.72 * slide - 1.0 * kick + 0.10 * flatten) * k;
+        target.y += st.lift * run + (air * 0.8 + (0.26 + 0.10 * i) * leap + 0.16 * slide + (0.85 + 0.12 * i) * kick + 0.40 * d2 + 0.55 * ball + d * (0.25 + 0.2 * i)) * k;
         target.z += ((i ? 1 : -1) * (0.05 * crouch - 0.02 * run + 0.06 * rear) + side * 0.35 * d) * k;
-        leg.reach(hips.position, hips.quaternion, target, st.pitch * run - 1.1 * leap - 1.3 * slide, 0, -0.9 * (st.lift / (0.2 * k)) * run * 0.5 - 0.9 * leap + 0.25 * crouch);
+        leg.reach(hips.position, hips.quaternion, target, st.pitch * run - 1.1 * leap - 1.3 * slide - 1.5 * kick, 0, -0.9 * (st.lift / (0.2 * k)) * run * 0.5 - 0.9 * leap + 0.25 * crouch);
       });
       at.copy(spine.position).applyQuaternion(hips.quaternion).add(hips.position);
       q.copy(hips.quaternion).multiply(spine.quaternion);
@@ -490,7 +544,7 @@ function fourLegs(bone: (n: string) => THREE.Object3D, size: number, how: Manner
         }
         target.copy(leg.home);
         target.x += st.along * run + (0.62 * leap + 0.16 * crouch * (leaps ? 1 : 0.3) - 0.34 * paw + (0.10 - 0.55 * tall) * rear + box - 0.62 * slide) * k;
-        target.y += st.lift * run + ((0.62 - 0.10 * i) * leap + 0.14 * paw + (0.62 + 0.9 * tall + box) * rear + 0.20 * slide + d * (0.25 + 0.2 * i)) * k;
+        target.y += st.lift * run + ((0.62 - 0.10 * i) * leap + 0.14 * paw + (0.62 + 0.9 * tall + box) * rear + 0.20 * slide + (0.35 + 0.15 * i) * d2 + 0.55 * ball + d * (0.25 + 0.2 * i)) * k;
         target.z += ((i ? 1 : -1) * (0.06 * crouch - 0.03 * run) + side * 0.35 * d) * k;
         leg.reach(at, q, target, st.pitch * run - 1.2 * slide + 0.7 * leap - 0.5 * rear - 0.6 * paw, 0);
       });

@@ -30,7 +30,7 @@ export function saveCrawlers(on: boolean, st: Storage | undefined = storage()): 
   }
 }
 
-const STAND_IN: Partial<Record<EnemyKind, EnemyKind>> = { skitter: 'rat', spider: 'possum', centipede: 'dog', scorpion: 'dog', beetle: 'dog' };
+const STAND_IN: Partial<Record<EnemyKind, EnemyKind>> = { skitter: 'rat', spider: 'possum', centipede: 'dog', scorpion: 'dog', beetle: 'dog', wasp: 'rat' };
 
 /** Who comes instead of `kind` when crawlers are off. */
 export const standIn = (kind: EnemyKind, on = crawlersOn()): EnemyKind => (on ? kind : (STAND_IN[kind] ?? kind));

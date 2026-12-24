@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { EnemyKind } from '../config/balance';
+import type { SoftBlast } from '../view/types';
 import type { ViewBus } from '../view/ViewBus';
 
 const FUR: Record<EnemyKind, number> = {
@@ -34,6 +35,13 @@ const FUR: Record<EnemyKind, number> = {
   dartfrog: 0x2f8aff,
   eel: 0x4a6a78,
   otter: 0x7a5232,
+  hare: 0xdce8f4,
+  tahr: 0xc49a58,
+  crab: 0xe04a20,
+  octopus: 0x8a2c80,
+  jellyfish: 0xf070c0,
+  wasp: 0xffc820,
+  weasel: 0xc87a28,
 };
 
 /** Particles, the hurt flash and scorch marks. Purely visual: nothing here affects gameplay. */
@@ -93,8 +101,8 @@ export class Effects {
   }
 
   /** Dust burst plus a scorch mark that fades out (mortar, stomp). */
-  blast(x: number, y: number, radius: number, scorch = true): void {
-    this.bus.emit({ type: 'blast', x, y, radius, scorch });
+  blast(x: number, y: number, radius: number, scorch = true, look?: SoftBlast): void {
+    this.bus.emit({ type: 'blast', x, y, radius, scorch, look });
     this.dust.emitParticleAt(x, y, Math.round(radius / 4));
     const flash = this.scene.add.circle(x, y, radius, 0xfff1c4, 0.55).setDepth(24);
     this.scene.tweens.add({ targets: flash, alpha: 0, scale: 1.15, duration: 200, onComplete: () => flash.destroy() });

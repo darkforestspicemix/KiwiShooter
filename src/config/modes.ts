@@ -84,19 +84,19 @@ export const BOUNTIES: Bounty[][] = [
     { name: 'The Corporal', kind: 'dog', trick: 'pack', guard: 'rat' },
   ],
   [
-    { name: 'The Phantom', kind: 'stoat', trick: 'ghost' },
+    { name: 'The Phantom', kind: 'hare', trick: 'ghost' },
     { name: 'Sweet Tooth', kind: 'rat', trick: 'thief' },
-    { name: 'Icefang', kind: 'dog', trick: 'pack', guard: 'stoat' },
+    { name: 'Old Icehorn', kind: 'tahr', trick: 'pack', guard: 'stoat' },
   ],
   [
-    { name: 'The Admiral', kind: 'dog', trick: 'pack', guard: 'stoat' },
+    { name: 'The Admiral', kind: 'crab', trick: 'pack', guard: 'rat' },
     { name: 'Pincushion', kind: 'hedgehog', trick: 'thief' },
-    { name: 'The Shadow', kind: 'cat', trick: 'ghost' },
+    { name: 'The Shadow', kind: 'octopus', trick: 'ghost' },
   ],
   [
-    { name: 'Rusty', kind: 'cat', trick: 'ghost' },
+    { name: 'Rusty', kind: 'weasel', trick: 'ghost' },
     { name: 'The Collector', kind: 'hedgehog', trick: 'thief' },
-    { name: 'The Sergeant', kind: 'dog', trick: 'pack', guard: 'rat' },
+    { name: 'The Sergeant', kind: 'wasp', trick: 'pack', guard: 'wasp' },
   ],
   [
     { name: 'The Night Watchman', kind: 'spider', trick: 'pack', guard: 'skitter' },

@@ -236,7 +236,10 @@ def finish_key(scale, samples):
     shoot('key', int(1920 * scale), int(1080 * scale), samples, ((0.050, 0.115, 0.118), 8.6, 17.0, 0.85), (0.60, 0.26, 0.50, 1.55), (1.25, 0.94, (0.84, 1.00, 1.05), (1.06, 1.00, 0.92), 0.80), True, 0.34, embers=70, ember_box=(0.55, 0.98, 0.40, 1.0))
 
 
-PORTRAIT = {  # camera target height, distance, pose, scale, yaw
+PORTRAIT = {  # camera target height, distance, pose, scale, yaw, then how far ahead and how high up
+    'hare': (1.14, 6.1, {'head': (0, 0.02, -0.35)}, 1.05, -0.05, -0.35), 'tahr': (1.12, 6.4, {'head': (0, 0.06, -0.20)}, 1.0, -0.20, -0.20), 'weasel': (0.78, 4.9, {'head': (0, -0.04, -0.35)}, 1.08, 0.0, -0.40),
+    'crab': (0.62, 6.4, {'armL': (0, -0.35, 0.10), 'armR': (0, -0.20, -0.15)}, 1.05, -0.45, -0.10, -0.26), 'octopus': (0.80, 6.4, {}, 1.05, -0.45),
+    'jellyfish': (1.02, 5.2, {}, 1.15, -0.45, 0.0, 1.0), 'wasp': (1.12, 6.0, {'head': (0, 0.05, -0.15)}, 1.15, -0.10, -0.25, 0.35),
     'salamander': (0.62, 5.2, {'head': (0, -0.12, -0.35), 'jaw': (0, 0.22, 0)}, 1.05, 0.15, -0.45), 'beetle': (0.62, 4.6, {'wingL': (-0.15, 0.50, -0.45), 'wingR': (0.15, 0.50, 0.45), 'belly': (0, 0.12, 0)}, 1.15, 0.05, -0.15),
     'toad': (0.72, 4.8, {'head': (0, -0.10, -0.30)}, 1.20, 0.12), 'dartfrog': (0.66, 4.4, {'head': (0, -0.10, -0.30)}, 1.12, 0.15),
     'otter': (0.78, 5.2, {'head': (0, -0.05, -0.45)}, 1.10, 0.10, -0.40),
@@ -258,7 +261,7 @@ TONE = {'bush': ((0.050, 0.115, 0.118), (0.42, 0.88, 0.90)), 'winter': (( 0.16, 
         'volcano': ((0.105, 0.040, 0.026), (1.0, 0.42, 0.16)), 'autumn': ((0.215, 0.120, 0.045), (1.0, 0.72, 0.36)), 'caves': ((0.012, 0.050, 0.075), (0.25, 0.80, 1.0)),
         'swamp': ((0.082, 0.098, 0.050), (0.80, 1.0, 0.55)), 'desert': ((0.27, 0.150, 0.075), (1.0, 0.80, 0.52)),
         'geysers': ((0.190, 0.200, 0.190), (0.45, 0.95, 0.92)), 'fiord': ((0.050, 0.078, 0.105), (0.55, 0.70, 1.0))}
-HOME = {'salamander': 'volcano', 'beetle': 'volcano', 'toad': 'geysers', 'dartfrog': 'geysers', 'otter': 'fiord', 'eel': 'fiord', 'stoat': 'winter', 'matriarch': 'winter', 'hedgehog': 'coast', 'bighog': 'coast', 'goat': 'volcano', 'stag': 'autumn', 'whitepossum': 'caves', 'ferret': 'geysers', 'wallaby': 'fiord', 'spider': 'caves', 'skitter': 'caves', 'centipede': 'caves',
+HOME = {'hare': 'winter', 'tahr': 'winter', 'crab': 'coast', 'octopus': 'coast', 'jellyfish': 'coast', 'wasp': 'autumn', 'weasel': 'autumn', 'salamander': 'volcano', 'beetle': 'volcano', 'toad': 'geysers', 'dartfrog': 'geysers', 'otter': 'fiord', 'eel': 'fiord', 'stoat': 'winter', 'matriarch': 'winter', 'hedgehog': 'coast', 'bighog': 'coast', 'goat': 'volcano', 'stag': 'autumn', 'whitepossum': 'caves', 'ferret': 'geysers', 'wallaby': 'fiord', 'spider': 'caves', 'skitter': 'caves', 'centipede': 'caves',
         'leech': 'swamp', 'lizard': 'swamp', 'basilisk': 'swamp', 'croc': 'swamp', 'rattler': 'desert', 'viper': 'desert', 'scorpion': 'desert', 'cobra': 'desert'}
 
 
@@ -277,7 +280,7 @@ def portrait(kind, scale=1.0, samples=32):
     slab = T.boulder(21, 2.0, 0.34, stage, res=0.03, sharp=0.9)
     slab.location = (0.1, 0, -0.52)
     back = ahead[0] if ahead else 0
-    character(kind, (back * math.cos(yaw), back * math.sin(yaw), 0.09), yaw, sc, rot)
+    character(kind, (back * math.cos(yaw), back * math.sin(yaw), 0.09 + (ahead[1] if len(ahead) > 1 else 0)), yaw, sc, rot)
     if biome == 'bush':
         forest(rng, [(-6, 3, 't', 1.0), (-8, -1.5, 't', 1.1), (-5, 6, 'p', 1.0), (-9, 4, 't', 1.2), (-4.5, -3.5, 'p', 1.0)], [(-1.8, 1.7, 0, 1.0), (-2.4, 0.3, 0, 1.1), (-2.0, -1.4, 0, 1.0), (-3.2, 2.6, 0, 1.4), (0.2, 2.2, -0.1, 0.8)])
     elif biome == 'winter':
@@ -713,6 +716,128 @@ def icon(name, px=192, samples=40):
         for a, l in ((0.25, 0.92), (2.75, 0.90), (1.05, 0.80), (3.75, 0.70), (-0.55, 0.72)):
             u, w = C(0, math.cos(a), math.sin(a)), C(0, -math.sin(a), math.cos(a))
             tube('arc', [c + C(0.3, 0, 0), c + C(0.3, 0, 0) + u * l * 0.35 + w * 0.09, c + C(0.3, 0, 0) + u * l * 0.55 - w * 0.09, c + C(0.3, 0, 0) + u * l], 0.042, orb.m, 6, taper=[0.8, 1, 0.9, 0.15], up=(1, 0, 0))
+    elif name in ('blower', 'snowball'):
+        snow = M.N('snow')
+        snow.to((0.80, 0.88, 0.96, 1), 'Base Color').to(0.75, 'Roughness').to((0.30, 0.52, 0.80, 1), 'Emission Color').to(0.22, 'Emission Strength')
+        air = M.N('air')
+        air.to((0.10, 0.45, 0.80, 1), 'Base Color').to(0.3, 'Roughness').to((0.06, 0.42, 0.90, 1), 'Emission Color').to(0.55, 'Emission Strength')
+        if name == 'blower':  # one flake, and the wind that brings it
+            c = C(0.25, 0.26, 0.12)
+            for i in range(6):
+                a = i * math.pi / 3 + 0.2
+                u, v = C(0, math.cos(a), math.sin(a)), C(0, -math.sin(a), math.cos(a))
+                tube('arm', [c, c + u * 0.45, c + u * 0.86], 0.092, snow.m, 10, taper=[1, 1, 0.75], up=(1, 0, 0))
+                for t, l in ((0.40, 0.30), (0.64, 0.22)):
+                    for s in (1, -1):
+                        q = c + u * t
+                        tube('twig', [q, q + u * l * 0.7 + v * s * l * 0.8], 0.068, snow.m, 8, taper=[1, 0.7], up=(1, 0, 0))
+            for z, y0, y1, h in ((0.66, -1.12, -0.10, 0.12), (0.06, -1.18, -0.35, -0.10), (-0.60, -1.05, 0.25, -0.14)):
+                n = 9
+                q = [C(-0.2, y0 + (y1 - y0) * k / (n - 1), z + h * math.sin(k * 0.75)) for k in range(n)]
+                tube('gust', q, 0.095, air.m, 10, taper=[0.1, 0.5, 0.8, 1, 1, 1, 0.9, 0.7, 0.3], up=(1, 0, 0))
+        else:  # it has come a long way already
+            Sculpt().ell((0.1, 0.24, 0.16), (0.80, 0.80, 0.80)).mesh('ball', 0.025, snow.m, noise=lambda P: 0.055 * fbm(P, 3.2, 3, 4) + 0.02 * fbm(P, 9, 2, 5))
+            twig = M.bark(-1.0, (0.16, 0.085, 0.040))
+            for y, z, a, l in ((0.62, 0.70, 0.6, 0.42), (-0.12, 0.52, 2.2, 0.34)):
+                q = C(0.72, y, z)
+                tube('twig', [q, q + C(0.05, math.cos(a), math.sin(a)) * l * 0.6, q + C(0, math.cos(a + 0.3), math.sin(a + 0.3)) * l], 0.045, twig, 8, taper=[1, 0.8, 0.4], up=(1, 0, 0))
+            for y, z, r in ((0.45, -0.05, 0.10), (0.02, 0.10, 0.075), (0.66, 0.24, 0.07)):
+                b = T.boulder(int(r * 900), r, 0.8, M.rock(0.5, -1.0, (0.08, 0.09, 0.10), (0.26, 0.29, 0.33)), res=0.02)
+                b.location = (0.86, y, z)
+            for y, z, r in ((-0.72, -0.62, 0.20), (-1.00, -0.40, 0.13), (-0.42, -0.86, 0.15), (-0.92, -0.86, 0.09)):
+                Sculpt().ell((0.1, y, z), (r, r, r)).mesh('lump', 0.02, snow.m, noise=lambda P: 0.03 * fbm(P, 6, 3, 4))
+            for r, a0, a1 in ((1.10, 1.75, 2.85), (1.02, 3.3, 3.95)):
+                q = [C(-0.2, 0.24 + math.cos(a) * r, 0.16 + math.sin(a) * r) for a in np.linspace(a0, a1, 7)]
+                tube('gust', q, 0.075, air.m, 10, taper=[0.1, 0.7, 1, 1, 1, 0.7, 0.1], up=(1, 0, 0))
+    elif name == 'pincers':  # snap
+        red = M.N('shell')
+        v = red.n('ShaderNodeTexVoronoi', {'Vector': red.coord(1.0), 'Scale': 9.0}).outputs[0]
+        red.to(red.mix(red.val(v, [(0.10, 1), (0.28, 0)]), (0.62, 0.060, 0.016), (0.95, 0.34, 0.12)), 'Base Color').to(0.28, 'Roughness').to(red.bump(v, 0.35, 0.04), 'Normal')
+        tip = M.N('tip')
+        tip.to((0.90, 0.72, 0.50, 1), 'Base Color').to(0.3, 'Roughness')
+        s = Sculpt()
+        s.ell((0, -0.22, -0.34), (0.40, 0.52, 0.56), k=0.12).ell((0, -0.50, -0.80), (0.26, 0.28, 0.26), k=0.12)
+        for a in np.linspace(0, 1, 9):  # the fixed finger, on the left
+            s.ell((0, -0.52 - 0.12 * math.sin(a * 3.1), 0.0 + 0.92 * a), ((0.30 - 0.17 * a,) * 3), k=0.10)
+        s.mesh('hand', 0.025, red.m, noise=lambda P: 0.02 * fbm(P, 5, 3, 4))
+        s = Sculpt()
+        for a in np.linspace(0, 1, 10):  # the one that moves
+            s.ell((0.05, 0.20 + 0.52 * math.sin(a * 2.5 + 0.25), -0.12 + 1.02 * a), ((0.27 - 0.15 * a,) * 3), k=0.10)
+        s.mesh('finger', 0.025, red.m, noise=lambda P: 0.02 * fbm(P, 5, 3, 4))
+        lathe('t1', C(0, -0.54, 0.84), C(0, 0.32, 1), [(0, 0.135), (0.14, 0.10), (0.32, 0)], tip.m, 20)
+        lathe('t2', C(0.05, 0.44, 0.82), C(0, -0.62, 0.8), [(0, 0.135), (0.14, 0.10), (0.32, 0)], tip.m, 20)
+        for y, z, d in ((-0.33, 0.20, 1), (-0.36, 0.44, 1), (-0.42, 0.66, 1), (0.24, 0.12, -1), (0.42, 0.34, -1), (0.42, 0.58, -1)):
+            lathe('tooth', C(0.05, y, z), C(0.1, d, 0.1), [(0, 0.085), (0.17, 0)], tip.m, 12)
+    elif name == 'puffer':  # it is not happy about this
+        skin = M.N('skin')
+        z = skin.n('ShaderNodeSeparateXYZ', {'Vector': skin.coord(1.0)}).outputs[2]
+        v = skin.n('ShaderNodeTexVoronoi', {'Vector': skin.coord(1.0), 'Scale': 3.6}).outputs[0]
+        top = skin.mix(skin.val(v, [(0.16, 1), (0.24, 0)]), (0.90, 0.42, 0.030), (0.24, 0.085, 0.012))
+        skin.to(skin.mix(skin.val(z, [(-0.26, 1), (0.02, 0)]), top, (0.92, 0.80, 0.56)), 'Base Color').to(0.30, 'Roughness')
+        def paint(n, c, r=0.35):
+            m = M.N(n)
+            return m.to((*c, 1), 'Base Color').to(r, 'Roughness').m
+        Sculpt().ell((0, 0, 0), (0.76, 0.76, 0.74)).mesh('fish', 0.025, skin.m)
+        horn, orange = paint('horn', (0.95, 0.86, 0.62)), paint('fin', (0.95, 0.24, 0.035))
+        for i in range(54):
+            y = 1 - 2 * (i + 0.5) / 54
+            a = i * 2.39996
+            d = C(math.cos(a) * math.sqrt(1 - y * y), math.sin(a) * math.sqrt(1 - y * y), y)
+            if d[0] < -0.35 or (d[0] > 0.70 and d[2] > -0.35):
+                continue
+            lathe('spine', d * 0.72, d, [(0, 0.070), (0.12, 0.042), (0.34, 0)], horn, 10)
+        for s in (1, -1):
+            e = C(0.60, 0.30 * s, 0.24)
+            Sculpt().ell(tuple(e), (0.20, 0.215, 0.225)).mesh('eye', 0.02, paint('white', (0.92, 0.90, 0.84), 0.15))
+            Sculpt().ell(tuple(e + C(0.155, -0.02 * s, -0.01)), (0.08, 0.115, 0.125)).mesh('pupil', 0.015, paint('pupil', (0.012, 0.010, 0.010), 0.06))
+            Sculpt().ell(tuple(e + C(0.225, -0.05 * s + 0.03, 0.05)), (0.02, 0.030, 0.032)).mesh('shine', 0.008, paint('shine', (1, 1, 1), 0.1))
+            tube('brow', [e + C(0.17, -0.20 * s, 0.13), e + C(0.17, 0, 0.225), e + C(0.10, 0.20 * s, 0.24)], 0.055, orange, 8, taper=[1, 1, 0.5], up=(1, 0, 0))
+            tube('fin', [C(0.25, 0.68 * s, -0.02), C(0.28, 0.90 * s, 0.02), C(0.25, 1.12 * s, 0.10)], 0.20, orange, 12, taper=[0.6, 1.0, 0.75], flat=0.22, up=(1, 0, 0))
+        n = 14
+        tube('lips', [C(0.76, math.cos(a) * 0.12, -0.17 + math.sin(a) * 0.075) for a in np.linspace(0, 2 * math.pi, n + 1)], 0.05, paint('lips', (0.92, 0.32, 0.20)), 8, up=(1, 0, 0))
+    elif name == 'whirl':  # autumn, all at once
+        cols = ((0.80, 0.085, 0.020), (0.95, 0.42, 0.030), (0.95, 0.66, 0.080), (0.60, 0.045, 0.020))
+        mats = []
+        for i, c in enumerate(cols):
+            m = M.N(f'leaf{i}')
+            mats.append(m.to((*c, 1), 'Base Color').to(0.5, 'Roughness').to((*c, 1), 'Emission Color').to(0.12, 'Emission Strength').m)
+        for i in range(34):
+            t = i / 33
+            a = i * 2.39996
+            r = 0.16 + 0.80 * t ** 0.9
+            p = C(math.cos(a) * r * 0.8, math.sin(a) * r, -1.0 + 1.85 * t)
+            w = C(-math.sin(a) * 0.5, math.cos(a), 0.25 + 0.3 * math.sin(i * 1.7))
+            w /= np.linalg.norm(w)
+            l = 0.24 + 0.22 * t
+            out = C(math.cos(a) + 0.6, math.sin(a) * 0.4, 0.5 * math.sin(i * 2.3))
+            tube('leaf', [p - w * l, p - w * l * 0.35 + C(0, 0, 0.03), p + w * l * 0.35 + C(0, 0, 0.03), p + w * l], l * 0.62, mats[i % 4], 12, taper=[0.06, 0.95, 0.75, 0.04], flat=0.10, up=tuple(out))
+        wind = M.N('wind')
+        wind.to((0.95, 0.80, 0.52, 1), 'Emission Color').to(0.45, 'Emission Strength').to((0.5, 0.4, 0.25, 1), 'Base Color')
+        for z, r in ((-0.55, 0.45), (0.05, 0.80), (0.62, 1.08)):
+            q = [C(math.cos(b) * r * 0.8 + 0.1, math.sin(b) * r, z + 0.12 * math.sin(b)) for b in np.linspace(-1.35, 1.35, 11)]
+            tube('wind', q, 0.034, wind.m, 8, taper=[0.1, 0.5, 0.8, 1, 1, 1, 1, 1, 0.8, 0.5, 0.1], up=(1, 0, 0))
+    elif name == 'hive':  # do not disturb
+        straw = M.N('straw')
+        w = straw.n('ShaderNodeTexWave', {'Vector': straw.coord(1.0), 'Scale': 5.0, 'Distortion': 3.0, 'Detail': 3.0}, bands_direction='DIAGONAL').outputs[1]
+        straw.to(straw.mix(w, (0.46, 0.215, 0.040), (0.92, 0.56, 0.14)), 'Base Color').to(0.7, 'Roughness').to(straw.bump(w, 0.5, 0.03), 'Normal')
+        def paint(n, c, r=0.35, e=0.0):
+            m = M.N(n)
+            return m.to((*c, 1), 'Base Color').to(r, 'Roughness').to((*c, 1), 'Emission Color').to(e, 'Emission Strength').m
+        c = C(0, -0.08, -1.02)
+        lathe('core', c, (0, 0, 1), [(0, 0), (0.02, 0.72), (0.5, 0.74), (1.0, 0.60), (1.4, 0.36), (1.62, 0)], straw.m, 40)
+        for i in range(8):
+            t = i / 7
+            r = 0.80 * math.sqrt(1 - (t * 0.95) ** 2.4)
+            tube('coil', [c + C(math.cos(b) * r, math.sin(b) * r, 0.13 + 0.215 * i) for b in np.linspace(0, 2 * math.pi, 41)], 0.135, straw.m, 12, up=(0, 0, 1))
+        Sculpt().ell((0.86, -0.08, -0.62), (0.10, 0.20, 0.23)).mesh('door', 0.015, paint('door', (0.020, 0.010, 0.004), 0.9))
+        gold, dark, film = paint('gold', (0.98, 0.60, 0.020), 0.5, 0.1), paint('dark', (0.030, 0.016, 0.008), 0.4), paint('film', (0.80, 0.88, 0.95), 0.2, 0.35)
+        for y, z, k, a in ((0.78, 0.58, 1.0, 0.5), (-0.86, 0.72, 0.85, 2.7), (0.84, -0.32, 0.75, -0.5)):
+            u, v = C(0, math.cos(a), math.sin(a)), C(0, -math.sin(a) * (1 if math.cos(a) > 0 else -1), abs(math.cos(a)))
+            p = C(0.9, y, z)
+            for j, (d, r, m) in enumerate(((-0.24, 0.075, dark), (-0.15, 0.135, gold), (-0.05, 0.155, dark), (0.05, 0.155, gold), (0.14, 0.135, dark), (0.26, 0.120, gold))):
+                Sculpt().ell(tuple(p + u * d * k), (r * k,) * 3).mesh('bee', 0.014, m)
+            for s in (-0.10, 0.10):
+                tube('wing', [p + v * 0.10 * k + u * s * 0.3 * k, p + v * 0.28 * k + u * s * 1.2 * k, p + v * 0.42 * k + u * s * 1.6 * k], 0.095 * k, film, 10, taper=[0.4, 1.0, 0.7], flat=0.15, up=(1, 0, 0))
     elif name == 'dodge':
         n = 5
         a = np.linspace(-0.15, 0.95, n)
@@ -754,7 +879,7 @@ def icon(name, px=192, samples=40):
     print('saved icon', name)
 
 
-ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest', 'leaf', 'ember', 'glow', 'mud', 'wave', 'echo', 'lantern', 'dart', 'whip', 'pot', 'cactus', 'sand', 'vortex', 'flame', 'lavaball', 'steam', 'pocketgeyser', 'zap', 'buoy']
+ICONS = ['fern', 'frost', 'paua', 'kauri', 'mortar', 'hail', 'boomerang', 'huhu', 'dodge', 'call', 'trophy', 'grub', 'egg', 'nest', 'leaf', 'ember', 'glow', 'mud', 'wave', 'echo', 'lantern', 'dart', 'whip', 'pot', 'cactus', 'sand', 'vortex', 'flame', 'lavaball', 'steam', 'pocketgeyser', 'zap', 'buoy', 'blower', 'snowball', 'pincers', 'puffer', 'whirl', 'hive']
 
 if __name__ == '__main__':
     what = sys.argv[1]

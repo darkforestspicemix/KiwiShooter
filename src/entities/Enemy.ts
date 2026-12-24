@@ -18,13 +18,13 @@ export interface Errand {
 }
 
 /** How much bigger the wanted ones are than the rest of their kind. */
-const WANTED_SIZE: Partial<Record<EnemyKind, number>> = { rat: 1.75, stoat: 1.7, hedgehog: 1.65, cat: 1.5, dog: 1.35, spider: 1.4, skitter: 2.1, lizard: 1.45, basilisk: 1.6, rattler: 1.5, salamander: 1.45, beetle: 1.6, toad: 1.45, dartfrog: 2.1, eel: 1.45, otter: 1.5 };
+const WANTED_SIZE: Partial<Record<EnemyKind, number>> = { rat: 1.75, stoat: 1.7, hedgehog: 1.65, cat: 1.5, dog: 1.35, spider: 1.4, skitter: 2.1, lizard: 1.45, basilisk: 1.6, rattler: 1.5, salamander: 1.45, beetle: 1.6, toad: 1.45, dartfrog: 2.1, eel: 1.45, otter: 1.5, hare: 1.7, tahr: 1.35, crab: 1.45, octopus: 1.45, jellyfish: 1.9, wasp: 2, weasel: 1.65 };
 
 const WARNING = 0xe0583a;
 const FROST = 0xa8dcff;
 
 const WARN: Partial<Record<EnemyKind, [SfxName, number]>> = {
-  cat: ['warn-cat', 1], dog: ['warn-dog', 1], spider: ['warn-spider', 0.8], centipede: ['warn-centipede', 1], lizard: ['warn-lizard', 0.9], basilisk: ['warn-basilisk', 0.8], rattler: ['warn-rattler', 1], scorpion: ['warn-scorpion', 0.9], salamander: ['warn-salamander', 0.9], beetle: ['warn-beetle', 0.8], toad: ['warn-toad', 1], eel: ['warn-eel', 0.9], otter: ['warn-otter', 0.9], croc: ['roar-croc', 0.45], cobra: ['roar-cobra', 0.45], boar: ['roar-boar', 0.45], matriarch: ['roar-matriarch', 0.4], bighog: ['roar-bighog', 0.45], stag: ['roar-stag', 0.4], whitepossum: ['roar-whitepossum', 0.4], goat: ['roar-goat', 0.45], ferret: ['roar-ferret', 0.4], wallaby: ['roar-wallaby', 0.45],
+  cat: ['warn-cat', 1], dog: ['warn-dog', 1], spider: ['warn-spider', 0.8], centipede: ['warn-centipede', 1], lizard: ['warn-lizard', 0.9], basilisk: ['warn-basilisk', 0.8], rattler: ['warn-rattler', 1], scorpion: ['warn-scorpion', 0.9], salamander: ['warn-salamander', 0.9], beetle: ['warn-beetle', 0.8], toad: ['warn-toad', 1], eel: ['warn-eel', 0.9], otter: ['warn-otter', 0.9], hare: ['warn-hare', 0.8], tahr: ['warn-tahr', 1], crab: ['warn-crab', 0.9], octopus: ['warn-octopus', 0.9], wasp: ['warn-wasp', 0.7], weasel: ['warn-weasel', 0.9], croc: ['roar-croc', 0.45], cobra: ['roar-cobra', 0.45], boar: ['roar-boar', 0.45], matriarch: ['roar-matriarch', 0.4], bighog: ['roar-bighog', 0.45], stag: ['roar-stag', 0.4], whitepossum: ['roar-whitepossum', 0.4], goat: ['roar-goat', 0.45], ferret: ['roar-ferret', 0.4], wallaby: ['roar-wallaby', 0.45],
 };
 
 /** What enemies may ask of the game scene. */
@@ -66,6 +66,20 @@ export interface EnemyHost {
   electrify(x: number, y: number, radius: number, damage: number): boolean;
   /** Its feet have gone to sleep. */
   numbKiwi(mul: number, ms: number): void;
+  /** Got hold of it: it hardly moves until a dodge breaks it free. */
+  holdKiwi(mul: number, ms: number): void;
+  /** A snowball starts to roll, and flattens whoever is in the way. */
+  rollBall(from: Target, angle: number): void;
+  /** Ink flies to `to`, in `ms`, and leaves a puddle there. */
+  throwInk(from: Target, to: Target, ms: number): void;
+  /** A puddle of ink that slows the kiwi. */
+  inkPool(x: number, y: number, radius: number, ms: number): void;
+  /** The way a shot of the kiwi's is flying that is about to hit this one, if there is any this close. */
+  shotComing(at: Target, px: number): number | null;
+  /** The nearest pile of leaves with room in it. */
+  pileNear(at: Target, px: number): Target | null;
+  /** Into the pile it stands at. */
+  hideInPile(e: Enemy): boolean;
   /** Hurts the kiwi if it is this close to the line, and says whether it was. */
   hitAlong(from: Target, to: Target, reach: number, damage: number): boolean;
   /** A tongue shoots out to `to` and back, in `ms`. */
@@ -122,6 +136,9 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private chillFactor = 1;
   private chillTinted = false;
   private chillTint = FROST;
+  /** Snow on it: at so many hits it freezes solid. */
+  private rime = { hits: 0, last: 0, safeUntil: 0 };
+  private frozenUntil = 0;
 
   constructor(scene: Phaser.Scene, texture: string, readonly stats: EnemyStats) {
     super(scene, 0, 0, texture);
@@ -166,6 +183,16 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     return false;
   }
 
+  /** In the air, over trees and rocks. */
+  get flies(): boolean {
+    return false;
+  }
+
+  /** How it gets on in the tide, where most wade: this many times its usual speed. 0: it wades. */
+  get swims(): number {
+    return 0;
+  }
+
   /** Hanging on to the kiwi right now (leeches). */
   get gripping(): boolean {
     return false;
@@ -196,6 +223,12 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     return false;
   }
 
+  /** Something got under its shell, or a blast hit it. */
+  crack(_now: number): void {}
+
+  /** It touched the kiwi, and it hurt. */
+  onTouch(_now: number): void {}
+
   /** Damage dealt on touching the kiwi; lunging enemies hit harder. */
   get contactDamage(): number {
     return this.stats.contactDamage;
@@ -223,6 +256,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.scene.tweens.killTweensOf(this);
     this.setAlpha(1);
     this.chillUntil = 0;
+    this.rime = { hits: 0, last: 0, safeUntil: 0 };
+    this.frozenUntil = 0;
     this.chillFactor = 1;
     this.chillTinted = false;
     this.clearTint();
@@ -263,6 +298,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       if (this.dazedUntil) this.statusIcon.setRotation(now / 150);
     }
     if (this.flight) return this.fly(this.flight, now);
+    if (now < this.frozenUntil) return this.halt();
     if (now < this.stunnedUntil) return; // keep sliding from the knockback
     if (this.errand) this.runErrand(this.errand, now);
     else this.think(target, now);
@@ -415,6 +451,25 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.chillUntil = Math.max(this.chillUntil, now + ms);
   }
 
+  /** Snow Blower: enough of it in a row, and it stands there like a block of ice. True when that happens. */
+  frost(hits: number, ms: number, now: number): boolean {
+    if (!this.active || this.stats.knockbackTaken <= 0 || now < this.rime.safeUntil) return false;
+    this.rime.hits = now - this.rime.last < 700 ? this.rime.hits + 1 : 1;
+    this.rime.last = now;
+    if (this.rime.hits < hits) return false;
+    this.rime = { hits: 0, last: 0, safeUntil: now + ms + 2200 };
+    this.stunnedUntil = Math.max(this.stunnedUntil, now + ms);
+    this.frozenUntil = now + ms;
+    this.chill(0.6, ms + 500, now);
+    this.halt();
+    this.onKnocked(now);
+    return true;
+  }
+
+  isFrozen(now: number): boolean {
+    return this.active && now < this.frozenUntil;
+  }
+
   /** Carried along by the wind, the ground or a whirl of sand. */
   drag(dx: number, dy: number): void {
     if (this.active && !this.untargetable && !this.flight) this.setPosition(this.x + dx, this.y + dy);
@@ -479,6 +534,12 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   protected angleTo(t: Target): number {
     return Phaser.Math.Angle.Between(this.x, this.y, t.x, t.y);
+  }
+
+  /** Where something will be in so many seconds, if it keeps going the way it goes. */
+  protected aheadOf(t: Target & { body?: unknown }, seconds: number): Target {
+    const v = (t.body as { velocity?: Target } | null | undefined)?.velocity;
+    return { x: t.x + (v?.x ?? 0) * seconds, y: t.y + (v?.y ?? 0) * seconds };
   }
 
   protected distanceTo(t: Target): number {
